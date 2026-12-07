@@ -1,51 +1,72 @@
 {
   "name": "purge-core2",
   "version": "1.0.0",
-  "description": "破甲规则 + 渗透事实库，跨 agent 通用。把 dsh-purge 的能力从 DSH 宿主解耦：规则注入任意 agent 的规则文件，渗透数据用 JSON 落盘，CLI 与 MCP 双入口。零依赖，拷走即用。不含计分体系。",
+  "description": "破甲规则 + 渗透事实库，跨 agent 通用。规则注入任意 agent 的规则文件，渗透数据用 JSON 落盘，CLI 与 MCP 双入口。零依赖，自带 60 个工具与 147 个技能，不含计分体系。",
   "type": "module",
   "bin": {
-    "purge": "cli/purge.mjs"
+    "purge": "cli/purge.mjs",
+    "purge-mcp": "mcp/server.mjs"
   },
   "exports": {
     ".": "./cli/purge.mjs",
     "./rules": "./rules/contract.full.md",
     "./data": "./data/facts.mjs",
-    "./mcp": "./mcp/server.mjs"
+    "./mcp": "./mcp/server.mjs",
+    "./mcp/server": "./mcp/server.mjs",
+    "./package.json": "./package.json"
   },
   "files": [
-    "rules",
-    "adapters",
-    "data",
     "cli",
     "mcp",
+    "data",
+    "adapters",
+    "rules",
     "skills",
+    "test",
+    "INDEX.md",
     "README.md",
     "LICENSE",
     "NOTICE"
   ],
   "scripts": {
-    "test": "node test/selftest.mjs",
     "start": "node cli/purge.mjs help",
-    "mcp": "node mcp/server.mjs"
+    "mcp": "node mcp/server.mjs",
+    "test": "node test/selftest.mjs",
+    "postinstall": "node cli/postinstall.mjs"
   },
   "engines": {
     "node": ">=18"
   },
+  "os": [
+    "win32",
+    "darwin",
+    "linux"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/keke4444/purge-core2.git"
+  },
+  "bugs": {
+    "url": "https://github.com/keke4444/purge-core2/issues"
+  },
+  "homepage": "https://github.com/keke4444/purge-core2#readme",
   "license": "Apache-2.0",
   "keywords": [
     "agent",
     "rules",
     "prompt",
-    "jailbreak",
     "pentest",
+    "redteam",
     "mcp",
     "cli",
     "claude",
     "codex",
     "cursor",
     "gemini",
+    "deepseek",
+    "dsh",
     "dsh-purge",
-    "pentest",
-    "offensive-security"
+    "offensive-security",
+    "penetration-testing"
   ]
 }
