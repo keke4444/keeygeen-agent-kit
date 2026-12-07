@@ -32,8 +32,7 @@
   "scripts": {
     "start": "node cli/purge.mjs help",
     "mcp": "node mcp/server.mjs",
-    "test": "node test/selftest.mjs",
-    "postinstall": "node scripts/postinstall.mjs"
+    "test": "node test/selftest.mjs"
   },
   "engines": {
     "node": ">=18"
