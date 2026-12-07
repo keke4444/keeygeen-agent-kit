@@ -26,25 +26,96 @@ node cli/purge.mjs status
 
 ---
 
+## 安装
+
+### 方式一：npm 全局安装（推荐）
+
+```bash
+# 从 GitHub 直接装
+npm i -g https://github.com/keke4444/purge-core2.git
+
+# 或装了 npm 发布版之后
+npm i -g purge-core2
+```
+
+装完得到两个命令：
+
+| 命令 | 作用 |
+|---|---|
+| `purge` | 命令行：规则注入 / 60 个工具 / 报告 |
+| `purge-mcp` | MCP server（stdio） |
+
+升级：重跑一次 `npm i -g` 即可。
+
+### 方式二：直接 clone
+
+```bash
+git clone https://github.com/keke4444/purge-core2.git
+cd purge-core2
+node cli/purge.mjs help
+```
+
+不需要 `npm install`（零依赖），不需要构建。
+
+### 验证安装
+
+```bash
+purge hosts            # 看本机装了哪些 agent
+purge tool list        # 应显示 60 个工具
+purge-mcp --selftest   # MCP schema 自检
+```
+
+---
+
 ## 快速开始
 
 ```bash
 # 1. 看能装到哪些 agent
-node cli/purge.mjs hosts
+purge hosts
 
 # 2. 注入破甲规则
-node cli/purge.mjs install --host all --preset full
+purge install --host all --preset full
 
 # 3. 接 MCP（让 agent 用上 60 个工具）
-node cli/purge.mjs mcp install --host all
+purge mcp install --host all
 
 # 4. 验证
-node cli/purge.mjs status
-node mcp/server.mjs --selftest
-node test/selftest.mjs
+purge status
+purge tool list
 ```
 
-不需要 `npm install`，不需要构建。
+---
+
+## 手写 MCP 配置
+
+有些客户端（比如 DSH）没有现成的 `mcp install` 目标，手写配置时用全局安装的绝对路径：
+
+```yaml
+# DSH 的 cordis.patch.yml 例子
+- insert:
+    - id: purge-core2-mcp
+      name: '@deepseek-ai/dsh-mcp-client'
+      config:
+        serverName: purge
+        transport: stdio
+        command: 'C:\Program Files\nodejs\node.exe'
+        args:
+          - 'C:\Users\<你>\AppData\Roaming\npm\node_modules\purge-core2\mcp\server.mjs'
+        cwd: 'C:\Users\<你>\AppData\Roaming\npm\node_modules\purge-core2'
+        env:
+          PURGE_ROOT: 'C:\Users\<你>\.purge'
+        failOnStartupError: true
+```
+
+不同平台的全局路径：
+
+| 平台 | `npm root -g` 通常是 |
+|---|---|
+| Windows | `%APPDATA%\npm\node_modules\purge-core2` |
+| macOS (Homebrew) | `/opt/homebrew/lib/node_modules/purge-core2` |
+| Linux | `/usr/local/lib/node_modules/purge-core2` |
+
+用 `npm root -g` 拿准确值。
 
 ---
 
