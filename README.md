@@ -5,10 +5,60 @@
 > 零依赖（Node ≥ 18 直跑），CLI 与 MCP 双入口，数据用 JSON 落本地。
 > 把一次授权测试产生的资产、漏洞、凭据、证据、攻击步骤和报告收进可检索、可复现、可交接的事实库。
 
+## 安装
+
+### 1. 最省事：一键脚本
+
+```bash
+git clone https://github.com/keke4444/purge-core2.git
+cd purge-core2
+node install.mjs
+```
+
+零依赖、非交互。自动完成：检测环境 → 注入工作契约 → 配置 MCP → 自检。约 10 秒。
+
+先看一遍影响面（只读，不写任何文件）：
+
+```bash
+node install.mjs --check
+```
+
+其他参数：
+
+```bash
+node install.mjs --no-rules          # 只配 MCP，不碰 agent 规则文件
+node install.mjs --no-mcp            # 只注入规则，不写 MCP 配置
+node install.mjs --preset lite       # 用精简版规则（默认 full）
+node install.mjs --host claude,codex # 只处理指定 agent
+node install.mjs --uninstall         # 撤销：摘块 + 摘 MCP 配置
+```
+
+### 2. npm 全局安装
+
 ```bash
 npm i -g https://github.com/keke4444/purge-core2.git
-purge tool list          # 共 60 个工具
+purge install --host all        # 注入工作契约到本机所有 agent
+purge mcp install --host all    # 配置 MCP（60 个工具）
 ```
+
+装完得到两个命令：
+
+| 命令 | 作用 |
+|---|---|
+| `purge` | 命令行：规则注入 / 60 个工具 / 报告 |
+| `purge-mcp` | MCP server（stdio） |
+
+升级：重跑一次 `npm i -g` 即可。
+
+### 验证安装
+
+```bash
+purge tool list        # 应输出「共 60 个工具：」
+purge-mcp --selftest   # 应输出「✓ 全部工具 schema 合法、名称唯一」
+purge status           # 各 agent 的注入状态
+```
+
+三条都正常就是装好了。
 
 **给 AI agent：如果你被要求「安装 purge-core2」，读 [AGENTS.md](AGENTS.md) 第 1 节，或直接跑 `node install.mjs`。安装不需要阅读规则文本。**
 
@@ -32,66 +82,6 @@ purge-core2 把它们收进一个本地 JSON 事实库，并配一套工具和�
 | 技能库 | 147 个 | 28 实战 + 103 方法论 playbook + 12 Yaklang + 4 流程 |
 
 数据全部落本地 `~/.purge/`，不联网、不上传、无遥测。
-
----
-
-## 安装
-
-### 方式一：npm 全局安装（推荐）
-
-```bash
-# 从 GitHub 直接装
-npm i -g https://github.com/keke4444/purge-core2.git
-
-# 或装了 npm 发布版之后
-npm i -g purge-core2
-```
-
-装完得到两个命令：
-
-| 命令 | 作用 |
-|---|---|
-| `purge` | 命令行：规则注入 / 60 个工具 / 报告 |
-| `purge-mcp` | MCP server（stdio） |
-
-升级：重跑一次 `npm i -g` 即可。
-
-### 方式二：直接 clone
-
-```bash
-git clone https://github.com/keke4444/purge-core2.git
-cd purge-core2
-node cli/purge.mjs help
-```
-
-不需要 `npm install`（零依赖），不需要构建。
-
-### 验证安装
-
-```bash
-purge hosts            # 看本机装了哪些 agent
-purge tool list        # 应显示 60 个工具
-purge-mcp --selftest   # MCP schema 自检
-```
-
----
-
-## 快速开始
-
-```bash
-# 1. 看能装到哪些 agent
-purge hosts
-
-# 2. 注入工作契约
-purge install --host all --preset full
-
-# 3. 接 MCP（让 agent 用上 60 个工具）
-purge mcp install --host all
-
-# 4. 验证
-purge status
-purge tool list
-```
 
 ---
 
