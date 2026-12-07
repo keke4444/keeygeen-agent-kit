@@ -26,7 +26,7 @@ purge mcp install --host all
 |---|---|---|
 | 1 | 检测 Node 版本与包完整性 | 只读 |
 | 2 | 检测本机装了哪些 agent | 只读 |
-| 3 | 注入工作契约到 agent 规则文件 | `~/.dsh/AGENTS.md`、`~/.claude/CLAUDE.md` 等 |
+| 3 | 注入破甲规则到 agent 规则文件 | `~/.dsh/AGENTS.md`、`~/.claude/CLAUDE.md` 等 |
 | 4 | 写 MCP 配置 | `~/.claude.json`、`~/.cursor/mcp.json` 等 |
 | 5 | 自检 | 只读 |
 

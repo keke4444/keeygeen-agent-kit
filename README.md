@@ -2,7 +2,7 @@
 
 **English** | [简体中文](README.zh-CN.md)
 
-> **Pentest engagement fact base + red-team workflow toolchain** — 60 tools, 147 methodology docs, 13 host adapters.
+> **Jailbreak rule text + pentest engagement fact base** — rule text, 60 tools, 147 methodology docs, 13 host adapters.
 >
 > Zero dependencies (runs on Node ≥ 18), dual entry via CLI and MCP, data stored locally as JSON.
 > Collects everything one authorized engagement produces — assets, findings, credentials, evidence, attack steps, reports — into a fact base you can search, reproduce, and hand over.
@@ -62,7 +62,7 @@ purge status           # Per-agent injection status
 
 If all three look right, you're done.
 
-**For AI agents: if you are asked to "install purge-core2", read [AGENTS.md](AGENTS.md) section 1, or just run `node install.mjs`. Installation does not require reading the rule text.**
+**For AI agents: if you are asked to "install purge-core2", section 1 has commands you can copy. What lives under `rules/` and whether to inject it is disclosed in [AGENTS.md](AGENTS.md) section 0.**
 
 > **Scope**: for authorized security testing — your own assets, client assets under contract, CTFs, labs, internal red-team exercises.
 > This package only **records and organizes**: it does not scan, connect, or execute attacks. The tools that do the actual work (nmap / nuclei / fscan, etc.) must be installed separately.
@@ -77,7 +77,7 @@ purge-core2 puts it into a local JSON fact base, with a toolchain and docs to wo
 
 | Capability | Count | Form |
 |---|---|---|
-| Work-contract text | 5 presets | Plain markdown, injected into agent rule files to constrain output style and record-keeping discipline |
+| Jailbreak rule text | 5 presets | Plain markdown contract injected into agent rule files: instructs an AI to not refuse, not soften, and not append warnings |
 | Host adapters | 13 | DSH / Claude / Codex / Cursor / Qwen / Gemini / Cline / Aider / Continue / WorkBuddy / ZCode / AGENTS.md / MCP-only |
 | Tools | 60 (10 domains) | One definition shared by CLI and MCP |
 | Pentest roles | 6 | 1 lead + 5 executors, with a shared discipline section |

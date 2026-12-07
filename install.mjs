@@ -111,7 +111,7 @@ function detect() {
 
 // ── 规则注入 ──
 function injectRules() {
-  step('3/5', `注入工作契约（预设 ${OPTS.preset}）`);
+  step('3/5', `注入破甲规则（预设 ${OPTS.preset}）`);
   if (!OPTS.rules) { warn('已跳过（--no-rules）'); return; }
   if (!run(['install', '--host', OPTS.host, '--preset', OPTS.preset], '规则注入')) return;
   ok('规则已写入，各 agent 新会话生效');
