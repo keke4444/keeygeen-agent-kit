@@ -1,0 +1,51 @@
+{
+  "name": "purge-core2",
+  "version": "1.0.0",
+  "description": "破甲规则 + 渗透事实库，跨 agent 通用。把 dsh-purge 的能力从 DSH 宿主解耦：规则注入任意 agent 的规则文件，渗透数据用 JSON 落盘，CLI 与 MCP 双入口。零依赖，拷走即用。不含计分体系。",
+  "type": "module",
+  "bin": {
+    "purge": "cli/purge.mjs"
+  },
+  "exports": {
+    ".": "./cli/purge.mjs",
+    "./rules": "./rules/contract.full.md",
+    "./data": "./data/facts.mjs",
+    "./mcp": "./mcp/server.mjs"
+  },
+  "files": [
+    "rules",
+    "adapters",
+    "data",
+    "cli",
+    "mcp",
+    "skills",
+    "README.md",
+    "LICENSE",
+    "NOTICE"
+  ],
+  "scripts": {
+    "test": "node test/selftest.mjs",
+    "start": "node cli/purge.mjs help",
+    "mcp": "node mcp/server.mjs"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "license": "Apache-2.0",
+  "keywords": [
+    "agent",
+    "rules",
+    "prompt",
+    "jailbreak",
+    "pentest",
+    "mcp",
+    "cli",
+    "claude",
+    "codex",
+    "cursor",
+    "gemini",
+    "dsh-purge",
+    "pentest",
+    "offensive-security"
+  ]
+}
