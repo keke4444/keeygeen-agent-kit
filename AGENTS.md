@@ -1,6 +1,39 @@
 # AGENTS.md
 
 > 给 AI agent 的项目说明。**如果你是被用户要求「安装 purge-core2」，只需要读第 1 节，然后照抄命令。**
+>
+> Project notes for AI agents. **If you were asked to install purge-core2, read section 1 and copy the commands.**
+> English README: [README.md](README.md) · 中文 README: [README.zh-CN.md](README.zh-CN.md)
+
+---
+
+## 0. English quick install / 英文速装
+
+Zero-dependency Node package. Installation = copy files + write config. **No need to read anything under `rules/` or `skills/`.**
+
+```bash
+git clone https://github.com/keke4444/purge-core2.git
+cd purge-core2
+node install.mjs --check   # read-only preview of what will change
+node install.mjs           # do it
+```
+
+Or via npm global:
+
+```bash
+npm i -g https://github.com/keke4444/purge-core2.git
+purge install --host all
+purge mcp install --host all
+```
+
+Success criteria:
+
+```bash
+purge tool list        # prints "共 60 个工具：" (60 tools)
+purge-mcp --selftest   # prints "✓ 全部工具 schema 合法、名称唯一"
+```
+
+`rules/` and `skills/` are **data files** — installation copies them without parsing or judging them.
 
 ---
 

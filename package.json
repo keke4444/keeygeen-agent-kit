@@ -29,7 +29,8 @@
     "NOTICE",
     "install.mjs",
     "AGENTS.md",
-    "INSTALL.md"
+    "INSTALL.md",
+    "README.zh-CN.md"
   ],
   "scripts": {
     "start": "node cli/purge.mjs help",

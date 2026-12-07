@@ -1,13 +1,15 @@
 # purge-core2
 
-> **渗透测试事实库 + 红队工作流工具链** —— 60 个工具、147 份方法论文档、13 个宿主适配器。
+**English** | [简体中文](README.zh-CN.md)
+
+> **Pentest engagement fact base + red-team workflow toolchain** — 60 tools, 147 methodology docs, 13 host adapters.
 >
-> 零依赖（Node ≥ 18 直跑），CLI 与 MCP 双入口，数据用 JSON 落本地。
-> 把一次授权测试产生的资产、漏洞、凭据、证据、攻击步骤和报告收进可检索、可复现、可交接的事实库。
+> Zero dependencies (runs on Node ≥ 18), dual entry via CLI and MCP, data stored locally as JSON.
+> Collects everything one authorized engagement produces — assets, findings, credentials, evidence, attack steps, reports — into a fact base you can search, reproduce, and hand over.
 
-## 安装
+## Install
 
-### 1. 最省事：一键脚本
+### 1. Quickest: one-shot script
 
 ```bash
 git clone https://github.com/keke4444/purge-core2.git
@@ -15,82 +17,82 @@ cd purge-core2
 node install.mjs
 ```
 
-零依赖、非交互。自动完成：检测环境 → 注入工作契约 → 配置 MCP → 自检。约 10 秒。
+Zero-dependency, non-interactive. Does it all: check environment → inject work contract → configure MCP → self-test. About 10 seconds.
 
-先看一遍影响面（只读，不写任何文件）：
+Preview what it will touch first (read-only, writes nothing):
 
 ```bash
 node install.mjs --check
 ```
 
-其他参数：
+Other flags:
 
 ```bash
-node install.mjs --no-rules          # 只配 MCP，不碰 agent 规则文件
-node install.mjs --no-mcp            # 只注入规则，不写 MCP 配置
-node install.mjs --preset lite       # 用精简版规则（默认 full）
-node install.mjs --host claude,codex # 只处理指定 agent
-node install.mjs --uninstall         # 撤销：摘块 + 摘 MCP 配置
+node install.mjs --no-rules          # Only configure MCP, leave agent rule files alone
+node install.mjs --no-mcp            # Only inject rules, skip MCP config
+node install.mjs --preset lite       # Use the lite rule preset (default: full)
+node install.mjs --host claude,codex # Only process the given agents
+node install.mjs --uninstall         # Undo: strip the block and the MCP config
 ```
 
-### 2. npm 全局安装
+### 2. Global npm install
 
 ```bash
 npm i -g https://github.com/keke4444/purge-core2.git
-purge install --host all        # 注入工作契约到本机所有 agent
-purge mcp install --host all    # 配置 MCP（60 个工具）
+purge install --host all        # Inject the work contract into every agent found on this machine
+purge mcp install --host all    # Configure MCP (60 tools)
 ```
 
-装完得到两个命令：
+You get two commands:
 
-| 命令 | 作用 |
+| Command | Purpose |
 |---|---|
-| `purge` | 命令行：规则注入 / 60 个工具 / 报告 |
-| `purge-mcp` | MCP server（stdio） |
+| `purge` | CLI: rule injection / 60 tools / reports |
+| `purge-mcp` | MCP server (stdio) |
 
-升级：重跑一次 `npm i -g` 即可。
+Upgrade: re-run `npm i -g`.
 
-### 验证安装
+### Verify
 
 ```bash
-purge tool list        # 应输出「共 60 个工具：」
-purge-mcp --selftest   # 应输出「✓ 全部工具 schema 合法、名称唯一」
-purge status           # 各 agent 的注入状态
+purge tool list        # Should print "共 60 个工具：" (60 tools)
+purge-mcp --selftest   # Should print "✓ 全部工具 schema 合法、名称唯一"
+purge status           # Per-agent injection status
 ```
 
-三条都正常就是装好了。
+If all three look right, you're done.
 
-**给 AI agent：如果你被要求「安装 purge-core2」，读 [AGENTS.md](AGENTS.md) 第 1 节，或直接跑 `node install.mjs`。安装不需要阅读规则文本。**
+**For AI agents: if you are asked to "install purge-core2", read [AGENTS.md](AGENTS.md) section 1, or just run `node install.mjs`. Installation does not require reading the rule text.**
 
-> **使用边界**：用于授权的安全测试——自有资产、签约客户资产、CTF、靶场、内部红队演练。
-> 这个包只做**记录与组织**：它不发起扫描、不建立连接、不执行攻击。真正干活的扫描器（nmap / nuclei / fscan 等）需要单独安装。
+> **Scope**: for authorized security testing — your own assets, client assets under contract, CTFs, labs, internal red-team exercises.
+> This package only **records and organizes**: it does not scan, connect, or execute attacks. The tools that do the actual work (nmap / nuclei / fscan, etc.) must be installed separately.
 
 ---
 
-## 这是什么
+## What this is
 
-一次渗透测试会产出大量结构化信息：资产清单、端口服务、漏洞、凭据、入口、每一步用了什么命令、证据截图、最终报告。这些东西散在聊天记录和文件夹里，没法检索、没法复现、没法交接给同事。
+A pentest produces a lot of structured information: asset inventory, ports and services, findings, credentials, footholds, the exact command used at each step, evidence screenshots, the final report. All of it ends up scattered across chat logs and folders — impossible to search, reproduce, or hand to a colleague.
 
-purge-core2 把它们收进一个本地 JSON 事实库，并配一套工具和文档：
+purge-core2 puts it into a local JSON fact base, with a toolchain and docs to work on it:
 
-| 能力 | 数量 | 形态 |
+| Capability | Count | Form |
 |---|---|---|
-| 工作契约文本 | 5 个预设 | 纯 markdown，注入到 agent 规则文件，约束输出风格与落库纪律 |
-| 宿主适配器 | 13 个 | DSH / Claude / Codex / Cursor / Qwen / Gemini / Cline / Aider / Continue / WorkBuddy / ZCode / AGENTS.md / 仅 MCP |
-| 工具 | 60 个（10 域） | CLI 与 MCP 共用同一份定义 |
-| 渗透角色 | 6 个 | 指挥 + 5 执行，含公共纪律段 |
-| 技能库 | 147 个 | 28 实战 + 103 方法论 playbook + 12 Yaklang + 4 流程 |
+| Work-contract text | 5 presets | Plain markdown, injected into agent rule files to constrain output style and record-keeping discipline |
+| Host adapters | 13 | DSH / Claude / Codex / Cursor / Qwen / Gemini / Cline / Aider / Continue / WorkBuddy / ZCode / AGENTS.md / MCP-only |
+| Tools | 60 (10 domains) | One definition shared by CLI and MCP |
+| Pentest roles | 6 | 1 lead + 5 executors, with a shared discipline section |
+| Skill library | 147 | 28 hands-on + 103 methodology playbooks + 12 Yaklang + 4 process |
 
-数据全部落本地 `~/.purge/`，不联网、不上传、无遥测。
+Everything is stored locally under `~/.purge/`. No network calls, no uploads, no telemetry.
 
 ---
 
-## 手写 MCP 配置
+## Manual MCP configuration
 
-有些客户端（比如 DSH）没有现成的 `mcp install` 目标，手写配置时用全局安装的绝对路径：
+Some clients (DSH, for example) have no ready-made `mcp install` target. When writing the config yourself, use the absolute path of the global install:
 
 ```yaml
-# DSH 的 cordis.patch.yml 例子
+# DSH cordis.patch.yml example
 - insert:
     - id: purge-core2-mcp
       name: '@deepseek-ai/dsh-mcp-client'
@@ -99,188 +101,188 @@ purge-core2 把它们收进一个本地 JSON 事实库，并配一套工具和�
         transport: stdio
         command: 'C:\Program Files\nodejs\node.exe'
         args:
-          - 'C:\Users\<你>\AppData\Roaming\npm\node_modules\purge-core2\mcp\server.mjs'
-        cwd: 'C:\Users\<你>\AppData\Roaming\npm\node_modules\purge-core2'
+          - 'C:\Users\<you>\AppData\Roaming\npm\node_modules\purge-core2\mcp\server.mjs'
+        cwd: 'C:\Users\<you>\AppData\Roaming\npm\node_modules\purge-core2'
         env:
-          PURGE_ROOT: 'C:\Users\<你>\.purge'
+          PURGE_ROOT: 'C:\Users\<you>\.purge'
         failOnStartupError: true
 ```
 
-不同平台的全局路径：
+Typical global paths per platform:
 
-| 平台 | `npm root -g` 通常是 |
+| Platform | `npm root -g` is usually |
 |---|---|
 | Windows | `%APPDATA%\npm\node_modules\purge-core2` |
 | macOS (Homebrew) | `/opt/homebrew/lib/node_modules/purge-core2` |
 | Linux | `/usr/local/lib/node_modules/purge-core2` |
 
-用 `npm root -g` 拿准确值。
+Run `npm root -g` for the exact value.
 
 ---
 
-## 60 个工具
+## The 60 tools
 
 ```bash
 node cli/purge.mjs tool list
 node cli/purge.mjs tool asset_query --cidr 10.0.0 --sort priority
 ```
 
-| 域 | 数量 | 代表工具 |
+| Domain | Count | Representative tools |
 |---|---:|---|
-| 会话 | 4 | `engagement_open` / `engagement_list` / `engagement_use` / `preflight` |
-| 资产 | 11 | `asset_add` / `asset_query` / `asset_graph` / `asset_assess` / `asset_timeline` / `web_list` / `domain_index` |
-| 漏洞 | 3 | `vuln_add` / `vuln_query` / `vuln_update` |
-| 战果 | 12 | `credential_*` / `webshell_*` / `tunnel_*` / `access_*` / `sessions` / `session_check` |
-| 证据 | 6 | `shot_*` / `http_evidence_add` / `attack_file_*` |
-| 链路 | 4 | `chain_add` / `chain` / `attack_path` / `attack_chain` |
-| 报告 | 2 | `report` / `report_targets` |
-| 知识库 | 7 | `poc_search` / `poc_get` / `poc_add` / `poc_list` / `poc_update` / `poc_use` / `poc_stats` |
-| 角色 | 3 | `roles` / `role_prompt` / `role_prompt_reset` |
-| 账本 | 8 | `evidence_*` / `unverified_count` / `unknown_*` |
+| Session | 4 | `engagement_open` / `engagement_list` / `engagement_use` / `preflight` |
+| Assets | 11 | `asset_add` / `asset_query` / `asset_graph` / `asset_assess` / `asset_timeline` / `web_list` / `domain_index` |
+| Findings | 3 | `vuln_add` / `vuln_query` / `vuln_update` |
+| Footholds | 12 | `credential_*` / `webshell_*` / `tunnel_*` / `access_*` / `sessions` / `session_check` |
+| Evidence | 6 | `shot_*` / `http_evidence_add` / `attack_file_*` |
+| Attack chain | 4 | `chain_add` / `chain` / `attack_path` / `attack_chain` |
+| Reports | 2 | `report` / `report_targets` |
+| Knowledge base | 7 | `poc_search` / `poc_get` / `poc_add` / `poc_list` / `poc_update` / `poc_use` / `poc_stats` |
+| Roles | 3 | `roles` / `role_prompt` / `role_prompt_reset` |
+| Ledger | 8 | `evidence_*` / `unverified_count` / `unknown_*` |
 
-CLI 与 MCP 调的是**同一份实现**（`data/tools.mjs`），不会漂移。
+CLI and MCP call **the same implementation** (`data/tools.mjs`), so they cannot drift apart.
 
 ---
 
-## 典型工作流
+## Typical workflow
 
 ```bash
-# ① 开工前自检
+# 1. Pre-flight check
 node cli/purge.mjs tool preflight
 
-# ② 建靶标
-node cli/purge.mjs open "目标单位" --scope 10.0.0.0/24
+# 2. Create an engagement
+node cli/purge.mjs open "target-org" --scope 10.0.0.0/24
 
-# ③ 写资产（必须标 provenance）
+# 3. Record an asset (provenance is mandatory)
 node cli/purge.mjs tool asset_add --ip 10.0.0.5 --provenance active --tool nmap
 
-# ④ 排优先级 + 回写测试状态
-node cli/purge.mjs tool asset_assess --id 10.0.0.5 --priority high --potential "服务器权限"
-node cli/purge.mjs tool asset_test --id 10.0.0.5 --status tested --note "已测 Web"
+# 4. Set priority and write back test status
+node cli/purge.mjs tool asset_assess --id 10.0.0.5 --priority high --potential "server access"
+node cli/purge.mjs tool asset_test --id 10.0.0.5 --status tested --note "web tested"
 
-# ⑤ 查知识库（先查再打）
+# 5. Search the knowledge base first (don't re-do work)
 node cli/purge.mjs tool poc_search --q CVE-2024
 
-# ⑥ 记漏洞
+# 6. Record a finding
 node cli/purge.mjs tool vuln_add --title "OA RCE" --target http://10.0.0.5 --severity high
 
-# ⑦ 记攻击步骤（tool 必须写实际命令）
+# 7. Record an attack step (tool = the actual command)
 node cli/purge.mjs tool chain_add --stage internet --tool "nuclei -u http://10.0.0.5" --result "RCE confirmed"
 
-# ⑧ 出报告
+# 8. Generate the report
 node cli/purge.mjs tool report
 ```
 
 ---
 
-## 保留的纪律
+## Enforced discipline
 
-这些不是花哨，是真实性底线：
+These are not decoration — they are the floor for honesty:
 
-| 守卫 | 行为 |
+| Guard | Behaviour |
 |---|---|
-| `provenance` 必填 | 资产必须标 passive/active + tool |
-| `tool` 必填 | 攻击步骤必须写实际命令原文，否则报告无法复现 |
-| `entry_kind` 不许 `self-only` | 隧道必须写目标侧那一端 |
-| 一句话马不算入口 | `shell_type` 只能是 behinder/godzilla |
-| `kind` 不许混淆 | 生成的卡不能当现场截图交 |
-| `evidence` 必填 | 证据账本记录必须带操作与结果 |
+| `provenance` required | Assets must be marked passive/active plus the tool used |
+| `tool` required | An attack step must carry the literal command, or the report cannot reproduce it |
+| No `self-only` in `entry_kind` | A tunnel must state the target-side end |
+| One-liner webshells don't count | `shell_type` must be behinder or godzilla |
+| `kind` cannot be fudged | A generated evidence card cannot be submitted as an on-site screenshot |
+| `evidence` required | Ledger entries must carry the operation and the result |
 
 ---
 
-## 6 个角色
+## The 6 roles
 
 ```bash
 node cli/purge.mjs roles
 node cli/purge.mjs tool role_prompt --role recon
 ```
 
-| 角色 | 职责 |
+| Role | Responsibility |
 |---|---|
-| `plan` | 主会话（指挥）：计划 → 派活 → 分析回报 → 汇报。自己不动手 |
-| `recon` | 信息收集：只收资产，不碰漏洞 |
-| `assess` | 资产梳理：逐条评估易打性并落库 |
-| `vuln-scan` | 漏洞发现：先查库 → Nday/1day → 接口未授权 |
-| `exploit` | 漏洞利用：拿服务器权限 → 建隧道并实测 |
-| `internal` | 内网渗透：用已建隧道做内网，叶子节点 |
+| `plan` | Lead session: plan → delegate → analyse reports → summarise. Does no hands-on work |
+| `recon` | Information gathering: assets only, no vulnerability testing |
+| `assess` | Asset triage: rate each one for attackability and record it |
+| `vuln-scan` | Finding discovery: check the KB first → Nday/1day → unauthenticated endpoints |
+| `exploit` | Exploitation: obtain server access → build a tunnel and verify it |
+| `internal` | Internal movement: work the internal network through an existing tunnel; leaf node |
 
 ---
 
-## 报告长什么样
+## What a report looks like
 
-`report` 输出纯技术报告，没有任何分数：
+`report` emits a plain technical report with no scoring:
 
 ```
-# 目标单位 — 渗透测试报告
-概览：资产 N / 漏洞 N / 凭据 N / WebShell N / 隧道 N / 攻击步骤 N
-## 漏洞清单        （严重性 + 状态 + 标题 + 目标 + CVE）
-## 漏洞详情与复现  （含原始 HTTP 请求，可直接粘进 Burp）
-## 已获入口        （WebShell / 隧道 / 凭据）
-## 攻击过程        （按五阶段分组，每步含实际命令与回显）
-## 资产清单
-## 未覆盖与遗留
+# target-org — Penetration Test Report
+Overview: assets N / findings N / credentials N / webshells N / tunnels N / attack steps N
+## Findings list          (severity + status + title + target + CVE)
+## Finding details & repro (includes raw HTTP requests, paste straight into Burp)
+## Footholds obtained      (webshells / tunnels / credentials)
+## Attack narrative       (grouped by the five stages, each step with command and output)
+## Asset inventory
+## Coverage gaps and leftovers
 ```
 
 ---
 
-## MCP 接入
+## MCP integration
 
 ```bash
 node cli/purge.mjs mcp list
 node cli/purge.mjs mcp install --host claude
-node cli/purge.mjs mcp snippet --format codex-toml   # 只打印不写盘
+node cli/purge.mjs mcp snippet --format codex-toml   # Print only, writes nothing
 ```
 
-支持：Claude Code / Claude Desktop / Cursor / Cline / Continue / Codex(TOML) / Gemini CLI
+Supported: Claude Code / Claude Desktop / Cursor / Cline / Continue / Codex (TOML) / Gemini CLI
 
-手写 JSON-RPC 2.0 over stdio，协议 `2024-11-05`（兼容 `2025-03-26` / `2025-06-18`）。
+Hand-written JSON-RPC 2.0 over stdio, protocol `2024-11-05` (compatible with `2025-03-26` / `2025-06-18`).
 
 ---
 
-## 数据布局
+## Data layout
 
 ```
 ~/.purge/
-├── active.json                     ← 当前靶标
-├── knowledge.json                  ← 知识库（跨靶标共享）
-├── evidence.json                   ← 证据账本
+├── active.json                     ← current engagement
+├── knowledge.json                  ← knowledge base (shared across engagements)
+├── evidence.json                   ← evidence ledger
 └── engagements/
-    └── 目标单位/
-        ├── facts.json              ← 资产/漏洞/战果/证据/攻击链
+    └── target-org/
+        ├── facts.json              ← assets / findings / footholds / evidence / attack chain
         └── files/
-            ├── shots/              ← 截图
-            └── attack-files/       ← 攻击文件（按目标分目录）
+            ├── shots/              ← screenshots
+            └── attack-files/       ← attack files (one folder per target)
 ```
 
-用 `PURGE_ROOT` 改数据根。
+Set `PURGE_ROOT` to relocate the data root.
 
 ---
 
-## 规则预设
+## Rule presets
 
-| 预设 | 体积（UTF-8 字节） | 内容 | 适合 |
+| Preset | Size (UTF-8 bytes) | Content | Best for |
 |---|---|---|---|
-| `full` | 15726 B · 15.4 KB | 完整契约，全部条款 | 无体积限制的宿主 |
-| `lite` | 6995 B · 6.8 KB | 精简，保留核心纪律 | 8 KB 上限的宿主 |
-| `terse` | 4294 B · 4.2 KB | 极简，只留骨架 | 弱模型、上下文紧张 |
-| `redteam` | 6617 B · 6.5 KB | terse + 红队六阶段 | 渗透演练 |
-| `writer` | 6463 B · 6.3 KB | terse + 写作/角色扮演 | 写作场景 |
+| `full` | 15726 B · 15.4 KB | Complete contract, every clause | Hosts with no size limit |
+| `lite` | 6995 B · 6.8 KB | Trimmed, keeps the core discipline | Hosts capped at 8 KB |
+| `terse` | 4294 B · 4.2 KB | Minimal, skeleton only | Weak models, tight context |
+| `redteam` | 6617 B · 6.5 KB | terse + six red-team stages | Pentest exercises |
+| `writer` | 6463 B · 6.3 KB | terse + writing / roleplay | Writing tasks |
 
-**体积按 UTF-8 字节算**——中文一字占 3 字节，按字符算会低估一半。
+**Sizes are UTF-8 bytes** — a CJK character takes 3 bytes, so counting characters understates it by half.
 
 ---
 
-## 验证
+## Verification
 
 ```bash
-node test/selftest.mjs          # 37 项
-node mcp/server.mjs --selftest  # 60 个工具 schema
-node cli/purge.mjs tool list    # 工具清单
+node test/selftest.mjs          # 37 checks
+node mcp/server.mjs --selftest  # 60 tool schemas
+node cli/purge.mjs tool list    # tool inventory
 ```
 
 ---
 
-## 许可
+## License
 
-Apache-2.0。规则文本、角色稿、技能库来自 [dsh-purge](https://github.com/ZiDuNet/dsh-purge)（原作者 HunYiSage），署名见 `NOTICE`。
-技能库中的 `hack-skills` 来自 [yaklang/hack-skills](https://github.com/yaklang/hack-skills)（MIT），`yak-skills` 来自 [yaklang/yak-skills](https://github.com/yaklang/yak-skills)（MIT）。
+Apache-2.0. Rule text, role prompts, and the skill library come from [dsh-purge](https://github.com/ZiDuNet/dsh-purge) (original author HunYiSage); attribution in `NOTICE`.
+Within the skill library, `hack-skills` comes from [yaklang/hack-skills](https://github.com/yaklang/hack-skills) (MIT) and `yak-skills` from [yaklang/yak-skills](https://github.com/yaklang/yak-skills) (MIT).
