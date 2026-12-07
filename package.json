@@ -1,7 +1,7 @@
 {
   "name": "purge-core2",
   "version": "1.0.0",
-  "description": "破甲规则 + 渗透事实库，跨 agent 通用。规则注入任意 agent 的规则文件，渗透数据用 JSON 落盘，CLI 与 MCP 双入口。零依赖，自带 60 个工具与 147 个技能，不含计分体系。",
+  "description": "渗透测试事实库 + 红队工作流工具链。资产/漏洞/凭据/证据/攻击步骤/报告收进本地 JSON 事实库，60 个工具走 CLI 与 MCP 双入口，13 个宿主适配器，零依赖。",
   "type": "module",
   "bin": {
     "purge": "cli/purge.mjs",
@@ -26,7 +26,10 @@
     "INDEX.md",
     "README.md",
     "LICENSE",
-    "NOTICE"
+    "NOTICE",
+    "install.mjs",
+    "AGENTS.md",
+    "INSTALL.md"
   ],
   "scripts": {
     "start": "node cli/purge.mjs help",

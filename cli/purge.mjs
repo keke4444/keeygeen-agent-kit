@@ -98,13 +98,31 @@ function cmdInstall() {
   for (const h of hosts) {
     const adapter = getAdapter(h);
     if (adapter.kind === 'mcp') { log(`  - ${adapter.label}：跳过规则注入（仅 MCP）`); continue; }
-    const presetId = presetArg || (adapter.limit && adapter.limit <= 8192 ? 'lite' : 'full');
+
+    // 选预设：显式指定就用指定值，否则按宿主上限挑默认
+    let presetId = presetArg || (adapter.limit && adapter.limit <= 8192 ? 'lite' : 'full');
     let body;
     try { body = buildRuleText(presetId, scopeText); }
     catch (e) { fail(e.message); }
-    const bytes = Buffer.byteLength(body, 'utf8');
-    if (adapter.limit && bytes > adapter.limit) {
-      log(`  ⚠ ${adapter.label}：${bytes} 字节超过上限 ${adapter.limit}，会被截断。换更小的预设：--preset terse`);
+
+    // 有体积上限且超了 → 自动降级到能塞下的「最大」预设（大→小依次试）
+    // 否则写进去的内容会被宿主截断，规则残缺比没有更坑。
+    if (adapter.limit) {
+      let bytes = Buffer.byteLength(body, 'utf8');
+      if (bytes > adapter.limit) {
+        let picked = null;
+        for (const fb of ['lite', 'terse']) {
+          const b2 = buildRuleText(fb, scopeText);
+          if (Buffer.byteLength(b2, 'utf8') <= adapter.limit) { picked = fb; body = b2; break; }
+        }
+        if (picked) {
+          presetId = picked;
+          bytes = Buffer.byteLength(body, 'utf8');
+          log(`  ↓ ${adapter.label}：${presetArg} 超过 ${adapter.limit} B 上限，自动降为 ${picked}（${bytes} B）`);
+        } else {
+          log(`  ⚠ ${adapter.label}：${bytes} B 超过上限 ${adapter.limit}，没有更小的预设可降，会被截断`);
+        }
+      }
     }
 
     const file = targetFile(adapter, scope, dir);

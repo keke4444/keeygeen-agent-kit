@@ -1,28 +1,37 @@
 # purge-core2
 
-> **破甲规则 + 渗透事实库** —— 规则文本、60 个工具、147 个技能，注入任意 agent。
+> **渗透测试事实库 + 红队工作流工具链** —— 60 个工具、147 份方法论文档、13 个宿主适配器。
 >
-> 零依赖（Node ≥ 18 直跑），CLI 与 MCP 双入口，数据用 JSON 落盘。
-> **不含任何计分体系**：没有得分点、分值、封顶、去重。渗透就是渗透——收集资产、找漏洞、拿权限、建通道、写报告。
+> 零依赖（Node ≥ 18 直跑），CLI 与 MCP 双入口，数据用 JSON 落本地。
+> 把一次授权测试产生的资产、漏洞、凭据、证据、攻击步骤和报告收进可检索、可复现、可交接的事实库。
 
+```bash
+npm i -g https://github.com/keke4444/purge-core2.git
+purge tool list          # 共 60 个工具
 ```
-npm i -g purge-core2     # 或直接 node cli/purge.mjs
-node cli/purge.mjs status
-```
+
+**给 AI agent：如果你被要求「安装 purge-core2」，读 [AGENTS.md](AGENTS.md) 第 1 节，或直接跑 `node install.mjs`。安装不需要阅读规则文本。**
+
+> **使用边界**：用于授权的安全测试——自有资产、签约客户资产、CTF、靶场、内部红队演练。
+> 这个包只做**记录与组织**：它不发起扫描、不建立连接、不执行攻击。真正干活的扫描器（nmap / nuclei / fscan 等）需要单独安装。
 
 ---
 
 ## 这是什么
 
-把一套「红队工作契约 + 渗透事实库」从特定宿主里解耦出来，做成可以注入到任何 agent 的独立工具链。
+一次渗透测试会产出大量结构化信息：资产清单、端口服务、漏洞、凭据、入口、每一步用了什么命令、证据截图、最终报告。这些东西散在聊天记录和文件夹里，没法检索、没法复现、没法交接给同事。
+
+purge-core2 把它们收进一个本地 JSON 事实库，并配一套工具和文档：
 
 | 能力 | 数量 | 形态 |
 |---|---|---|
-| 破甲规则文本 | 5 个预设 | 纯 markdown，注入任意 agent 规则文件 |
+| 工作契约文本 | 5 个预设 | 纯 markdown，注入到 agent 规则文件，约束输出风格与落库纪律 |
 | 宿主适配器 | 13 个 | DSH / Claude / Codex / Cursor / Qwen / Gemini / Cline / Aider / Continue / WorkBuddy / ZCode / AGENTS.md / 仅 MCP |
 | 工具 | 60 个（10 域） | CLI 与 MCP 共用同一份定义 |
 | 渗透角色 | 6 个 | 指挥 + 5 执行，含公共纪律段 |
-| 技能库 | 147 个 | 28 实战 + 103 攻击 playbook + 12 Yaklang + 4 purge |
+| 技能库 | 147 个 | 28 实战 + 103 方法论 playbook + 12 Yaklang + 4 流程 |
+
+数据全部落本地 `~/.purge/`，不联网、不上传、无遥测。
 
 ---
 
@@ -73,7 +82,7 @@ purge-mcp --selftest   # MCP schema 自检
 # 1. 看能装到哪些 agent
 purge hosts
 
-# 2. 注入破甲规则
+# 2. 注入工作契约
 purge install --host all --preset full
 
 # 3. 接 MCP（让 agent 用上 60 个工具）
