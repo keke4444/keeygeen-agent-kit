@@ -1,93 +1,93 @@
-# purge-core2 索引
+# purge-core2 index
 
-> 包内地图。命令速查：`node cli/purge.mjs help`
+> A map of the package. Command cheat sheet: `node cli/purge.mjs help`
 >
-> **本版无计分体系**：没有得分点、分值、封顶、去重、加分。
+> **This version has no scoring system**: no score points, no values, no caps, no dedup, no bonuses.
 
-## 顶层结构
+## Top-level layout
 
-| 路径 | 作用 | 量级 |
+| Path | Role | Size |
 |---|---|---|
-| `cli/purge.mjs` | 零依赖 CLI，全部命令入口 | ~22 KB |
-| `mcp/server.mjs` | MCP server（手写 JSON-RPC 2.0） | ~7 KB |
-| `rules/` | 6 套规则文本（3 基础 + 2 叠加） | 31 KB |
-| `adapters/hosts.mjs` | 13 个宿主适配器注册表 | 6 KB |
-| `adapters/inject.mjs` | 规则注入引擎（幂等/可逆/备份） | 7 KB |
-| `adapters/mcp-config.mjs` | 7 个 agent 的 MCP 配置生成 | 7 KB |
-| `data/tools.mjs` | **60 个工具定义**（CLI+MCP 共用） | 28 KB |
-| `data/runner.mjs` | 工具执行器 + 技能自检 + 角色稿 | 8 KB |
-| `data/facts.mjs` | 事实库（资产/漏洞/战果/证据/攻击链） | 30 KB |
-| `data/knowledge.mjs` | 知识库（POC/EXP 沉淀与复用） | 8 KB |
-| `data/evidence.mjs` | 证据账本（claimed→observed 核实链） | 8 KB |
-| `skills/roles/` | 6 个角色稿（含公共纪律段） | 75 KB |
-| `skills/redteam/` | 28 个渗透实战技能 | 150 KB |
-| `skills/hack-skills/` | 103 个攻击 playbook | 1.7 MB |
-| `skills/yak-skills/` | 12 个 Yaklang 技能 | 260 KB |
-| `test/selftest.mjs` | 37 项自检 | 11 KB |
+| `cli/purge.mjs` | zero-dependency CLI, entry point for every command | ~22 KB |
+| `mcp/server.mjs` | MCP server (hand-written JSON-RPC 2.0) | ~7 KB |
+| `rules/` | 6 rule presets (3 base + 2 overlays) | 31 KB |
+| `adapters/hosts.mjs` | registry of 13 host adapters | 6 KB |
+| `adapters/inject.mjs` | rule injection engine (idempotent / reversible / backed up) | 7 KB |
+| `adapters/mcp-config.mjs` | MCP config generation for 7 agents | 7 KB |
+| `data/tools.mjs` | **60 tool definitions** (shared by CLI and MCP) | 28 KB |
+| `data/runner.mjs` | tool runner + skill self-check + role prompt loading | 8 KB |
+| `data/facts.mjs` | fact base (assets / vulnerabilities / footholds / evidence / attack chain) | 30 KB |
+| `data/knowledge.mjs` | knowledge base (POC/EXP capture and reuse) | 8 KB |
+| `data/evidence.mjs` | evidence ledger (claimed→observed verification chain) | 8 KB |
+| `skills/roles/` | 6 role prompts (including the shared discipline section) | 75 KB |
+| `skills/redteam/` | 28 hands-on pentest skills | 150 KB |
+| `skills/hack-skills/` | 103 attack playbooks | 1.7 MB |
+| `skills/yak-skills/` | 12 Yaklang skills | 260 KB |
+| `test/selftest.mjs` | 37 self-checks | 11 KB |
 
-> 注：`data/score.mjs` 在本版**已删除**。
+> Note: `data/score.mjs` **has been removed** in this version.
 
-## 三个核心设计
+## Three core design decisions
 
-### 1. 规则文本与宿主解耦
+### 1. Rule text decoupled from the host
 
-`rules/*.md` 是纯 markdown，不含任何宿主标记。注入时包上标记块：
+`rules/*.md` is plain markdown with no host markers. Injection wraps it in a marker block:
 
 ```
 <!-- purge-core:begin -->
-（规则正文）
+(rule body)
 <!-- purge-core:end -->
 ```
 
-**加新 agent** = 在 `adapters/hosts.mjs` 的 `ADAPTERS` 加一条。
+**Adding a new agent** = add one entry to `ADAPTERS` in `adapters/hosts.mjs`.
 
-### 2. 一份工具定义，两个入口
+### 2. One tool definition, two entry points
 
-`data/tools.mjs` 是唯一真相。CLI 的 `tool <name>` 和 MCP 的 `tools/call` 都走 `data/runner.mjs`：
+`data/tools.mjs` is the single source of truth. The CLI's `tool <name>` and MCP's `tools/call` both go through `data/runner.mjs`:
 
 ```
 CLI  ─┐
-      ├─→ runner.call(name, args) → tools.mjs 的 run(ctx)
+      ├─→ runner.call(name, args) → run(ctx) in tools.mjs
 MCP  ─┘
 ```
 
-不会出现「CLI 能用但 MCP 不行」的漂移。
+There is no drift where "the CLI works but MCP does not".
 
-### 3. 数据层不用 SQLite，也不计分
+### 3. The data layer uses no SQLite and no scoring
 
-`data/facts.mjs` 用「一个靶标 = 一个 facts.json」，全量读入、原子写回。
-知识库与证据账本是独立 JSON（跨靶标共享）。
+`data/facts.mjs` uses "one engagement = one facts.json", read in full and written back atomically.
+The knowledge base and the evidence ledger are separate JSON files (shared across engagements).
 
-**记录的是事实，不是分数**：资产有什么端口、漏洞什么状态、拿到哪些入口、每步跑了什么命令。
+**It records facts, not scores**: which ports an asset has, what state a vulnerability is in, which entry points were obtained, what command was run at each step.
 
-## 与 purge-core 的差异
+## Differences from purge-core
 
-删掉了：
-- `data/score.mjs`（整个文件）
-- 5 个计分工具：`score_list` / `score_hit` / `score_point_save` / `score_board` / `score_report`
-- `facts.mjs` 里的 `score_hits` 字段、`addScoreHit` / `scoreBoard` / `listScorePointsFull` / `saveScorePoint`
-- `chain_add` 的 `point_code` / `points` / `evidence` 参数（连带计分）
-- 报告里的总分、得分明细、未计分条目
+Removed:
+- `data/score.mjs` (the whole file)
+- 5 scoring tools: `score_list` / `score_hit` / `score_point_save` / `score_board` / `score_report`
+- the `score_hits` field in `facts.mjs`, plus `addScoreHit` / `scoreBoard` / `listScorePointsFull` / `saveScorePoint`
+- the `point_code` / `points` / `evidence` arguments of `chain_add` (along with their scoring logic)
+- totals, score breakdowns, and unscored entries in the report
 
-保留的：
-- 攻击链五阶段（`recon` / `internet` / `boundary` / `internal` / `target`）—— 这是流程划分，不含分值
-- `asset_assess` 的 `priority` / `potential` —— 这是"先打谁"的排序，不是分数
+Kept:
+- the five attack-chain stages (`recon` / `internet` / `boundary` / `internal` / `target`) — a process split, no values
+- `priority` / `potential` in `asset_assess` — that is "who to hit first" ordering, not a score
 
-## 常改的位置
+## Where to make common changes
 
-| 想改什么 | 改哪里 |
+| Want to change | Edit |
 |---|---|
-| 加 agent | `adapters/hosts.mjs` 的 `ADAPTERS` |
-| 改规则文本 | `rules/*.md` |
-| 加/改工具 | `data/tools.mjs` 的 `def({...})` |
-| 加 CLI 命令 | `cli/purge.mjs` 的 `COMMANDS` 表 |
-| 改角色稿 | `skills/roles/role-*.md` |
-| 改报告格式 | `data/facts.mjs` 的 `report()` |
+| Add an agent | `ADAPTERS` in `adapters/hosts.mjs` |
+| Change rule text | `rules/*.md` |
+| Add or change a tool | `def({...})` in `data/tools.mjs` |
+| Add a CLI command | the `COMMANDS` table in `cli/purge.mjs` |
+| Change a role prompt | `skills/roles/role-*.md` |
+| Change the report format | `report()` in `data/facts.mjs` |
 
-## 验证
+## Verification
 
 ```bash
-node test/selftest.mjs          # 37 项
-node mcp/server.mjs --selftest  # 60 个工具 schema
-node cli/purge.mjs tool list    # 工具清单
+node test/selftest.mjs          # 37 checks
+node mcp/server.mjs --selftest  # 60 tool schemas
+node cli/purge.mjs tool list    # tool inventory
 ```

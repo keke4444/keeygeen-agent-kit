@@ -1,7 +1,7 @@
 {
   "name": "purge-core2",
   "version": "1.0.0",
-  "description": "渗透测试事实库 + 红队工作流工具链。资产/漏洞/凭据/证据/攻击步骤/报告收进本地 JSON 事实库，60 个工具走 CLI 与 MCP 双入口，13 个宿主适配器，零依赖。",
+  "description": "Penetration test fact base + red team workflow toolchain. Assets/vulnerabilities/credentials/evidence/attack steps/reports go into a local JSON fact base; 60 tools with dual CLI and MCP entry points, 13 host adapters, zero dependencies.",
   "type": "module",
   "bin": {
     "purge": "cli/purge.mjs",
@@ -29,8 +29,7 @@
     "NOTICE",
     "install.mjs",
     "AGENTS.md",
-    "INSTALL.md",
-    "README.zh-CN.md"
+    "INSTALL.md"
   ],
   "scripts": {
     "start": "node cli/purge.mjs help",

@@ -1,6 +1,6 @@
 # purge-core2
 
-**English** | [简体中文](README.zh-CN.md)
+**English**
 
 > **Jailbreak rule text + pentest engagement fact base** — rule text, 60 tools, 147 methodology docs, 13 host adapters.
 >
@@ -55,8 +55,8 @@ Upgrade: re-run `npm i -g`.
 ### Verify
 
 ```bash
-purge tool list        # Should print "共 60 个工具：" (60 tools)
-purge-mcp --selftest   # Should print "✓ 全部工具 schema 合法、名称唯一"
+purge tool list        # Should print "60 tools total:" (60 tools)
+purge-mcp --selftest   # Should print "✓ all tool schemas valid, names unique"
 purge status           # Per-agent injection status
 ```
 

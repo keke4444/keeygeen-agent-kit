@@ -1,4 +1,4 @@
-# 运行期产物（本机状态，绝不入库）
+# Runtime artifacts (local state, never committed)
 manifest.json
 agent-dirs.json
 core-source.json
@@ -8,15 +8,15 @@ _corecache/
 node_modules/
 node_modules
 
-# 打包产物
+# Package artifacts
 *.zip
 *.7z
 *.tar.gz
 
-# 本地数据根（若有人把 ~/.purge 拷进来）
+# Local data root (in case someone copies ~/.purge in)
 .purge/
 
-# 系统/编辑器
+# OS / editor
 .DS_Store
 Thumbs.db
 .vscode/

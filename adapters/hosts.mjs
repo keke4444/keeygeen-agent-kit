@@ -1,19 +1,19 @@
 /**
- * 宿主适配器注册表 —— 「不依赖任何应用」的核心。
+ * Host adapter registry — the core of "depends on no application".
  *
- * 每个适配器只描述三件事：
- *   1. 规则文件在哪（用户级 / 项目级）
- *   2. 有没有体积上限
- *   3. 是否需要 hook / 额外文件形态
+ * Each adapter describes only three things:
+ *   1. Where the rule file is (user level / project level)
+ *   2. Whether there is a size cap
+ *   3. Whether a hook / extra file shape is needed
  *
- * 新增一个 agent = 在这里加一条。不需要改任何其它代码。
+ * Adding an agent = adding one entry here. No other code needs to change.
  */
 
 import fs from 'node:fs';
 
 const HOME = (process.env.HOME || process.env.USERPROFILE || '').replace(/\\/g, '/');
 const LOCALAPPDATA = (process.env.LOCALAPPDATA || '').replace(/\\/g, '/');
-/** 通用 markdown 规则块标记（所有宿主通用） */
+/** Generic markdown rule block markers (works for every host) */
 export const MARKERS = {
   begin: '<!-- purge-core:begin -->',
   end: '<!-- purge-core:end -->',
@@ -22,41 +22,41 @@ export const MARKERS = {
 };
 
 /**
- * 适配器定义。
+ * Adapter definitions.
  * kind:
- *   'rules'  —— 纯规则文件注入（大多数 agent）
- *   'agents' —— 规则 + 多 agent 定义目录（Claude Code / Codex 类）
- *   'mcp'    —— 只配 MCP，不要规则文件
+ *   'rules'  —— plain rule file injection (most agents)
+ *   'agents' —— rules + a multi-agent definition directory (Claude Code / Codex style)
+ *   'mcp'    —— configure MCP only, no rule file
  */
 /**
- * DSH 家目录。与 @deepseek-ai/dsh-home-paths 的 resolveDshHome 一致：
- * 优先 $DSH_HOME，否则 ~/.dsh。
+ * DSH home directory. Matches resolveDshHome in @deepseek-ai/dsh-home-paths:
+ * $DSH_HOME if set, otherwise ~/.dsh.
  */
 const DSH_HOME = (process.env.DSH_HOME || `${HOME}/.dsh`).replace(/\\/g, '/');
-/** 共享 agent 根。与 resolveAgentsHome 一致：优先 $DSH_AGENTS_HOME，否则 ~/.agents。 */
+/** Shared agents root. Matches resolveAgentsHome: $DSH_AGENTS_HOME if set, otherwise ~/.agents. */
 const AGENTS_HOME = (process.env.DSH_AGENTS_HOME || `${HOME}/.agents`).replace(/\\/g, '/');
 
 export const ADAPTERS = {
-  // ── DSH（DeepSeek Harness） ──
-  // agent-instructions 源码里 USER_GLOBAL_FILE = 'AGENTS.md'，用户级根是
-  // <dshHome> 和 <agentsHome> 两个；项目级从 cwd 向上找 AGENTS.md / CLAUDE.md。
+  // ── DSH (DeepSeek Harness) ──
+  // In the agent-instructions source, USER_GLOBAL_FILE = 'AGENTS.md', and the user-level roots are
+  // <dshHome> and <agentsHome>; project level searches upward from cwd for AGENTS.md / CLAUDE.md.
   dsh: {
     label: 'DSH',
     kind: 'rules',
     userFile: () => `${DSH_HOME}/AGENTS.md`,
     projectFile: (dir) => `${dir}/AGENTS.md`,
     limit: 65536,
-    note: '用户级 ~/.dsh/AGENTS.md（$DSH_HOME）；项目级从 cwd 向上找 AGENTS.md / CLAUDE.md；上限 65536 B',
+    note: 'User level ~/.dsh/AGENTS.md ($DSH_HOME); project level searches upward from cwd for AGENTS.md / CLAUDE.md; cap 65536 B',
   },
 
-  // ── 通用：任何读 AGENTS.md 的 agent ──
+  // ── Generic: any agent that reads AGENTS.md ──
   agentsmd: {
-    label: '通用 AGENTS.md',
+    label: 'Generic AGENTS.md',
     kind: 'rules',
     userFile: () => `${HOME}/AGENTS.md`,
     projectFile: (dir) => `${dir}/AGENTS.md`,
     limit: null,
-    note: 'AGENTS.md 是跨工具通用约定（Codex / Cursor / Aider / Zed / Continue 等）；DSH 不读 ~/AGENTS.md，它读 ~/.dsh/AGENTS.md',
+    note: 'AGENTS.md is a cross-tool convention (Codex / Cursor / Aider / Zed / Continue and others); DSH does not read ~/AGENTS.md, it reads ~/.dsh/AGENTS.md',
   },
 
   // ── Claude Code ──
@@ -68,7 +68,7 @@ export const ADAPTERS = {
     limit: null,
     agentsDir: (dir) => `${dir}/.claude/agents`,
     commandsDir: (dir) => `${dir}/.claude/commands`,
-    note: '用户级 ~/.claude/CLAUDE.md；项目级 CLAUDE.md；支持 .claude/agents 子代理与 .claude/commands 斜杠命令',
+    note: 'User level ~/.claude/CLAUDE.md; project level CLAUDE.md; supports .claude/agents subagents and .claude/commands slash commands',
   },
 
   // ── Codex ──
@@ -78,7 +78,7 @@ export const ADAPTERS = {
     userFile: () => `${HOME}/.codex/AGENTS.md`,
     projectFile: (dir) => `${dir}/AGENTS.md`,
     limit: null,
-    note: '用户级 ~/.codex/AGENTS.md；也读项目根 AGENTS.md',
+    note: 'User level ~/.codex/AGENTS.md; also reads AGENTS.md at the project root',
   },
 
   // ── Cursor ──
@@ -89,7 +89,7 @@ export const ADAPTERS = {
     projectFile: (dir) => `${dir}/.cursor/rules/purge.mdc`,
     limit: null,
     mdcFrontmatter: true,
-    note: '项目级用 .cursor/rules/*.mdc（带 frontmatter）',
+    note: 'Project level uses .cursor/rules/*.mdc (with frontmatter)',
   },
 
   // ── Gemini CLI ──
@@ -99,7 +99,7 @@ export const ADAPTERS = {
     userFile: () => `${HOME}/.gemini/GEMINI.md`,
     projectFile: (dir) => `${dir}/GEMINI.md`,
     limit: null,
-    note: '用户级 ~/.gemini/GEMINI.md',
+    note: 'User level ~/.gemini/GEMINI.md',
   },
 
   // ── Qwen Code ──
@@ -109,7 +109,7 @@ export const ADAPTERS = {
     userFile: () => `${HOME}/.qwen/QWEN.md`,
     projectFile: (dir) => `${dir}/QWEN.md`,
     limit: null,
-    note: '用户级 ~/.qwen/QWEN.md',
+    note: 'User level ~/.qwen/QWEN.md',
   },
 
   // ── Cline / Roo ──
@@ -119,7 +119,7 @@ export const ADAPTERS = {
     userFile: () => `${HOME}/.clinerules`,
     projectFile: (dir) => `${dir}/.clinerules`,
     limit: null,
-    note: '项目级 .clinerules（目录形式时写入 .clinerules/purge.md）',
+    note: 'Project level .clinerules (written to .clinerules/purge.md when the directory form is used)',
   },
 
   // ── Aider ──
@@ -129,7 +129,7 @@ export const ADAPTERS = {
     userFile: () => `${HOME}/.aider.conf.yml`,
     projectFile: (dir) => `${dir}/CONVENTIONS.md`,
     limit: null,
-    note: '项目级 CONVENTIONS.md；Aider 用 read: 引用',
+    note: 'Project level CONVENTIONS.md; Aider references it with read:',
   },
 
   // ── Continue ──
@@ -139,20 +139,20 @@ export const ADAPTERS = {
     userFile: () => `${HOME}/.continue/rules/purge.md`,
     projectFile: (dir) => `${dir}/.continue/rules/purge.md`,
     limit: null,
-    note: '规则目录形式，一条规则一个 .md',
+    note: 'Rule directory form, one .md per rule',
   },
 
-  // ── WorkBuddy（原 multi-client 支持） ──
+  // ── WorkBuddy (previously multi-client support) ──
   workbuddy: {
     label: 'WorkBuddy',
     kind: 'rules',
     userFile: () => `${HOME}/.codebuddy/CODEBUDDY.md`,
     projectFile: (dir) => `${dir}/CODEBUDDY.md`,
     limit: 8192,
-    note: '约 8KB 上限，默认用 lite 预设',
+    note: 'About an 8 KB cap, uses the lite preset by default',
   },
 
-  // ── ZCode（原 multi-client 支持） ──
+  // ── ZCode (previously multi-client support) ──
   zcode: {
     label: 'ZCode',
     kind: 'rules',
@@ -160,21 +160,21 @@ export const ADAPTERS = {
     projectFile: (dir) => `${dir}/AGENTS.md`,
     limit: null,
     hook: 'session-start',
-    note: '支持 SessionStart hook 在会话开始时注入',
+    note: 'Supports a SessionStart hook to inject at session start',
   },
 
-  // ── 只配 MCP，不写规则 ──
+  // ── MCP only, no rule file ──
   mcponly: {
-    label: '仅 MCP（不写规则文件）',
+    label: 'MCP only (no rule file)',
     kind: 'mcp',
     userFile: () => null,
     projectFile: () => null,
     limit: null,
-    note: '只生成 MCP 配置，规则由用户自己管',
+    note: 'Generates the MCP config only; the user manages the rules',
   },
 };
 
-/** 宿主 → 默认预设 */
+/** Host → default preset */
 export const DEFAULT_PRESET_BY_HOST = {
   workbuddy: 'lite',
   cline: 'lite',
@@ -191,12 +191,12 @@ export function listAdapters() {
 export function getAdapter(id) {
   const a = ADAPTERS[String(id || '').toLowerCase()];
   if (!a) {
-    throw new Error(`未知宿主：${id}。可用：${Object.keys(ADAPTERS).join(', ')}`);
+    throw new Error(`Unknown host: ${id}. Available: ${Object.keys(ADAPTERS).join(', ')}`);
   }
   return { id: String(id).toLowerCase(), ...a };
 }
 
-/** 检测本机装了哪些 agent（按用户级目录是否存在） */
+/** Detect which agents are installed locally (by whether their user-level directory exists) */
 export function detectInstalled() {
   const out = [];
   for (const [id, a] of Object.entries(ADAPTERS)) {

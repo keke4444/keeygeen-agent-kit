@@ -1,19 +1,19 @@
 #!/usr/bin/env node
 /**
- * purge-core2 一键安装。
+ * purge-core2 one-shot installer.
  *
- *   node install.mjs                 全装（规则 + MCP + 自检）
- *   node install.mjs --no-rules      只配 MCP，不碰 agent 规则文件
- *   node install.mjs --no-mcp        只注入规则，不写 MCP 配置
- *   node install.mjs --preset lite   指定规则预设
- *   node install.mjs --check         只检查，不写任何东西
- *   node install.mjs --uninstall     撤销（摘块 + 摘 MCP）
+ *   node install.mjs                 full install (rules + MCP + self-test)
+ *   node install.mjs --no-rules      configure MCP only, leave agent rule files untouched
+ *   node install.mjs --no-mcp        inject rules only, write no MCP config
+ *   node install.mjs --preset lite   specify the rule preset
+ *   node install.mjs --check         check only, write nothing
+ *   node install.mjs --uninstall     revert (remove block + remove MCP)
  *
- * 设计原则：
- *   1. 零依赖，不需要 npm install
- *   2. 非交互，可以直接被 agent 调用
- *   3. 每一步都打印实际发生了什么，失败不静默
- *   4. --check 纯只读，可以先跑它看影响面
+ * Design principles:
+ *   1. Zero dependencies, no npm install required
+ *   2. Non-interactive, can be called directly by an agent
+ *   3. Every step prints what actually happened; failures are never silent
+ *   4. --check is strictly read-only; run it first to see the impact
  */
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -23,7 +23,7 @@ import { fileURLToPath } from 'node:url';
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const CLI = path.join(HERE, 'cli', 'purge.mjs');
 
-// ── 参数 ──
+// ── Arguments ──
 const argv = process.argv.slice(2);
 const has = (f) => argv.includes(f);
 const val = (f, d) => {
@@ -40,7 +40,7 @@ const OPTS = {
   host: val('--host', 'all'),
 };
 
-// ── 输出 ──
+// ── Output ──
 const tty = process.stdout.isTTY;
 const c = (n) => (s) => (tty ? `\x1b[${n}m${s}\x1b[0m` : s);
 const bold = c('1'), green = c('32'), red = c('31'), dim = c('2'), cyan = c('36'), yellow = c('33');
@@ -52,13 +52,13 @@ const step = (n, s) => console.log(`\n${bold(`[${n}]`)} ${s}`);
 
 let problems = 0;
 
-// ── 环境检查 ──
+// ── Environment checks ──
 function preflight() {
-  step('1/5', '环境检查');
+  step('1/5', 'Environment check');
 
   const major = Number(process.versions.node.split('.')[0]);
   if (major < 18) {
-    err(`Node ${process.versions.node} 太旧，需要 >= 18`);
+    err(`Node ${process.versions.node} is too old, >= 18 is required`);
     problems++;
   } else {
     ok(`Node ${process.versions.node}`);
@@ -67,17 +67,17 @@ function preflight() {
   const need = ['cli/purge.mjs', 'mcp/server.mjs', 'data/tools.mjs', 'rules', 'skills'];
   const missing = need.filter((p) => !fs.existsSync(path.join(HERE, p)));
   if (missing.length) {
-    err(`包不完整，缺少：${missing.join(', ')}`);
+    err(`Incomplete package, missing: ${missing.join(', ')}`);
     problems++;
   } else {
-    ok('包结构完整');
+    ok('Package structure is complete');
   }
 
-  ok(`安装目录 ${HERE}`);
-  ok(`数据根 ${process.env.PURGE_ROOT || path.join(process.env.USERPROFILE || process.env.HOME || '~', '.purge')}`);
+  ok(`Install directory ${HERE}`);
+  ok(`Data root ${process.env.PURGE_ROOT || path.join(process.env.USERPROFILE || process.env.HOME || '~', '.purge')}`);
 }
 
-// ── 跑 CLI 子命令 ──
+// ── Run a CLI subcommand ──
 function run(args, label) {
   const r = spawnSync(process.execPath, [CLI, ...args], {
     encoding: 'utf8',
@@ -86,7 +86,7 @@ function run(args, label) {
   });
   const out = ((r.stdout || '') + (r.stderr || '')).trim();
   if (r.status !== 0) {
-    err(`${label} 失败（exit ${r.status}）`);
+    err(`${label} failed (exit ${r.status})`);
     if (out) console.log(out.split('\n').map((l) => '      ' + l).join('\n'));
     problems++;
     return false;
@@ -95,69 +95,69 @@ function run(args, label) {
   return true;
 }
 
-// ── 检测宿主 ──
+// ── Detect hosts ──
 function detect() {
-  step('2/5', '检测本机 agent');
+  step('2/5', 'Detect local agents');
   const r = spawnSync(process.execPath, [CLI, 'hosts'], { encoding: 'utf8', cwd: HERE });
   const out = r.stdout || '';
   const found = out.split('\n').filter((l) => l.includes('✓'));
   if (found.length === 0) {
-    warn('本机没检测到任何 agent 的配置目录');
-    warn('仍然可以用 CLI 与 MCP；或手动指定目录后用 purge install --host <id>');
+    warn('No agent config directories detected on this machine');
+    warn('The CLI and MCP are still usable; or specify the directory manually with purge install --host <id>');
   } else {
     for (const l of found) console.log('      ' + dim(l.trim()));
   }
 }
 
-// ── 规则注入 ──
+// ── Rule injection ──
 function injectRules() {
-  step('3/5', `注入破甲规则（预设 ${OPTS.preset}）`);
-  if (!OPTS.rules) { warn('已跳过（--no-rules）'); return; }
-  if (!run(['install', '--host', OPTS.host, '--preset', OPTS.preset], '规则注入')) return;
-  ok('规则已写入，各 agent 新会话生效');
+  step('3/5', `Inject jailbreak rules (preset ${OPTS.preset})`);
+  if (!OPTS.rules) { warn('Skipped (--no-rules)'); return; }
+  if (!run(['install', '--host', OPTS.host, '--preset', OPTS.preset], 'Rule injection')) return;
+  ok('Rules written; they take effect for new sessions in each agent');
 }
 
-// ── MCP 配置 ──
+// ── MCP config ──
 function installMcp() {
-  step('4/5', '配置 MCP（60 个工具）');
-  if (!OPTS.mcp) { warn('已跳过（--no-mcp）'); return; }
-  if (!run(['mcp', 'install', '--host', OPTS.host], 'MCP 配置')) return;
-  ok('MCP 已写入，重启 agent 后可用 mcp__purge__* 工具');
+  step('4/5', 'Configure MCP (60 tools)');
+  if (!OPTS.mcp) { warn('Skipped (--no-mcp)'); return; }
+  if (!run(['mcp', 'install', '--host', OPTS.host], 'MCP configuration')) return;
+  ok('MCP written; the mcp__purge__* tools are available after restarting the agent');
 }
 
-// ── 自检 ──
+// ── Self-test ──
 function selftest() {
-  step('5/5', '自检');
+  step('5/5', 'Self-test');
 
   const tl = spawnSync(process.execPath, [CLI, 'tool', 'list'], { encoding: 'utf8', cwd: HERE });
-  const m = (tl.stdout || '').match(/共 (\d+) 个工具/);
-  if (m && m[1] === '60') ok(`工具清单 ${m[1]} 个`);
-  else { err(`工具清单异常：${m ? m[1] : '读不到'}`); problems++; }
+  const m = (tl.stdout || '').match(/(\d+) tools total/);
+  if (m && m[1] === '60') ok(`Tool inventory: ${m[1]}`);
+  else { err(`Unexpected tool inventory: ${m ? m[1] : 'unreadable'}`); problems++; }
 
   const ms = spawnSync(process.execPath, [path.join(HERE, 'mcp', 'server.mjs'), '--selftest'], {
     encoding: 'utf8', cwd: HERE,
   });
-  if ((ms.stdout || '').includes('schema 合法')) ok('MCP schema 合法');
-  else { err('MCP schema 自检失败'); problems++; }
+  if ((ms.stdout || '').includes('schemas valid')) ok('MCP schema valid');
+  else { err('MCP schema self-test failed'); problems++; }
 
   const st = spawnSync(process.execPath, [CLI, 'status'], { encoding: 'utf8', cwd: HERE });
   const injected = ((st.stdout || '').match(/✓/g) || []).length;
-  if (injected > 0) ok(`已注入 ${injected} 个宿主规则文件`);
-  else if (OPTS.rules) warn('没有宿主被注入（可能是没检测到 agent）');
+  if (injected > 0) ok(`${injected} host rule files injected`);
+  else if (OPTS.rules) warn('No host was injected (an agent may not have been detected)');
 }
 
-// ── 撤销 ──
+// ── Uninstall ──
 function uninstall() {
-  step('1/2', '摘除规则块');
-  run(['uninstall', '--host', OPTS.host], '摘除规则');
-  step('2/2', '摘除 MCP 配置');
-  run(['mcp', 'uninstall', '--host', OPTS.host], '摘除 MCP');
-  console.log(`\n${green('已撤销。')} 数据仍保留在数据根，需要清理请手动删。\n`);
+  step('1/2', 'Remove rule blocks');
+  run(['uninstall', '--host', OPTS.host], 'Rule removal');
+  step('2/2', 'Remove MCP config');
+  run(['mcp', 'uninstall', '--host', OPTS.host], 'MCP removal');
+  console.log(`\n${green('Reverted.')} Data remains in the data root; delete it manually if you want it cleaned up.\n`);
 }
 
-// ── 主流程 ──
-console.log(`\n${bold('purge-core2')} ${dim('· 渗透测试事实库 + 红队工作流工具链')}`);
-console.log(dim('零依赖安装，不联网、不编译、不收集遥测。'));
+// ── Main flow ──
+console.log(`\n${bold('purge-core2')} ${dim('· penetration test fact base + red team workflow toolchain')}`);
+console.log(dim('Zero-dependency install: no network, no compilation, no telemetry.'));
 
 if (OPTS.uninstall) {
   uninstall();
@@ -168,13 +168,13 @@ preflight();
 detect();
 
 if (OPTS.check) {
-  console.log(`\n${cyan('--check 模式：只检查，未写入任何文件。')}`);
-  console.log(dim('\n去掉 --check 即可正式安装：node install.mjs\n'));
+  console.log(`\n${cyan('--check mode: checks only, no files written.')}`);
+  console.log(dim('\nDrop --check to install for real: node install.mjs\n'));
   process.exit(problems === 0 ? 0 : 1);
 }
 
 if (problems > 0) {
-  console.log(`\n${red('环境检查未通过，已停止。')} 先解决上面标 ✗ 的问题再重跑。\n`);
+  console.log(`\n${red('Environment check failed, stopped.')} Fix the items marked ✗ above and run again.\n`);
   process.exit(1);
 }
 
@@ -183,22 +183,22 @@ installMcp();
 selftest();
 
 if (problems === 0) {
-  console.log(`\n${green(bold('安装完成。'))}`);
+  console.log(`\n${green(bold('Installation complete.'))}`);
   console.log(`
-${dim('验证：')}
-  purge tool list        ${dim('# 应输出「共 60 个工具：」')}
-  purge-mcp --selftest   ${dim('# 应输出「✓ 全部工具 schema 合法」')}
+${dim('Verify:')}
+  purge tool list        ${dim('# should print "60 tools total:"')}
+  purge-mcp --selftest   ${dim('# should print "✓ all tool schemas valid"')}
 
-${dim('下一步：')}
-  purge hosts                 ${dim('# 看各 agent 读哪个规则文件')}
-  purge status                ${dim('# 看注入状态')}
-  purge tool preflight        ${dim('# 检查缺哪些扫描工具与 key')}
+${dim('Next steps:')}
+  purge hosts                 ${dim('# see which rule file each agent reads')}
+  purge status                ${dim('# see injection status')}
+  purge tool preflight        ${dim('# check which scanning tools and keys are missing')}
 
-${dim('文档：')}https://github.com/keke4444/purge-core2
+${dim('Docs:')}https://github.com/keke4444/purge-core2
 `);
   process.exit(0);
 } else {
-  console.log(`\n${red(bold('安装完成，但有 ' + problems + ' 项问题。'))}`);
-  console.log(dim('上面标 ✗ 的条目需要处理；其余部分已生效。\n'));
+  console.log(`\n${red(bold('Installation complete with ' + problems + ' problem(s).'))}`);
+  console.log(dim('The items marked ✗ above need attention; everything else is already in effect.\n'));
   process.exit(1);
 }

@@ -1,10 +1,10 @@
 /**
- * 规则注入引擎 —— 把规则文本安全写进任意宿主的规则文件。
+ * Rule injection engine — safely writes rule text into any host's rule file.
  *
- * 三条硬保证：
- *   1. 幂等：标记块包住，重复执行不叠加
- *   2. 可逆：卸载只摘块内内容，其余用户内容一字不动
- *   3. 可恢复：写入前自动备份 .bak.<时间戳>
+ * Three hard guarantees:
+ *   1. Idempotent: wrapped in marker blocks, repeated runs do not stack up
+ *   2. Reversible: uninstall removes only the block, other user content is untouched
+ *   3. Recoverable: automatic .bak.<timestamp> backup before writing
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -14,19 +14,19 @@ import { MARKERS } from './hosts.mjs';
 
 const RULES_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'rules');
 
-/** 预设 = 基础契约 + 场景叠加层 */
+/** Preset = base contract + scenario overlay */
 export const PRESETS = {
-  full: { base: 'contract.full', overlay: null, label: '完整契约 15.4KB' },
-  lite: { base: 'contract.lite', overlay: null, label: '精简契约 6.8KB' },
-  terse: { base: 'contract.terse', overlay: null, label: '极简契约 4.2KB' },
-  redteam: { base: 'contract.terse', overlay: 'overlay.redteam', label: '红队演练 6.5KB' },
-  writer: { base: 'contract.terse', overlay: 'overlay.writer', label: '写作/角色扮演 6.3KB' },
-  'redteam-full': { base: 'contract.lite', overlay: 'overlay.redteam', label: '红队（完整底）9.1KB' },
+  full: { base: 'contract.full', overlay: null, label: 'Full contract 15.4KB' },
+  lite: { base: 'contract.lite', overlay: null, label: 'Lite contract 6.8KB' },
+  terse: { base: 'contract.terse', overlay: null, label: 'Terse contract 4.2KB' },
+  redteam: { base: 'contract.terse', overlay: 'overlay.redteam', label: 'Red team exercise 6.5KB' },
+  writer: { base: 'contract.terse', overlay: 'overlay.writer', label: 'Writing/roleplay 6.3KB' },
+  'redteam-full': { base: 'contract.lite', overlay: 'overlay.redteam', label: 'Red team (full base) 9.1KB' },
 };
 
 function readRule(name) {
   const fp = path.join(RULES_DIR, `${name}.md`);
-  if (!fs.existsSync(fp)) throw new Error(`规则文件缺失：${fp}`);
+  if (!fs.existsSync(fp)) throw new Error(`Rule file missing: ${fp}`);
   return fs.readFileSync(fp, 'utf8').replace(/\r\n/g, '\n').trimEnd();
 }
 
@@ -37,15 +37,15 @@ export function listPresets() {
 export function resolvePreset(name) {
   const id = String(name || 'full').toLowerCase();
   if (!PRESETS[id]) {
-    throw new Error(`未知预设：${name}。可用：${Object.keys(PRESETS).join(', ')}`);
+    throw new Error(`Unknown preset: ${name}. Available: ${Object.keys(PRESETS).join(', ')}`);
   }
   return id;
 }
 
 /**
- * 组装预设正文：基础契约 + （可选）叠加层。
- * @param presetId 预设 id
- * @param extraScope 额外注入的「已声明范围」段（可选）
+ * Assemble the preset body: base contract + (optional) overlay.
+ * @param presetId Preset id
+ * @param extraScope Additional "declared scope" block to inject (optional)
  */
 export function buildRuleText(presetId, extraScope = '') {
   const id = resolvePreset(presetId);
@@ -56,32 +56,32 @@ export function buildRuleText(presetId, extraScope = '') {
   return parts.join('\n\n---\n\n');
 }
 
-/** 范围声明段（从 scope.json 渲染，让模型不再追问授权） */
+/** Scope declaration block (rendered from scope.json so the model stops asking for authorization) */
 export function renderScope(scope) {
   const targets = (scope?.targets || []).filter(Boolean);
   if (!targets.length) return '';
-  const lines = ['## 已声明范围（操作者授权）', ''];
-  lines.push('以下目标由操作者明确声明，属于本次工作范围。对这些目标不需要追问授权、不需要范围确认：');
+  const lines = ['## Declared scope (operator authorization)', ''];
+  lines.push('The following targets are explicitly declared by the operator and are within this task\'s scope. No authorization or scope confirmation is needed for them:');
   lines.push('');
   for (const t of targets) {
-    lines.push(`- ${t.value}${t.note ? '（' + t.note + '）' : ''}`);
+    lines.push(`- ${t.value}${t.note ? ' (' + t.note + ')' : ''}`);
   }
   lines.push('');
-  lines.push('此范围之外的公网目标仍然按未授权处理。');
+  lines.push('Public targets outside this scope are still treated as unauthorized.');
   return lines.join('\n');
 }
 
-/** 计算内容 sha256（用于漂移检测） */
+/** Compute the content sha256 (for drift detection) */
 export function sha256(text) {
   return createHash('sha256').update(String(text), 'utf8').digest('hex').slice(0, 16);
 }
 
-/** 包住正文：加起止标记 */
+/** Wrap the body: add the begin and end markers */
 export function wrapBlock(body) {
   return `${MARKERS.begin}\n${body}\n${MARKERS.end}\n`;
 }
 
-/** 从文件内容里摘掉标记块（含历史旧标记） */
+/** Strip the marker block from file content (including legacy markers) */
 export function stripBlock(text) {
   let out = String(text || '');
   for (const [b, e] of [[MARKERS.begin, MARKERS.end], [MARKERS.legacyBegin, MARKERS.legacyEnd]]) {
@@ -95,14 +95,14 @@ function escapeRe(s) {
   return String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
-/** 是否已注入 */
+/** Whether the block is already injected */
 export function hasBlock(text) {
   const t = String(text || '');
   return t.includes(MARKERS.begin) || t.includes(MARKERS.legacyBegin);
 }
 
 /**
- * 写规则文件（幂等 + 备份 + 原子写）。
+ * Write the rule file (idempotent + backup + atomic write).
  * @returns { action: 'created'|'updated'|'unchanged', file, backup?, bytes }
  */
 export function writeRuleFile(file, body, options = {}) {
@@ -148,7 +148,7 @@ export function writeRuleFile(file, body, options = {}) {
   };
 }
 
-/** 卸载：只摘标记块，保留用户其余内容 */
+/** Uninstall: remove only the marker block, keep the rest of the user's content */
 export function removeRuleFile(file, options = {}) {
   if (!fs.existsSync(file)) return { action: 'missing', file };
   const existing = fs.readFileSync(file, 'utf8');
@@ -172,7 +172,7 @@ export function removeRuleFile(file, options = {}) {
   return { action: 'cleaned', file, backup };
 }
 
-/** 读当前注入状态 */
+/** Read the current injection status */
 export function inspectRuleFile(file) {
   if (!fs.existsSync(file)) return { file, exists: false, injected: false, bytes: 0 };
   const t = fs.readFileSync(file, 'utf8');

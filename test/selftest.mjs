@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * 自检 —— 零依赖，全在临时目录跑，不碰用户环境。
+ * Self-test — zero dependencies, runs entirely in a temp directory, never touches the user environment.
  * node test/selftest.mjs
  */
 import fs from 'node:fs';
@@ -25,65 +25,65 @@ async function t(name, fn) {
   catch (e) { fail++; bad.push(name + ': ' + e.message); console.log(`  ✗ ${name}\n      ${e.message}`); }
 }
 function eq(a, b, msg) {
-  if (JSON.stringify(a) !== JSON.stringify(b)) throw new Error(`${msg || ''} 期望 ${JSON.stringify(b)}，实际 ${JSON.stringify(a)}`);
+  if (JSON.stringify(a) !== JSON.stringify(b)) throw new Error(`${msg || ''} expected ${JSON.stringify(b)}, got ${JSON.stringify(a)}`);
 }
-function assert(c, m) { if (!c) throw new Error(m || '断言失败'); }
+function assert(c, m) { if (!c) throw new Error(m || 'assertion failed'); }
 
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'purge-selftest-'));
 
-console.log('=== 1. 规则文本 ===');
-await t('全部预设可组装', () => {
+console.log('=== 1. Rule text ===');
+await t('All presets assemble', () => {
   for (const id of Object.keys(PRESETS)) {
     const b = buildRuleText(id);
-    assert(b.length > 500, `${id} 太短`);
+    assert(b.length > 500, `${id} is too short`);
   }
 });
-await t('预设体积递增合理', () => {
+await t('Preset sizes increase sensibly', () => {
   const a = Buffer.byteLength(buildRuleText('terse'), 'utf8');
   const b = Buffer.byteLength(buildRuleText('full'), 'utf8');
-  assert(b > a * 2, `full(${b}) 应显著大于 terse(${a})`);
+  assert(b > a * 2, `full(${b}) should be significantly larger than terse(${a})`);
 });
-await t('范围声明段渲染', () => {
-  const s = renderScope({ targets: [{ value: '10.0.0.0/24', note: '靶场' }] });
-  assert(s.includes('10.0.0.0/24') && s.includes('靶场'));
+await t('Scope declaration block renders', () => {
+  const s = renderScope({ targets: [{ value: '10.0.0.0/24', note: 'lab range' }] });
+  assert(s.includes('10.0.0.0/24') && s.includes('lab range'));
 });
-await t('空范围返回空串', () => eq(renderScope({ targets: [] }), ''));
+await t('Empty scope returns an empty string', () => eq(renderScope({ targets: [] }), ''));
 
-console.log('\n=== 2. 标记块 ===');
-await t('wrap/strip 往返一致', () => {
-  const body = '# 测试\n内容';
+console.log('\n=== 2. Marker blocks ===');
+await t('wrap/strip round-trips', () => {
+  const body = '# test\ncontent';
   const wrapped = `${MARKERS.begin}\n${body}\n${MARKERS.end}\n`;
-  const user = '# 用户原有内容\n';
+  const user = '# user original content\n';
   const combined = user + '\n' + wrapped;
   assert(hasBlock(combined));
   eq(stripBlock(combined), user.trim());
 });
 
-console.log('\n=== 3. 规则注入 ===');
+console.log('\n=== 3. Rule injection ===');
 const injFile = path.join(TMP, 'AGENTS.md');
-await t('首次创建', () => { eq(writeRuleFile(injFile, buildRuleText('lite')).action, 'created'); });
-await t('重复注入无变化', () => {
+await t('First creation', () => { eq(writeRuleFile(injFile, buildRuleText('lite')).action, 'created'); });
+await t('Repeat injection is a no-op', () => {
   const before = fs.readFileSync(injFile, 'utf8');
   eq(writeRuleFile(injFile, buildRuleText('lite')).action, 'unchanged');
   eq(fs.readFileSync(injFile, 'utf8'), before);
 });
-await t('保留用户内容', () => {
-  fs.appendFileSync(injFile, '\n## 我的规则\n- 自定义\n', 'utf8');
+await t('User content preserved', () => {
+  fs.appendFileSync(injFile, '\n## my rules\n- custom\n', 'utf8');
   const r = writeRuleFile(injFile, buildRuleText('terse'));
   eq(r.action, 'updated');
   const txt = fs.readFileSync(injFile, 'utf8');
-  assert(txt.includes('我的规则'), '用户内容应保留');
-  assert(r.backup && fs.existsSync(r.backup), '应生成备份');
+  assert(txt.includes('my rules'), 'user content must be preserved');
+  assert(r.backup && fs.existsSync(r.backup), 'a backup should be created');
 });
-await t('卸载可逆', () => {
+await t('Uninstall is reversible', () => {
   eq(removeRuleFile(injFile).action, 'cleaned');
   const txt = fs.readFileSync(injFile, 'utf8');
-  assert(!hasBlock(txt), '不应再有块');
-  assert(txt.includes('我的规则'), '用户内容必须保留');
+  assert(!hasBlock(txt), 'the block must be gone');
+  assert(txt.includes('my rules'), 'user content must be preserved');
 });
 
-console.log('\n=== 4. 内网判定 ===');
-await t('RFC1918 / 公网 / CGNAT', () => {
+console.log('\n=== 4. Internal/external classification ===');
+await t('RFC1918 / public / CGNAT', () => {
   eq(scopeOfIp('10.1.2.3'), 'internal');
   eq(scopeOfIp('192.168.1.1'), 'internal');
   eq(scopeOfIp('172.16.0.1'), 'internal');
@@ -95,44 +95,44 @@ await t('RFC1918 / 公网 / CGNAT', () => {
   eq(scopeOfIp('169.254.1.1'), 'internal');
 });
 
-console.log('\n=== 5. 事实库 ===');
+console.log('\n=== 5. Fact base ===');
 const store = new FactStore(path.join(TMP, 'data'));
 let engId;
-await t('建靶标', () => {
-  engId = store.openEngagement('自检单位', ['10.0.0.0/24']).id;
+await t('Create engagement', () => {
+  engId = store.openEngagement('selftest org', ['10.0.0.0/24']).id;
   store.setActive(engId);
 });
-await t('写资产 + 幂等 upsert', () => {
+await t('Write assets + idempotent upsert', () => {
   store.addAsset(engId, { ip: '10.0.0.5', provenance: 'active', ports: [{ port: 80 }, { port: 22 }] });
   store.addAsset(engId, { ip: '10.0.0.5', provenance: 'active', ports: [{ port: 443 }] });
   const r = store.listAssets(engId);
   eq(r.total, 1); eq(r.items[0].ports.length, 3);
 });
-await t('缺 provenance 被拒', () => {
+await t('Missing provenance is rejected', () => {
   let c = false; try { store.addAsset(engId, { ip: '10.0.0.9' }); } catch { c = true; }
   assert(c);
 });
-await t('攻击链 + 非法 stage 被拒', () => {
+await t('Attack chain + invalid stage rejected', () => {
   eq(store.addChainStep(engId, { stage_code: 'recon', tool: 'nmap' }).seq, 1);
   let c = false; try { store.addChainStep(engId, { stage_code: 'bogus', tool: 'x' }); } catch { c = true; }
   assert(c);
 });
-await t('隧道 self-only 被拒', () => {
+await t('self-only tunnel is rejected', () => {
   let c = false; try { store.addTunnel(engId, { entry_kind: 'self-only' }); } catch { c = true; }
   assert(c);
 });
-await t('WebShell 必须 behinder/godzilla', () => {
+await t('WebShell must be behinder/godzilla', () => {
   let c = false; try { store.addWebshell(engId, { url: 'http://x/s.jsp', shell_type: 'oneshell', pass_key: 'k' }); } catch { c = true; }
   assert(c);
 });
-await t('报告 + 统计 + 持久化', () => {
-  assert(store.report(engId).markdown.includes('渗透测试报告'));
+await t('Report + stats + persistence', () => {
+  assert(store.report(engId).markdown.includes('Penetration Test Report'));
   eq(new FactStore(path.join(TMP, 'data')).listAssets(engId).total, 1);
 });
 
-console.log('\n=== 6. 知识库 ===');
+console.log('\n=== 6. Knowledge base ===');
 const kb = new KnowledgeBase(path.join(TMP, 'data'));
-await t('保存 + 检索 + 复用记账', () => {
+await t('Save + search + reuse accounting', () => {
   const p = kb.save({ title: 'OA RCE', cve: 'CVE-2024-9999', content: 'GET /x', verified: true, source: 'web' });
   assert(p.code);
   eq(kb.search({ q: 'CVE-2024-9999' }).total, 1);
@@ -140,60 +140,60 @@ await t('保存 + 检索 + 复用记账', () => {
   eq(kb.markUsed(p.code, '10.0.0.5').used_count, 1);
   eq(kb.stats().total, 1);
 });
-await t('分类自动推断', () => {
-  const p = kb.save({ title: 'Weblogic 反序列化', content: 'x' });
-  eq(p.category, '中间件');
+await t('Category inferred automatically', () => {
+  const p = kb.save({ title: 'Weblogic deserialization', content: 'x' });
+  eq(p.category, 'Middleware');
 });
 
-console.log('\n=== 7. 证据账本 ===');
+console.log('\n=== 7. Evidence ledger ===');
 const ledger = new EvidenceLedger(path.join(TMP, 'data'));
-await t('内容寻址（键序无关）', () => {
+await t('Content addressing (key order irrelevant)', () => {
   eq(evidenceId({ a: 1, b: 2 }), evidenceId({ b: 2, a: 1 }));
   assert(evidenceId({ a: 1 }) !== evidenceId({ a: 2 }));
 });
-await t('记录 + 去重', () => {
+await t('Record + dedup', () => {
   const r1 = ledger.record({ operation: 'nmap', result: { n: 1 }, confidence: 'observed' });
   const r2 = ledger.record({ operation: 'nmap', result: { n: 1 }, confidence: 'observed' });
   eq(r2.duplicate, true);
   assert(r1.ev_id);
 });
-await t('claimed 需核实 + 升级', () => {
+await t('claimed needs verification + upgrade', () => {
   const c = ledger.record({ operation: 'said', result: { x: 1 }, confidence: 'claimed' });
   eq(c.needs_verification, true);
   let caught = false;
   try { ledger.upgrade({ claimed_ev_id: c.ev_id }); } catch { caught = true; }
-  assert(caught, '升级必须带 verified_result');
-  eq(ledger.upgrade({ claimed_ev_id: c.ev_id, verified_result: '实测 uid=0' }).confidence, 'observed');
+  assert(caught, 'upgrade must carry verified_result');
+  eq(ledger.upgrade({ claimed_ev_id: c.ev_id, verified_result: 'verified uid=0' }).confidence, 'observed');
 });
-await t('未解问题', () => {
-  const u = ledger.recordUnknown({ question: '22 端口没凭据' });
+await t('Open questions', () => {
+  const u = ledger.recordUnknown({ question: 'port 22 has no credential yet' });
   eq(ledger.listUnknown({ openOnly: true }).total, 1);
   eq(ledger.resolveUnknown({ unk_id: u.unk_id, status: 'resolved' }).status, 'resolved');
 });
 
-console.log('\n=== 8. 工具注册表 ===');
-await t('工具数正确', () => assert(TOOLS.length >= 55, '工具数 ' + TOOLS.length));
-await t('工具名唯一', () => {
+console.log('\n=== 8. Tool registry ===');
+await t('Tool count is correct', () => assert(TOOLS.length >= 55, 'tool count ' + TOOLS.length));
+await t('Tool names are unique', () => {
   eq(new Set(TOOLS.map((x) => x.name)).size, TOOLS.length);
 });
-await t('每个工具都有 domain/title/description/run', () => {
+await t('Every tool has domain/title/description/run', () => {
   for (const x of TOOLS) {
-    assert(x.domain, `${x.name} 缺 domain`);
-    assert(x.title, `${x.name} 缺 title`);
-    assert(x.description && x.description.length > 8, `${x.name} description 太短`);
-    assert(typeof x.run === 'function', `${x.name} 缺 run`);
+    assert(x.domain, `${x.name} is missing domain`);
+    assert(x.title, `${x.name} is missing title`);
+    assert(x.description && x.description.length > 8, `${x.name} description is too short`);
+    assert(typeof x.run === 'function', `${x.name} is missing run`);
   }
 });
-await t('10 个域（无计分域）', () => assert(toolsByDomain().size === 10, '域数 ' + toolsByDomain().size));
-await t('6 个角色，稿子可加载', () => {
+await t('10 domains (no scoring domain)', () => assert(toolsByDomain().size === 10, 'domain count ' + toolsByDomain().size));
+await t('6 roles, prompts load', () => {
   eq(ROLES.length, 6);
-  for (const r of ROLES) assert(rolePrompt(r.code).length > 200, `${r.code} 稿太短`);
+  for (const r of ROLES) assert(rolePrompt(r.code).length > 200, `${r.code} prompt is too short`);
 });
 
-console.log('\n=== 9. 工具执行 ===');
+console.log('\n=== 9. Tool execution ===');
 const runner = new ToolRunner({ dataRoot: path.join(TMP, 'tools') });
-await t('open → add → chain → report 全链路', async () => {
-  const r1 = await runner.call('engagement_open', { name: '执行测试', scope: ['10.2.0.0/24'] });
+await t('open → add → chain → report full path', async () => {
+  const r1 = await runner.call('engagement_open', { name: 'exec test', scope: ['10.2.0.0/24'] });
   assert(r1.ok, r1.error);
   const r2 = await runner.call('asset_add', { ip: '10.2.0.5', provenance: 'active', ports: [{ port: 80 }] });
   assert(r2.ok, r2.error);
@@ -202,49 +202,49 @@ await t('open → add → chain → report 全链路', async () => {
   const r4 = await runner.call('report', {});
   assert(r4.ok && r4.data.markdown.includes('10.2.0.5'));
 });
-await t('未知工具报错', async () => {
+await t('Unknown tool errors', async () => {
   const r = await runner.call('no_such_tool', {});
   eq(r.ok, false);
 });
-await t('必填参数校验', async () => {
+await t('Required parameter validation', async () => {
   const r = await runner.call('asset_add', { ip: '1.2.3.4' });
   eq(r.ok, false);
   assert(r.error.includes('provenance'));
 });
-await t('enum 校验', async () => {
+await t('enum validation', async () => {
   const r = await runner.call('asset_add', { ip: '1.2.3.4', provenance: 'bogus' });
   eq(r.ok, false);
 });
 
-console.log('\n=== 10. 适配器 ===');
-await t('≥10 个宿主适配器', () => assert(listAdapters().length >= 10));
-await t('未知宿主报错', () => {
+console.log('\n=== 10. Adapters ===');
+await t('≥10 host adapters', () => assert(listAdapters().length >= 10));
+await t('Unknown host errors', () => {
   let c = false; try { getAdapter('nope'); } catch { c = true; }
   assert(c);
 });
-await t('每个适配器都有 userFile/label', () => {
+await t('Every adapter has userFile/label', () => {
   for (const [id, a] of Object.entries(ADAPTERS)) {
-    assert(typeof a.userFile === 'function', `${id} 缺 userFile`);
-    assert(a.label, `${id} 缺 label`);
+    assert(typeof a.userFile === 'function', `${id} is missing userFile`);
+    assert(a.label, `${id} is missing label`);
   }
 });
 
-console.log('\n=== 11. MCP 配置 ===');
-await t('三种格式片段合法', () => {
+console.log('\n=== 11. MCP config ===');
+await t('All three snippet formats are valid', () => {
   const j = JSON.parse(snippetFor('claude-json', '/x/s.mjs'));
   assert(j.mcpServers.purge.args[0] === '/x/s.mjs');
   assert(snippetFor('codex-toml', '/x/s.mjs').includes('[mcp_servers.purge]'));
   assert(Array.isArray(JSON.parse(snippetFor('continue-json', '/x/s.mjs')).mcpServers));
 });
-await t('≥6 个 MCP 目标', () => assert(Object.keys(MCP_TARGETS).length >= 6));
+await t('≥6 MCP targets', () => assert(Object.keys(MCP_TARGETS).length >= 6));
 
 try { fs.rmSync(TMP, { recursive: true, force: true }); } catch { /* ignore */ }
 
 console.log(`\n${'='.repeat(52)}`);
-console.log(`通过 ${pass} / ${pass + fail}`);
+console.log(`Passed ${pass} / ${pass + fail}`);
 if (fail) {
-  console.log('\n失败项：');
+  console.log('\nFailures:');
   for (const b of bad) console.log('  - ' + b);
   process.exit(1);
 }
-console.log('全部通过 ✓');
+console.log('All passed ✓');
