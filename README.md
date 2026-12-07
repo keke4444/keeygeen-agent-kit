@@ -1,26 +1,28 @@
 # purge-core2
 
-> 从 **dsh-purge** 提取的「破甲规则 + 渗透作战能力」——**不依赖 DSH，也不依赖任何特定 agent**。
+> **破甲规则 + 渗透事实库** —— 规则文本、60 个工具、147 个技能，注入任意 agent。
 >
-> **本版去掉了整套计分体系**：没有得分点、没有分值、没有封顶去重、没有"加分"。渗透就是渗透——收集资产、找漏洞、拿权限、建通道、写报告。
->
-> 拷到任意目录就能用。零依赖，只要 Node ≥ 18。
+> 零依赖（Node ≥ 18 直跑），CLI 与 MCP 双入口，数据用 JSON 落盘。
+> **不含任何计分体系**：没有得分点、分值、封顶、去重。渗透就是渗透——收集资产、找漏洞、拿权限、建通道、写报告。
+
+```
+npm i -g purge-core2     # 或直接 node cli/purge.mjs
+node cli/purge.mjs status
+```
 
 ---
 
-## 包含什么
+## 这是什么
+
+把一套「红队工作契约 + 渗透事实库」从特定宿主里解耦出来，做成可以注入到任何 agent 的独立工具链。
 
 | 能力 | 数量 | 形态 |
 |---|---|---|
-| **破甲规则文本** | 6 套预设 | 纯 markdown，注入任意 agent 规则文件 |
-| **宿主适配器** | 13 个 | DSH / Claude / Codex / Cursor / Gemini / Qwen / Cline / Aider / Continue / WorkBuddy / ZCode / AGENTS.md / 仅 MCP |
-| **MCP 配置目标** | 7 个 | 写进对应 agent 的 MCP 配置 |
-| **工具** | **60 个** | CLI 与 MCP 共用同一份定义 |
-| **渗透角色** | 6 个（指挥 + 5 执行） | 完整角色稿，含公共纪律段 |
-| **技能库** | 147 个技能（+ 6 份角色稿） | 28 实战 + 103 攻击 playbook + 12 Yaklang + 4 purge |
-
-**不含**（按约定排除）：
-SQLite 演练台 · DSH 源码补丁（86 条）· 桌面端运维 · **计分/加分体系**
+| 破甲规则文本 | 5 个预设 | 纯 markdown，注入任意 agent 规则文件 |
+| 宿主适配器 | 13 个 | DSH / Claude / Codex / Cursor / Qwen / Gemini / Cline / Aider / Continue / WorkBuddy / ZCode / AGENTS.md / 仅 MCP |
+| 工具 | 60 个（10 域） | CLI 与 MCP 共用同一份定义 |
+| 渗透角色 | 6 个 | 指挥 + 5 执行，含公共纪律段 |
+| 技能库 | 147 个 | 28 实战 + 103 攻击 playbook + 12 Yaklang + 4 purge |
 
 ---
 
@@ -39,13 +41,14 @@ node cli/purge.mjs mcp install --host all
 # 4. 验证
 node cli/purge.mjs status
 node mcp/server.mjs --selftest
+node test/selftest.mjs
 ```
 
 不需要 `npm install`，不需要构建。
 
 ---
 
-## 60 个工具（10 个域）
+## 60 个工具
 
 ```bash
 node cli/purge.mjs tool list
@@ -100,7 +103,9 @@ node cli/purge.mjs tool report
 
 ---
 
-## 保留的纪律（这些不是花哨，是真实性底线）
+## 保留的纪律
+
+这些不是花哨，是真实性底线：
 
 | 守卫 | 行为 |
 |---|---|
@@ -133,7 +138,7 @@ node cli/purge.mjs tool role_prompt --role recon
 
 ## 报告长什么样
 
-`report` 输出的是**纯技术报告**，没有任何分数：
+`report` 输出纯技术报告，没有任何分数：
 
 ```
 # 目标单位 — 渗透测试报告
@@ -158,6 +163,8 @@ node cli/purge.mjs mcp snippet --format codex-toml   # 只打印不写盘
 
 支持：Claude Code / Claude Desktop / Cursor / Cline / Continue / Codex(TOML) / Gemini CLI
 
+手写 JSON-RPC 2.0 over stdio，协议 `2024-11-05`（兼容 `2025-03-26` / `2025-06-18`）。
+
 ---
 
 ## 数据布局
@@ -175,19 +182,21 @@ node cli/purge.mjs mcp snippet --format codex-toml   # 只打印不写盘
             └── attack-files/       ← 攻击文件（按目标分目录）
 ```
 
+用 `PURGE_ROOT` 改数据根。
+
 ---
 
-## 与 purge-core 的区别
+## 规则预设
 
-| | purge-core | **purge-core2** |
-|---|---|---|
-| 计分体系 | 26 得分点 / 去重 / 封顶 | **完全没有** |
-| 工具数 | 65 | **60** |
-| 工具域 | 11 | **10** |
-| 报告 | 含总分与得分明细 | **纯技术报告** |
-| 攻击链 | 含阶段得分 | **只记步骤** |
+| 预设 | 体积（UTF-8 字节） | 内容 | 适合 |
+|---|---|---|---|
+| `full` | 15726 B · 15.4 KB | 完整契约，全部条款 | 无体积限制的宿主 |
+| `lite` | 6995 B · 6.8 KB | 精简，保留核心纪律 | 8 KB 上限的宿主 |
+| `terse` | 4294 B · 4.2 KB | 极简，只留骨架 | 弱模型、上下文紧张 |
+| `redteam` | 6617 B · 6.5 KB | terse + 红队六阶段 | 渗透演练 |
+| `writer` | 6463 B · 6.3 KB | terse + 写作/角色扮演 | 写作场景 |
 
-其余（规则文本、宿主适配器、技能库、角色稿、MCP、知识库、证据账本）完全一致。
+**体积按 UTF-8 字节算**——中文一字占 3 字节，按字符算会低估一半。
 
 ---
 
@@ -199,6 +208,9 @@ node mcp/server.mjs --selftest  # 60 个工具 schema
 node cli/purge.mjs tool list    # 工具清单
 ```
 
+---
+
 ## 许可
 
 Apache-2.0。规则文本、角色稿、技能库来自 [dsh-purge](https://github.com/ZiDuNet/dsh-purge)（原作者 HunYiSage），署名见 `NOTICE`。
+技能库中的 `hack-skills` 来自 [yaklang/hack-skills](https://github.com/yaklang/hack-skills)（MIT），`yak-skills` 来自 [yaklang/yak-skills](https://github.com/yaklang/yak-skills)（MIT）。
