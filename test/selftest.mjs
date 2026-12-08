@@ -17,6 +17,7 @@ import { KnowledgeBase } from '../data/knowledge.mjs';
 import { EvidenceLedger, evidenceId } from '../data/evidence.mjs';
 import { ToolRunner, TOOLS, ROLES, toolsByDomain, rolePrompt } from '../data/runner.mjs';
 import { snippetFor, MCP_TARGETS } from '../adapters/mcp-config.mjs';
+import { separateRuleFile, configFile } from '../adapters/opencode.mjs';
 
 let pass = 0, fail = 0;
 const bad = [];
@@ -250,6 +251,12 @@ await t('OpenCode snippet uses command array + type:local', () => {
   assert(Array.isArray(e.command), 'command must be an array');
   assert(e.command.length === 2 && e.command[1] === '/x/s.mjs', 'command must be [node, server.mjs]');
   assert(e.enabled === true, 'enabled must be true');
+});
+await t('OpenCode separate rule file sits next to opencode.json', () => {
+  const sep = separateRuleFile().replace(/\\/g, '/');
+  const cfg = configFile().replace(/\\/g, '/');
+  assert(sep.endsWith('/opencode/purge-rules.md'), 'unexpected separate path: ' + sep);
+  assert(path.posix.dirname(sep) === path.posix.dirname(cfg), 'separate file must live beside opencode.json');
 });
 
 try { fs.rmSync(TMP, { recursive: true, force: true }); } catch { /* ignore */ }

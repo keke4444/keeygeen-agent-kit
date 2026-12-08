@@ -23,7 +23,7 @@
 | `skills/redteam/` | 28 hands-on pentest skills | 150 KB |
 | `skills/hack-skills/` | 103 attack playbooks | 1.7 MB |
 | `skills/yak-skills/` | 12 Yaklang skills | 260 KB |
-| `test/selftest.mjs` | 37 self-checks | 11 KB |
+| `test/selftest.mjs` | 40 self-checks | 11 KB |
 
 > Note: `data/score.mjs` **has been removed** in this version.
 
@@ -87,7 +87,7 @@ Kept:
 ## Verification
 
 ```bash
-node test/selftest.mjs          # 37 checks
+node test/selftest.mjs          # 40 checks
 node mcp/server.mjs --selftest  # 60 tool schemas
 node cli/purge.mjs tool list    # tool inventory
 ```

@@ -57,6 +57,16 @@ node install.mjs --host claude,codex # process only the given agents
 node install.mjs --uninstall         # undo: strip the block and the MCP config
 ```
 
+### OpenCode: separate rule file
+
+If another tool owns `~/.config/opencode/AGENTS.md` (wmux does), keep the rules in a file purge owns instead:
+
+```bash
+purge install --host opencode --scope user --opencode-separate
+```
+
+Writes `~/.config/opencode/purge-rules.md` and registers it in `opencode.json`'s `instructions` array. Existing `instructions` entries are preserved. `purge uninstall --host opencode` removes the registration and the file.
+
 ---
 
 ## Troubleshooting

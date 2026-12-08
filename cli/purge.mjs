@@ -26,6 +26,9 @@ import {
   MCP_TARGETS, listMcpTargets, installMcp, uninstallMcp, inspectMcp, snippetFor, ENTRY_NAME,
 } from '../adapters/mcp-config.mjs';
 import { checkEffectiveness, suggestTarget, detectAgents } from '../adapters/effective.mjs';
+import {
+  separateRuleFile, configFile, addInstruction, removeInstruction, hasInstruction,
+} from '../adapters/opencode.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '..');
@@ -125,7 +128,17 @@ function cmdInstall() {
       }
     }
 
-    const file = targetFile(adapter, scope, dir);
+    // OpenCode can also take a rule file registered through `instructions`.
+    // That keeps the rules in a file purge owns, so a tool that rewrites the
+    // config-directory AGENTS.md cannot drop them.
+    let file;
+    let separate = false;
+    if (h === 'opencode' && scope === 'user' && argv['opencode-separate'] === true) {
+      file = separateRuleFile();
+      separate = true;
+    } else {
+      file = targetFile(adapter, scope, dir);
+    }
     if (!file) { log(`  - ${adapter.label}: this host has no rule file`); continue; }
 
     const r = writeRuleFile(file, body, { backup: argv['no-backup'] !== true });
@@ -134,6 +147,18 @@ function cmdInstall() {
       ok(`${adapter.label}: ${r.action === 'created' ? 'created' : 'updated'} ${file} (${r.bytes} B, preset ${presetId})`);
       if (r.backup) log(`      backup: ${path.basename(r.backup)}`);
       any = true;
+    }
+
+    if (separate) {
+      const ins = addInstruction(file, { noBackup: argv['no-backup'] === true });
+      if (ins.action === 'added') {
+        ok(`${adapter.label}: registered ${ins.target} in instructions (${path.basename(configFile())})`);
+        any = true;
+      } else if (ins.action === 'exists') {
+        log(`  - ${adapter.label}: already registered in instructions`);
+      } else {
+        log(`  ⚠ ${adapter.label}: could not read ${configFile()}, register ${ins.target} manually`);
+      }
     }
   }
   if (!any) log('\nNo files were modified.');
@@ -170,6 +195,22 @@ function cmdUninstall() {
   const dir = path.resolve(argv.dir || process.cwd());
   for (const h of hosts) {
     const adapter = getAdapter(h);
+
+    // OpenCode: clean up the separate-file mode no matter which flag was used last time,
+    // then fall through to the normal AGENTS.md cleanup so both modes end up removed.
+    if (h === 'opencode') {
+      const ins = removeInstruction(null);
+      if (ins.action === 'removed') ok(`${adapter.label}: removed the instructions entry (${path.basename(configFile())})`);
+      else if (ins.action === 'absent') log(`  - ${adapter.label}: no instructions entry`);
+      else log(`  - ${adapter.label}: ${path.basename(configFile())} not readable, nothing to unregister`);
+
+      const sep = separateRuleFile();
+      const rs = removeRuleFile(sep, { backup: argv['no-backup'] !== true });
+      if (rs.action === 'missing') { /* nothing to do */ }
+      else if (rs.action === 'no-block') log(`  - ${adapter.label}: ${path.basename(sep)} has no injected block, skipped`);
+      else ok(`${adapter.label}: ${rs.action === 'deleted' ? 'deleted empty file' : 'removed injected block'} ${sep}`);
+    }
+
     const file = targetFile(adapter, scope, dir);
     if (!file) continue;
     const r = removeRuleFile(file, { backup: argv['no-backup'] !== true });
@@ -534,6 +575,9 @@ Usage: node cli/purge.mjs <command> [options]
 
 Rule injection
   install    inject rules into agent rule files    --host all|claude|codex|... --preset full|lite|terse|redteam|writer|redteam-full --scope user|project
+             --opencode-separate   OpenCode only: write to ~/.config/opencode/purge-rules.md and
+                                   register it in opencode.json instructions, instead of
+                                   touching the config-directory AGENTS.md
   uninstall  remove the injected block (user content preserved)
   status     show injection status per host
   hosts      list supported hosts / detect local installs

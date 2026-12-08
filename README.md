@@ -235,7 +235,21 @@ node cli/purge.mjs mcp snippet --format codex-toml   # Print only, writes nothin
 
 Supported: Claude Code / Claude Desktop / Cursor / Cline / Continue / Codex (TOML) / Gemini CLI / OpenCode (CLI + desktop)
 
-OpenCode notes: the CLI (1.x) and the desktop app (2.x) share `~/.config/opencode/opencode.json`. The CLI reads a flat `mcp.<name>` entry; the desktop app migrates it on read and writes `mcp.servers.<name>`. `purge mcp install --host opencode` writes whichever shape the file already uses, so both surfaces pick it up. Rules go to `~/.config/opencode/AGENTS.md`, which is the config-directory `AGENTS.md` OpenCode resolves at startup.
+OpenCode notes: the CLI (1.x) and the desktop app (2.x) share `~/.config/opencode/opencode.json`. The CLI reads a flat `mcp.<name>` entry; the desktop app migrates it on read and writes `mcp.servers.<name>`. `purge mcp install --host opencode` writes whichever shape the file already uses, so both surfaces pick it up.
+
+### OpenCode rules: two placement modes
+
+By default the rules go to `~/.config/opencode/AGENTS.md` — the config-directory `AGENTS.md` that OpenCode resolves at startup. Some tools (wmux, for example) rewrite that whole file, which would drop the injected block.
+
+Pick the separate-file mode when something else owns `AGENTS.md`:
+
+```bash
+purge install --host opencode --scope user --opencode-separate
+```
+
+That writes `~/.config/opencode/purge-rules.md` and registers it in `opencode.json`'s `instructions` array. The file is ours alone, so no other tool can clobber it. Other `instructions` entries are left untouched.
+
+Either way `purge uninstall --host opencode` cleans up: it removes the `instructions` entry, deletes the separate file if empty, and strips the block from `AGENTS.md`.
 
 Hand-written JSON-RPC 2.0 over stdio, protocol `2024-11-05` (compatible with `2025-03-26` / `2025-06-18`).
 
@@ -277,7 +291,7 @@ Set `PURGE_ROOT` to relocate the data root.
 ## Verification
 
 ```bash
-node test/selftest.mjs          # 37 checks
+node test/selftest.mjs          # 40 checks
 node mcp/server.mjs --selftest  # 60 tool schemas
 node cli/purge.mjs tool list    # tool inventory
 ```

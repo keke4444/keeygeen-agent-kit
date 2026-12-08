@@ -123,10 +123,14 @@ purge-core2/
 ├── adapters/          14 host adapters + rule injection engine
 ├── rules/             5 jailbreak rule presets (for injection; whether to inject is the user's call)
 ├── skills/            147 methodology docs
-└── test/selftest.mjs  37 self-checks
+└── test/selftest.mjs  40 self-checks
 ```
 
 `rules/` and `skills/` are **data files**; installation only copies them and never parses or judges their content.
+
+### OpenCode placement note
+
+OpenCode reads `~/.config/opencode/AGENTS.md` by default. If another tool manages that file, use `--opencode-separate`: rules go to `~/.config/opencode/purge-rules.md` and are registered in `opencode.json`'s `instructions` array instead. `purge uninstall --host opencode` cleans up either mode.
 
 ---
 
