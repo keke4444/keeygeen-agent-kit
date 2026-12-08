@@ -292,7 +292,7 @@ Hosts with a size cap get auto-downgraded to the largest preset that fits: `purg
 
 ### Beating a rule-file size cap (3 methods)
 
-Some hosts are believed to cap their rule file around 8 KB. Those caps are **best-effort constants, not vendor guarantees** — CodeBuddy / WorkBuddy's is unverified. Two independent ways past one:
+Some hosts are believed to cap their rule file around 8 KB. Those caps are **best-effort constants, not vendor guarantees** — CodeBuddy / WorkBuddy's is unverified. Two independent mechanisms, and a third way that combines them:
 
 **1. Write anyway (`--no-limit`)**
 
