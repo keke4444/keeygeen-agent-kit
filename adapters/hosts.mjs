@@ -167,7 +167,8 @@ export const ADAPTERS = {
     userFile: () => `${HOME}/.codebuddy/CODEBUDDY.md`,
     projectFile: (dir) => `${dir}/CODEBUDDY.md`,
     limit: 8192,
-    note: 'About an 8 KB cap, uses the lite preset by default',
+    limitAssumed: true,
+    note: 'Assumed ~8 KB cap (unverified against the vendor). Override with --no-limit to write the full preset; see the MCP rules channel in README for a cap-free path',
   },
 
   // ── ZCode (previously multi-client support) ──

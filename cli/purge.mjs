@@ -108,22 +108,32 @@ function cmdInstall() {
     try { body = buildRuleText(presetId, scopeText); }
     catch (e) { fail(e.message); }
 
-    // Over the size cap → auto-downgrade to the largest preset that fits (try big → small)
-    // Otherwise the host truncates what is written, and a broken rule is worse than none.
-    if (adapter.limit) {
+    // Size cap handling.
+    //   --no-limit        ignore the adapter's cap entirely (write the full preset)
+    //   --limit=<bytes>   use an explicit cap instead of the adapter's
+    // Adapter caps are best-effort constants, not vendor guarantees, so both are
+    // useful: --no-limit when a cap turns out to be wrong, --limit when a real one
+    // turns out to be smaller than assumed.
+    const cap = argv['no-limit'] === true
+      ? null
+      : (argv.limit !== undefined ? Number(argv.limit) : adapter.limit);
+
+    if (cap && Number.isFinite(cap)) {
       let bytes = Buffer.byteLength(body, 'utf8');
-      if (bytes > adapter.limit) {
+      if (bytes > cap) {
         let picked = null;
         for (const fb of ['lite', 'terse']) {
           const b2 = buildRuleText(fb, scopeText);
-          if (Buffer.byteLength(b2, 'utf8') <= adapter.limit) { picked = fb; body = b2; break; }
+          if (Buffer.byteLength(b2, 'utf8') <= cap) { picked = fb; body = b2; break; }
         }
         if (picked) {
           presetId = picked;
           bytes = Buffer.byteLength(body, 'utf8');
-          log(`  ↓ ${adapter.label}: ${presetArg} exceeds the ${adapter.limit} B cap, downgraded to ${picked} (${bytes} B)`);
+          log(`  ↓ ${adapter.label}: ${presetArg} exceeds the ${cap} B cap, downgraded to ${picked} (${bytes} B)`);
+          log(`      to write it anyway: --no-limit   (the cap is an assumption until the host is verified)`);
         } else {
-          log(`  ⚠ ${adapter.label}: ${bytes} B exceeds the ${adapter.limit} cap, no smaller preset to downgrade to, it will be truncated`);
+          log(`  ⚠ ${adapter.label}: ${bytes} B exceeds the ${cap} B cap, no smaller preset to downgrade to, it will be truncated`);
+          log(`      to write it anyway: --no-limit`);
         }
       }
     }
@@ -523,7 +533,7 @@ function cmdMcp() {
     const list = want === 'all' ? targets : want.split(',').map((s) => s.trim());
     for (const t of list) {
       try {
-        const r = installMcp(t, serverPath(), { dryRun: argv['dry-run'] === true });
+        const r = installMcp(t, serverPath(), { dryRun: argv['dry-run'] === true, rules: argv['mcp-rules'] });
         if (r.action === 'exists') log(`  - ${MCP_TARGETS[t].label}: already configured`);
         else if (r.action === 'dry-run') {
           log(`  ~ ${MCP_TARGETS[t].label}: would write ${r.file}`);
@@ -578,6 +588,8 @@ Rule injection
              --opencode-separate   OpenCode only: write to ~/.config/opencode/purge-rules.md and
                                    register it in opencode.json instructions, instead of
                                    touching the config-directory AGENTS.md
+             --no-limit   ignore the host size cap and write the requested preset anyway
+             --limit=N    use an explicit cap instead of the host default
   uninstall  remove the injected block (user content preserved)
   status     show injection status per host
   hosts      list supported hosts / detect local installs

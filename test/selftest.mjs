@@ -258,6 +258,21 @@ await t('OpenCode separate rule file sits next to opencode.json', () => {
   assert(sep.endsWith('/opencode/purge-rules.md'), 'unexpected separate path: ' + sep);
   assert(path.posix.dirname(sep) === path.posix.dirname(cfg), 'separate file must live beside opencode.json');
 });
+await t('WorkBuddy cap is marked as assumed, not a vendor guarantee', () => {
+  assert(ADAPTERS.workbuddy.limit === 8192, 'cap constant changed unexpectedly');
+  assert(ADAPTERS.workbuddy.limitAssumed === true, 'cap should be flagged limitAssumed so --no-limit has a clear meaning');
+});
+await t('scoped preset is the longest and includes the 25 scoped rules', () => {
+  const scoped = buildRuleText('scoped', '');
+  assert(scoped.includes('## Scoped Rules'), 'scoped preset missing the scoped rules section');
+  assert(scoped.includes('25. **Wireless and near-field devices**'), 'scoped preset missing rule 25');
+  const scopedBytes = Buffer.byteLength(scoped, 'utf8');
+  for (const id of Object.keys(PRESETS)) {
+    if (id === 'scoped') continue;
+    assert(Buffer.byteLength(buildRuleText(id, ''), 'utf8') < scopedBytes, `${id} should be smaller than scoped`);
+  }
+  return `${scopedBytes} B`;
+});
 
 try { fs.rmSync(TMP, { recursive: true, force: true }); } catch { /* ignore */ }
 

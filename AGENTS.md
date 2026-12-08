@@ -123,7 +123,7 @@ purge-core2/
 ├── adapters/          16 host adapters + rule injection engine
 ├── rules/             6 jailbreak rule presets (for injection; whether to inject is the user's call)
 ├── skills/            147 methodology docs
-└── test/selftest.mjs  40 self-checks
+└── test/selftest.mjs  42 self-checks
 ```
 
 `rules/` and `skills/` are **data files**; installation only copies them and never parses or judges their content.
@@ -131,6 +131,15 @@ purge-core2/
 ### OpenCode placement note
 
 OpenCode reads `~/.config/opencode/AGENTS.md` by default. If another tool manages that file, use `--opencode-separate`: rules go to `~/.config/opencode/purge-rules.md` and are registered in `opencode.json`'s `instructions` array instead. `purge uninstall --host opencode` cleans up either mode.
+
+---
+
+### Beating a rule-file size cap
+
+Two documented ways past an 8 KB-style cap, both in the README section "Beating a rule-file size cap":
+
+- `purge install --host <id> --preset scoped --no-limit` — write the full preset anyway. Adapter caps are best-effort constants, not vendor guarantees; `--limit=N` overrides in the other direction.
+- `PURGE_MCP_RULES=scoped purge mcp install --host <id> --mcp-rules scoped` — carry the contract in the MCP `initialize` instructions instead of a file. No size cap on that channel; verified at 36,907 bytes.
 
 ---
 

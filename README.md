@@ -290,12 +290,51 @@ Hosts with a size cap get auto-downgraded to the largest preset that fits: `purg
 
 **Sizes are UTF-8 bytes** — a CJK character takes 3 bytes, so counting characters understates it by half.
 
+### Beating a rule-file size cap
+
+Some hosts are believed to cap their rule file around 8 KB. Those caps are **best-effort constants, not vendor guarantees** — CodeBuddy / WorkBuddy's is unverified. Two independent ways past one:
+
+**1. Write anyway (`--no-limit`)**
+
+```bash
+purge install --host workbuddy --scope user --preset scoped --no-limit
+```
+
+Skips the adapter's cap and writes the full 35.2 KB. Use `--limit=<bytes>` instead when a real cap turns out to be *smaller* than assumed. If the host does truncate, you lose the tail — so verify by asking the agent to quote a rule from the end of the contract.
+
+**2. Deliver the rules over MCP instead of a file**
+
+The MCP handshake has no rule-file cap. The server can carry the whole contract in its `initialize` response `instructions` field:
+
+```bash
+# any preset id: full / lite / terse / redteam / writer / redteam-full / scoped
+PURGE_MCP_RULES=scoped purge mcp install --host codebuddy
+```
+
+Or set the env var in the MCP server's launch config:
+
+```json
+{
+  "mcpServers": {
+    "purge": {
+      "command": "C:\\Program Files\\nodejs\\node.exe",
+      "args": [".../purge-core2/mcp/server.mjs"],
+      "env": { "PURGE_MCP_RULES": "scoped" }
+    }
+  }
+}
+```
+
+Verified: with `PURGE_MCP_RULES=scoped` the `initialize` result carries **36,907 bytes** of contract in `instructions` — 4.5× the assumed 8 KB file cap. Default is `off`, so nothing changes unless you ask for it.
+
+Which to use: `--no-limit` if the host really does read the whole file; the MCP channel if it truncates, or if you want the rules to reach an agent that never reads a rule file at all.
+
 ---
 
 ## Verification
 
 ```bash
-node test/selftest.mjs          # 40 checks
+node test/selftest.mjs          # 42 checks
 node mcp/server.mjs --selftest  # 60 tool schemas
 node cli/purge.mjs tool list    # tool inventory
 ```
