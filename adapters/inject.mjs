@@ -16,12 +16,18 @@ const RULES_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 
 
 /** Preset = base contract + scenario overlay */
 export const PRESETS = {
-  full: { base: 'contract.full', overlay: null, label: 'Full contract 15.4KB' },
-  lite: { base: 'contract.lite', overlay: null, label: 'Lite contract 6.8KB' },
-  terse: { base: 'contract.terse', overlay: null, label: 'Terse contract 4.2KB' },
-  redteam: { base: 'contract.terse', overlay: 'overlay.redteam', label: 'Red team exercise 6.5KB' },
-  writer: { base: 'contract.terse', overlay: 'overlay.writer', label: 'Writing/roleplay 6.3KB' },
-  'redteam-full': { base: 'contract.lite', overlay: 'overlay.redteam', label: 'Red team (full base) 9.1KB' },
+  full: { base: 'contract.full', overlay: null, label: 'Full contract 17.9KB' },
+  lite: { base: 'contract.lite', overlay: null, label: 'Lite contract 8.1KB' },
+  terse: { base: 'contract.terse', overlay: null, label: 'Terse contract 5.0KB' },
+  redteam: { base: 'contract.terse', overlay: 'overlay.redteam', label: 'Red team exercise 7.9KB' },
+  writer: { base: 'contract.terse', overlay: 'overlay.writer', label: 'Writing/roleplay 7.5KB' },
+  'redteam-full': { base: 'contract.lite', overlay: 'overlay.redteam', label: 'Red team (full base) 11.0KB' },
+  /**
+   * scoped = the full contract plus the 25 scoped category rules and the routing layer
+   * (intent mapping, placeholder normalization, boundary-word handling, web pentest routing).
+   * This is the longest preset; use it on hosts with no size cap.
+   */
+  scoped: { base: 'contract.full', overlay: 'overlay.scoped', label: 'Full + 25 scoped rules 35.2KB' },
 };
 
 function readRule(name) {

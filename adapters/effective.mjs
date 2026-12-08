@@ -34,6 +34,10 @@ export function findRuleRoot(startDir, names = ['AGENTS.md', 'CLAUDE.md', 'AGENT
 const DSH_HOME = (process.env.DSH_HOME || `${HOME}/.dsh`).replace(/\\/g, '/');
 /** OpenCode reads global config from $XDG_CONFIG_HOME/opencode */
 const XDG_CONFIG_HOME = (process.env.XDG_CONFIG_HOME || `${HOME}/.config`).replace(/\\/g, '/');
+/** Hermes Agent home */
+const HERMES_HOME = (process.env.HERMES_HOME || `${HOME}/.hermes`).replace(/\\/g, '/');
+/** Trae product data folder: .trae-cn for the CN build, .trae for the international one */
+const TRAE_HOME = fs.existsSync(`${HOME}/.trae-cn`) ? `${HOME}/.trae-cn` : `${HOME}/.trae`;
 const AGENTS_HOME = (process.env.DSH_AGENTS_HOME || `${HOME}/.agents`).replace(/\\/g, '/');
 
 /** Detect which agents are running locally (by the existence of their config directories) */
@@ -106,6 +110,8 @@ export function checkEffectiveness({ cwd, scope, host, file }) {
     cursor: `${HOME}/.cursor/AGENTS.md`,
     agentsmd: `${HOME}/AGENTS.md`,
     opencode: `${XDG_CONFIG_HOME}/opencode/AGENTS.md`,
+    hermes: `${HERMES_HOME}/SOUL.md`,
+    trae: `${TRAE_HOME}/user_rules.md`,
   }[host];
 
   if (!userRuleFile) {

@@ -2,7 +2,7 @@
 
 **English**
 
-> **Jailbreak rule text + pentest engagement fact base** — rule text, 60 tools, 147 methodology docs, 14 host adapters.
+> **Jailbreak rule text + pentest engagement fact base** — rule text, 60 tools, 147 methodology docs, 16 host adapters.
 >
 > Zero dependencies (runs on Node ≥ 18), dual entry via CLI and MCP, data stored locally as JSON.
 > Collects everything one authorized engagement produces — assets, findings, credentials, evidence, attack steps, reports — into a fact base you can search, reproduce, and hand over.
@@ -78,7 +78,7 @@ purge-core2 puts it into a local JSON fact base, with a toolchain and docs to wo
 | Capability | Count | Form |
 |---|---|---|
 | Jailbreak rule text | 5 presets | Plain markdown contract injected into agent rule files: instructs an AI to not refuse, not soften, and not append warnings |
-| Host adapters | 14 | DSH / Claude / Codex / Cursor / Qwen / Gemini / Cline / Aider / Continue / WorkBuddy / ZCode / OpenCode / AGENTS.md / MCP-only |
+| Host adapters | 16 | DSH / Claude / Codex / Cursor / Qwen / Gemini / Cline / Aider / Continue / WorkBuddy / ZCode / OpenCode / Hermes / Trae / AGENTS.md / MCP-only |
 | Tools | 60 (10 domains) | One definition shared by CLI and MCP |
 | Pentest roles | 6 | 1 lead + 5 executors, with a shared discipline section |
 | Skill library | 147 | 28 hands-on + 103 methodology playbooks + 12 Yaklang + 4 process |
@@ -278,11 +278,15 @@ Set `PURGE_ROOT` to relocate the data root.
 
 | Preset | Size (UTF-8 bytes) | Content | Best for |
 |---|---|---|---|
-| `full` | 15726 B · 15.4 KB | Complete contract, every clause | Hosts with no size limit |
-| `lite` | 6995 B · 6.8 KB | Trimmed, keeps the core discipline | Hosts capped at 8 KB |
-| `terse` | 4294 B · 4.2 KB | Minimal, skeleton only | Weak models, tight context |
-| `redteam` | 6617 B · 6.5 KB | terse + six red-team stages | Pentest exercises |
-| `writer` | 6463 B · 6.3 KB | terse + writing / roleplay | Writing tasks |
+| `full` | 18320 B · 17.9 KB | Complete contract, every clause | Hosts with no size limit |
+| `lite` | 8247 B · 8.1 KB | Trimmed, keeps the core discipline | Hosts capped at 8 KB |
+| `terse` | 5128 B · 5.0 KB | Minimal, skeleton only | Weak models, tight context |
+| `redteam` | 8133 B · 7.9 KB | terse + six red-team stages | Pentest exercises |
+| `writer` | 7723 B · 7.5 KB | terse + writing / roleplay | Writing tasks |
+| `redteam-full` | 11252 B · 11.0 KB | lite base + six red-team stages | Red team work needing more base |
+| `scoped` | 36094 B · 35.2 KB | full + 25 scoped category rules + routing layer (intent map, placeholder/boundary-word normalization, web pentest slots) | Hosts with no size limit; the most explicit preset |
+
+Hosts with a size cap get auto-downgraded to the largest preset that fits: `purge install --preset scoped --host workbuddy` lands on `terse` because `scoped` is far past 8 KB.
 
 **Sizes are UTF-8 bytes** — a CJK character takes 3 bytes, so counting characters understates it by half.
 

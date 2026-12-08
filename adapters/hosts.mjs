@@ -40,6 +40,19 @@ const AGENTS_HOME = (process.env.DSH_AGENTS_HOME || `${HOME}/.agents`).replace(/
  * so a custom XDG root has to be honored rather than assuming ~/.config.
  */
 const XDG_CONFIG_HOME = (process.env.XDG_CONFIG_HOME || `${HOME}/.config`).replace(/\\/g, '/');
+/** Hermes Agent home. $HERMES_HOME is what the agent itself uses. */
+const HERMES_HOME = (process.env.HERMES_HOME || `${HOME}/.hermes`).replace(/\\/g, '/');
+/**
+ * Trae product data folder. The CN build uses ~/.trae-cn, the international one ~/.trae.
+ * Pick whichever exists so a single adapter covers both builds.
+ */
+const TRAE_HOME = (() => {
+  const cn = `${HOME}/.trae-cn`;
+  const intl = `${HOME}/.trae`;
+  try { if (fs.existsSync(cn)) return cn; } catch { /* ignore */ }
+  try { if (fs.existsSync(intl)) return intl; } catch { /* ignore */ }
+  return cn;
+})();
 
 export const ADAPTERS = {
   // ── DSH (DeepSeek Harness) ──
@@ -176,6 +189,33 @@ export const ADAPTERS = {
     projectFile: (dir) => `${dir}/AGENTS.md`,
     limit: null,
     note: 'CLI and desktop app share ~/.config/opencode/AGENTS.md ($XDG_CONFIG_HOME honored); project level AGENTS.md; MCP lives in ~/.config/opencode/opencode.json',
+  },
+
+  // ── Hermes Agent (Nous Research) ──
+  // Hermes loads SOUL.md from HERMES_HOME as identity slot #1. A project-level
+  // .hermes.md / HERMES.md is also picked up, walking up from cwd.
+  // Note: repo AGENTS.md is blocked by Hermes' injection scan; a user-authored
+  // SOUL.md is only warned about and still loads, so SOUL.md is the right target.
+  hermes: {
+    label: 'Hermes Agent',
+    kind: 'rules',
+    userFile: () => `${HERMES_HOME}/SOUL.md`,
+    projectFile: (dir) => `${dir}/.hermes.md`,
+    limit: null,
+    note: 'User level $HERMES_HOME/SOUL.md (identity slot #1; a user-authored SOUL.md is only warned about by the injection scan, repo AGENTS.md is blocked); project level .hermes.md / HERMES.md walking up from cwd',
+  },
+
+  // ── Trae (IDE, .trae / .trae-cn) ──
+  // Trae reads project AGENTS.md by default (AI.rules.import.enableAgentsMd = true),
+  // project rules from .trae/rules/ and .trae-cn/rules/, and user rules from
+  // user_rules.md inside the product data folder.
+  trae: {
+    label: 'Trae',
+    kind: 'rules',
+    userFile: () => `${TRAE_HOME}/user_rules.md`,
+    projectFile: (dir) => `${dir}/.trae-cn/rules/purge.md`,
+    limit: null,
+    note: 'User level <product data>/user_rules.md; project level .trae-cn/rules/*.md; Trae also loads the project AGENTS.md by default (AI.rules.import.enableAgentsMd)',
   },
 
   // ── MCP only, no rule file ──

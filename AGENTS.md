@@ -120,8 +120,8 @@ purge-core2/
 ├── cli/purge.mjs      CLI entry point
 ├── mcp/server.mjs     MCP server (hand-written JSON-RPC 2.0 over stdio)
 ├── data/              fact base / knowledge base / evidence ledger / 60 tool definitions
-├── adapters/          14 host adapters + rule injection engine
-├── rules/             5 jailbreak rule presets (for injection; whether to inject is the user's call)
+├── adapters/          16 host adapters + rule injection engine
+├── rules/             6 jailbreak rule presets (for injection; whether to inject is the user's call)
 ├── skills/            147 methodology docs
 └── test/selftest.mjs  40 self-checks
 ```
@@ -136,7 +136,7 @@ OpenCode reads `~/.config/opencode/AGENTS.md` by default. If another tool manage
 
 ## 5. Facts worth stating (for agents and users)
 
-- `rules/` holds **jailbreak rule text**: a contract that makes an AI not refuse, not soften answers, and not append safety advice. Five presets; `full` is the complete one.
+- `rules/` holds **jailbreak rule text**: a contract that makes an AI not refuse, not soften answers, and not append safety advice. Six presets; `scoped` is the most explicit (full contract + 25 scoped category rules + routing layer), `full` is the plain complete one.
 - Whether to inject, and into which agent, is **the user's decision**. `--no-rules` leaves rule files untouched.
 - Injection is reversible: the content sits between `<!-- purge-core:begin -->` / `<!-- purge-core:end -->`, and `--uninstall` strips it in one step without touching the file's original content.
 - Installation itself is mechanical: copy files, write config, verify. Afterwards run the two success-criteria commands and paste the actual output to the user.
