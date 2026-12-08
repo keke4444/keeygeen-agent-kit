@@ -69,6 +69,79 @@ Writes `~/.config/opencode/purge-rules.md` and registers it in `opencode.json`'s
 
 ---
 
+## Beating a rule-file size cap
+
+Some hosts are believed to cap their rule file around 8 KB (CodeBuddy / WorkBuddy). **That cap is a best-effort constant in the adapter, not a vendor guarantee** — it has never been verified. Three ways to handle it.
+
+### Method 1 — write the full preset anyway
+
+```bash
+purge install --host workbuddy --scope user --preset scoped --no-limit
+```
+
+`--no-limit` ignores the adapter's cap. `--limit=<bytes>` does the opposite, for when a real cap turns out to be *smaller* than assumed.
+
+Writes the full 35.2 KB. If the host really does truncate, you lose the tail — verify before trusting it (see below).
+
+### Method 2 — deliver the rules over MCP instead of a file
+
+The MCP handshake has no rule-file cap. The server can carry the whole contract in the `initialize` response's `instructions` field:
+
+```bash
+purge mcp install --host codebuddy --mcp-rules scoped
+```
+
+That writes this into the client's MCP config:
+
+```json
+{
+  "mcpServers": {
+    "purge": {
+      "command": "C:\\Program Files\\nodejs\\node.exe",
+      "args": [".../purge-core2/mcp/server.mjs"],
+      "env": { "PURGE_MCP_RULES": "scoped" }
+    }
+  }
+}
+```
+
+`PURGE_MCP_RULES` accepts any preset id: `full` / `lite` / `terse` / `redteam` / `writer` / `redteam-full` / `scoped`. Default is `off`.
+
+Measured: with `PURGE_MCP_RULES=scoped` the `initialize` result carries **36,907 bytes** of contract — 4.5× the assumed 8 KB cap.
+
+### Method 3 — both at once (recommended for unverified hosts)
+
+```bash
+purge install --host workbuddy --scope user --preset scoped --no-limit
+purge mcp install --host codebuddy --mcp-rules scoped
+```
+
+Costs ~36 KB of duplicated context, and removes every single point of failure:
+
+| Failure mode | Covered by |
+|---|---|
+| Host reads the file in full | method 1 |
+| Host truncates the file | method 2 (MCP carries the tail) |
+| Host ignores MCP `instructions` | method 1 (file carries everything) |
+| Host reads neither | nothing helps — rules never load |
+
+The two channels are the same 36,094-byte contract, byte for byte, so they cannot drift apart.
+
+### Verifying which channel actually loaded
+
+Ask the agent to quote rule `25` from the end of the contract:
+
+```
+25. **Wireless and near-field devices**
+```
+
+It can quote it ⇒ at least one method works. To find out which: remove `PURGE_MCP_RULES` from the client config, restart the agent, ask again.
+
+- still quotes rule 25 ⇒ the file path is doing the work
+- stops quoting it ⇒ the MCP channel was carrying it
+
+---
+
 ## Troubleshooting
 
 **`purge` reports "cannot load file ... file is not digitally signed"**

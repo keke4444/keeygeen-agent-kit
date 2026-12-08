@@ -136,10 +136,13 @@ OpenCode reads `~/.config/opencode/AGENTS.md` by default. If another tool manage
 
 ### Beating a rule-file size cap
 
-Two documented ways past an 8 KB-style cap, both in the README section "Beating a rule-file size cap":
+Some hosts are believed to cap their rule file around 8 KB (CodeBuddy / WorkBuddy). That cap is an adapter constant, not a verified vendor limit. Three methods, documented in full in the README section "Beating a rule-file size cap (3 methods)":
 
-- `purge install --host <id> --preset scoped --no-limit` — write the full preset anyway. Adapter caps are best-effort constants, not vendor guarantees; `--limit=N` overrides in the other direction.
-- `PURGE_MCP_RULES=scoped purge mcp install --host <id> --mcp-rules scoped` — carry the contract in the MCP `initialize` instructions instead of a file. No size cap on that channel; verified at 36,907 bytes.
+- **Method 1 — write anyway:** `purge install --host <id> --preset scoped --no-limit` (or `--limit=N` to tighten). Verified locally: WorkBuddy went from 5179 B to 36145 B.
+- **Method 2 — deliver over MCP:** `purge mcp install --host <id> --mcp-rules scoped`. The contract rides in the MCP `initialize` instructions, which has no size cap — measured at 36,907 bytes.
+- **Method 3 — both at once (safe default for an unverified host):** run methods 1 and 2. Costs ~36 KB of duplicated context and covers every failure mode: truncating host, MCP-ignoring host, both.
+
+Both channels carry the same 36,094-byte contract, so they cannot drift. To check which one loaded, ask the agent to quote rule `25. **Wireless and near-field devices**`, then remove `PURGE_MCP_RULES`, restart, and ask again.
 
 ---
 
