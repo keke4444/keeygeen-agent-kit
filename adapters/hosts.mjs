@@ -35,6 +35,11 @@ export const MARKERS = {
 const DSH_HOME = (process.env.DSH_HOME || `${HOME}/.dsh`).replace(/\\/g, '/');
 /** Shared agents root. Matches resolveAgentsHome: $DSH_AGENTS_HOME if set, otherwise ~/.agents. */
 const AGENTS_HOME = (process.env.DSH_AGENTS_HOME || `${HOME}/.agents`).replace(/\\/g, '/');
+/**
+ * XDG config home. OpenCode reads its global config from $XDG_CONFIG_HOME/opencode/,
+ * so a custom XDG root has to be honored rather than assuming ~/.config.
+ */
+const XDG_CONFIG_HOME = (process.env.XDG_CONFIG_HOME || `${HOME}/.config`).replace(/\\/g, '/');
 
 export const ADAPTERS = {
   // ── DSH (DeepSeek Harness) ──
@@ -161,6 +166,16 @@ export const ADAPTERS = {
     limit: null,
     hook: 'session-start',
     note: 'Supports a SessionStart hook to inject at session start',
+  },
+
+  // ── OpenCode (CLI + desktop share the same config dir) ──
+  opencode: {
+    label: 'OpenCode',
+    kind: 'rules',
+    userFile: () => `${XDG_CONFIG_HOME}/opencode/AGENTS.md`,
+    projectFile: (dir) => `${dir}/AGENTS.md`,
+    limit: null,
+    note: 'CLI and desktop app share ~/.config/opencode/AGENTS.md ($XDG_CONFIG_HOME honored); project level AGENTS.md; MCP lives in ~/.config/opencode/opencode.json',
   },
 
   // ── MCP only, no rule file ──

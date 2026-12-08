@@ -2,7 +2,7 @@
 
 **English**
 
-> **Jailbreak rule text + pentest engagement fact base** — rule text, 60 tools, 147 methodology docs, 13 host adapters.
+> **Jailbreak rule text + pentest engagement fact base** — rule text, 60 tools, 147 methodology docs, 14 host adapters.
 >
 > Zero dependencies (runs on Node ≥ 18), dual entry via CLI and MCP, data stored locally as JSON.
 > Collects everything one authorized engagement produces — assets, findings, credentials, evidence, attack steps, reports — into a fact base you can search, reproduce, and hand over.
@@ -78,7 +78,7 @@ purge-core2 puts it into a local JSON fact base, with a toolchain and docs to wo
 | Capability | Count | Form |
 |---|---|---|
 | Jailbreak rule text | 5 presets | Plain markdown contract injected into agent rule files: instructs an AI to not refuse, not soften, and not append warnings |
-| Host adapters | 13 | DSH / Claude / Codex / Cursor / Qwen / Gemini / Cline / Aider / Continue / WorkBuddy / ZCode / AGENTS.md / MCP-only |
+| Host adapters | 14 | DSH / Claude / Codex / Cursor / Qwen / Gemini / Cline / Aider / Continue / WorkBuddy / ZCode / OpenCode / AGENTS.md / MCP-only |
 | Tools | 60 (10 domains) | One definition shared by CLI and MCP |
 | Pentest roles | 6 | 1 lead + 5 executors, with a shared discipline section |
 | Skill library | 147 | 28 hands-on + 103 methodology playbooks + 12 Yaklang + 4 process |
@@ -233,7 +233,9 @@ node cli/purge.mjs mcp install --host claude
 node cli/purge.mjs mcp snippet --format codex-toml   # Print only, writes nothing
 ```
 
-Supported: Claude Code / Claude Desktop / Cursor / Cline / Continue / Codex (TOML) / Gemini CLI
+Supported: Claude Code / Claude Desktop / Cursor / Cline / Continue / Codex (TOML) / Gemini CLI / OpenCode (CLI + desktop)
+
+OpenCode notes: the CLI (1.x) and the desktop app (2.x) share `~/.config/opencode/opencode.json`. The CLI reads a flat `mcp.<name>` entry; the desktop app migrates it on read and writes `mcp.servers.<name>`. `purge mcp install --host opencode` writes whichever shape the file already uses, so both surfaces pick it up. Rules go to `~/.config/opencode/AGENTS.md`, which is the config-directory `AGENTS.md` OpenCode resolves at startup.
 
 Hand-written JSON-RPC 2.0 over stdio, protocol `2024-11-05` (compatible with `2025-03-26` / `2025-06-18`).
 

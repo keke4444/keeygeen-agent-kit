@@ -11,7 +11,7 @@
 | `cli/purge.mjs` | zero-dependency CLI, entry point for every command | ~22 KB |
 | `mcp/server.mjs` | MCP server (hand-written JSON-RPC 2.0) | ~7 KB |
 | `rules/` | 6 rule presets (3 base + 2 overlays) | 31 KB |
-| `adapters/hosts.mjs` | registry of 13 host adapters | 6 KB |
+| `adapters/hosts.mjs` | registry of 14 host adapters | 6 KB |
 | `adapters/inject.mjs` | rule injection engine (idempotent / reversible / backed up) | 7 KB |
 | `adapters/mcp-config.mjs` | MCP config generation for 7 agents | 7 KB |
 | `data/tools.mjs` | **60 tool definitions** (shared by CLI and MCP) | 28 KB |

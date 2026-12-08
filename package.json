@@ -1,7 +1,7 @@
 {
   "name": "purge-core2",
   "version": "1.0.0",
-  "description": "Penetration test fact base + red team workflow toolchain. Assets/vulnerabilities/credentials/evidence/attack steps/reports go into a local JSON fact base; 60 tools with dual CLI and MCP entry points, 13 host adapters, zero dependencies.",
+  "description": "Penetration test fact base + red team workflow toolchain. Assets/vulnerabilities/credentials/evidence/attack steps/reports go into a local JSON fact base; 60 tools with dual CLI and MCP entry points, 14 host adapters, zero dependencies.",
   "type": "module",
   "bin": {
     "purge": "cli/purge.mjs",

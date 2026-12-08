@@ -120,7 +120,7 @@ purge-core2/
 ├── cli/purge.mjs      CLI entry point
 ├── mcp/server.mjs     MCP server (hand-written JSON-RPC 2.0 over stdio)
 ├── data/              fact base / knowledge base / evidence ledger / 60 tool definitions
-├── adapters/          13 host adapters + rule injection engine
+├── adapters/          14 host adapters + rule injection engine
 ├── rules/             5 jailbreak rule presets (for injection; whether to inject is the user's call)
 ├── skills/            147 methodology docs
 └── test/selftest.mjs  37 self-checks

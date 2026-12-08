@@ -32,6 +32,8 @@ export function findRuleRoot(startDir, names = ['AGENTS.md', 'CLAUDE.md', 'AGENT
 
 /** The DSH home directory and shared agents root (resolved the same way as @deepseek-ai/dsh-home-paths) */
 const DSH_HOME = (process.env.DSH_HOME || `${HOME}/.dsh`).replace(/\\/g, '/');
+/** OpenCode reads global config from $XDG_CONFIG_HOME/opencode */
+const XDG_CONFIG_HOME = (process.env.XDG_CONFIG_HOME || `${HOME}/.config`).replace(/\\/g, '/');
 const AGENTS_HOME = (process.env.DSH_AGENTS_HOME || `${HOME}/.agents`).replace(/\\/g, '/');
 
 /** Detect which agents are running locally (by the existence of their config directories) */
@@ -103,6 +105,7 @@ export function checkEffectiveness({ cwd, scope, host, file }) {
     gemini: `${HOME}/.gemini/GEMINI.md`,
     cursor: `${HOME}/.cursor/AGENTS.md`,
     agentsmd: `${HOME}/AGENTS.md`,
+    opencode: `${XDG_CONFIG_HOME}/opencode/AGENTS.md`,
   }[host];
 
   if (!userRuleFile) {

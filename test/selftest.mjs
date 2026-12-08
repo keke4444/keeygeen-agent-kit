@@ -237,6 +237,20 @@ await t('All three snippet formats are valid', () => {
   assert(Array.isArray(JSON.parse(snippetFor('continue-json', '/x/s.mjs')).mcpServers));
 });
 await t('≥6 MCP targets', () => assert(Object.keys(MCP_TARGETS).length >= 6));
+await t('OpenCode is a rules adapter and an MCP target', () => {
+  assert(ADAPTERS.opencode, 'opencode adapter missing');
+  assert(typeof ADAPTERS.opencode.userFile() === 'string', 'opencode userFile missing');
+  assert(MCP_TARGETS.opencode, 'opencode MCP target missing');
+  assert(MCP_TARGETS.opencode.format === 'opencode-json', 'opencode format should be opencode-json');
+});
+await t('OpenCode snippet uses command array + type:local', () => {
+  const j = JSON.parse(snippetFor('opencode-json', '/x/s.mjs'));
+  const e = j.mcp.purge;
+  assert(e.type === 'local', 'type must be local');
+  assert(Array.isArray(e.command), 'command must be an array');
+  assert(e.command.length === 2 && e.command[1] === '/x/s.mjs', 'command must be [node, server.mjs]');
+  assert(e.enabled === true, 'enabled must be true');
+});
 
 try { fs.rmSync(TMP, { recursive: true, force: true }); } catch { /* ignore */ }
 
