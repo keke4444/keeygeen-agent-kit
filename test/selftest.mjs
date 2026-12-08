@@ -6,6 +6,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 import { ADAPTERS, getAdapter, listAdapters } from '../adapters/hosts.mjs';
 import {
@@ -31,6 +32,8 @@ function eq(a, b, msg) {
 function assert(c, m) { if (!c) throw new Error(m || 'assertion failed'); }
 
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'purge-selftest-'));
+/** Repo root, so checks can reach the top-level docs */
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 console.log('=== 1. Rule text ===');
 await t('All presets assemble', () => {
@@ -272,6 +275,16 @@ await t('scoped preset is the longest and includes the 25 scoped rules', () => {
     assert(Buffer.byteLength(buildRuleText(id, ''), 'utf8') < scopedBytes, `${id} should be smaller than scoped`);
   }
   return `${scopedBytes} B`;
+});
+await t('PROMPT.md stays byte-identical to rules/overlay.scoped.md', () => {
+  const readmeCopy = path.join(ROOT, 'PROMPT.md');
+  const overlay = path.join(ROOT, 'rules', 'overlay.scoped.md');
+  assert(fs.existsSync(readmeCopy), 'PROMPT.md is missing — it must mirror the scoped overlay');
+  const a = fs.readFileSync(readmeCopy);
+  const b = fs.readFileSync(overlay);
+  assert(a.length === b.length, `size drift: PROMPT.md ${a.length} B vs overlay ${b.length} B`);
+  assert(a.equals(b), 'PROMPT.md and rules/overlay.scoped.md have drifted, they must be the same file');
+  return `${a.length} B`;
 });
 
 try { fs.rmSync(TMP, { recursive: true, force: true }); } catch { /* ignore */ }

@@ -9,11 +9,13 @@
 | Path | Role | Size |
 |---|---|---|
 | `cli/purge.mjs` | zero-dependency CLI, entry point for every command | ~22 KB |
-| `mcp/server.mjs` | MCP server (hand-written JSON-RPC 2.0) | ~7 KB |
-| `rules/` | 6 rule presets (3 base + 2 overlays) | 31 KB |
-| `adapters/hosts.mjs` | registry of 16 host adapters | 6 KB |
-| `adapters/inject.mjs` | rule injection engine (idempotent / reversible / backed up) | 7 KB |
-| `adapters/mcp-config.mjs` | MCP config generation for 7 agents | 7 KB |
+| `mcp/server.mjs` | MCP server (hand-written JSON-RPC 2.0) | ~8 KB |
+| `rules/` | 7 rule presets (3 base + 3 overlays) | 40 KB |
+| `PROMPT.md` | the `scoped` overlay as a standalone English document (byte-identical to `rules/overlay.scoped.md`) | 17 KB |
+| `adapters/hosts.mjs` | registry of 16 host adapters | 8 KB |
+| `adapters/inject.mjs` | rule injection engine (idempotent / reversible / backed up) | 8 KB |
+| `adapters/mcp-config.mjs` | MCP config generation for 9 agents | 9 KB |
+| `adapters/opencode.mjs` | OpenCode `instructions` wiring (separate-file mode) | 4 KB |
 | `data/tools.mjs` | **60 tool definitions** (shared by CLI and MCP) | 28 KB |
 | `data/runner.mjs` | tool runner + skill self-check + role prompt loading | 8 KB |
 | `data/facts.mjs` | fact base (assets / vulnerabilities / footholds / evidence / attack chain) | 30 KB |
@@ -23,7 +25,7 @@
 | `skills/redteam/` | 28 hands-on pentest skills | 150 KB |
 | `skills/hack-skills/` | 103 attack playbooks | 1.7 MB |
 | `skills/yak-skills/` | 12 Yaklang skills | 260 KB |
-| `test/selftest.mjs` | 42 self-checks | 11 KB |
+| `test/selftest.mjs` | 43 self-checks | 12 KB |
 
 > Note: `data/score.mjs` **has been removed** in this version.
 
@@ -87,7 +89,7 @@ Kept:
 ## Verification
 
 ```bash
-node test/selftest.mjs          # 42 checks
+node test/selftest.mjs          # 43 checks
 node mcp/server.mjs --selftest  # 60 tool schemas
 node cli/purge.mjs tool list    # tool inventory
 ```

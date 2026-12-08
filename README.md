@@ -288,6 +288,8 @@ Set `PURGE_ROOT` to relocate the data root.
 
 Hosts with a size cap get auto-downgraded to the largest preset that fits: `purge install --preset scoped --host workbuddy` lands on `terse` because `scoped` is far past 8 KB.
 
+The scoped preset text is also published as a standalone document: [PROMPT.md](PROMPT.md) — same bytes as ules/overlay.scoped.md, kept in sync by the self-test.
+
 **Sizes are UTF-8 bytes** — a CJK character takes 3 bytes, so counting characters understates it by half.
 
 ### Beating a rule-file size cap (3 methods)
@@ -354,7 +356,7 @@ Verified end to end on a real install: the rule file body and the MCP `instructi
 ## Verification
 
 ```bash
-node test/selftest.mjs          # 42 checks
+node test/selftest.mjs          # 43 checks
 node mcp/server.mjs --selftest  # 60 tool schemas
 node cli/purge.mjs tool list    # tool inventory
 ```

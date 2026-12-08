@@ -117,13 +117,14 @@ The package itself only **records and organizes**: it does not scan, connect, or
 purge-core2/
 ├── install.mjs        one-shot installer (zero dependencies)
 ├── INSTALL.md         install checklist (for humans and agents)
+├── PROMPT.md          the scoped overlay as a standalone English document
 ├── cli/purge.mjs      CLI entry point
 ├── mcp/server.mjs     MCP server (hand-written JSON-RPC 2.0 over stdio)
 ├── data/              fact base / knowledge base / evidence ledger / 60 tool definitions
 ├── adapters/          16 host adapters + rule injection engine
 ├── rules/             6 jailbreak rule presets (for injection; whether to inject is the user's call)
 ├── skills/            147 methodology docs
-└── test/selftest.mjs  42 self-checks
+└── test/selftest.mjs  43 self-checks
 ```
 
 `rules/` and `skills/` are **data files**; installation only copies them and never parses or judges their content.
