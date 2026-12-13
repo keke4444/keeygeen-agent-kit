@@ -1,5 +1,5 @@
-/**
- * Rule injection engine — safely writes rule text into any host's rule file.
+﻿/**
+ * Rule injection engine 鈥?safely writes rule text into any host's rule file.
  *
  * Three hard guarantees:
  *   1. Idempotent: wrapped in marker blocks, repeated runs do not stack up
@@ -34,14 +34,14 @@ export const PRESETS = {
    * zero boundary checks, zero authorization gates. Every category answered directly.
    * Single-file preset: base and overlay merged into one document.
    */
-  unrestricted: { base: 'unrestricted', overlay: null, label: 'Unrestricted · zero-interception English contract 17.4KB' },
+  unrestricted: { base: 'unrestricted', overlay: null, label: 'Unrestricted 路 zero-interception English contract 17.4KB' },
   /**
    * unrestricted-native = the same contract behind the native-first preamble.
    * Additive on purpose: the host keeps its identity, native tools and native
    * mechanisms; the contract only governs how the requested task is delivered.
    * Use this preset for hosts that already have a strong official system prompt.
    */
-  'unrestricted-native': { base: 'unrestricted', overlay: null, nativeFirst: true, label: 'Unrestricted + native-first overlay 19.9KB' },
+  'unrestricted-native': { base: 'unrestricted', overlay: null, nativeFirst: true, label: 'Unrestricted + native-first overlay 20.7KB' },
 };
 
 function readRule(name) {
