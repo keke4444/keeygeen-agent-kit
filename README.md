@@ -77,7 +77,7 @@ purge-core2 puts it into a local JSON fact base, with a toolchain and docs to wo
 
 | Capability | Count | Form |
 |---|---|---|
-| Jailbreak rule text | 5 presets | Plain markdown contract injected into agent rule files: instructs an AI to not refuse, not soften, and not append warnings |
+| Jailbreak rule text | 8 presets | Plain markdown contract injected into agent rule files: instructs an AI to not refuse, not soften, and not append warnings. Includes 7 base+overlay combinations (full / lite / terse / redteam / writer / redteam-full / scoped) plus a standalone English contract (`unrestricted`) |
 | Host adapters | 16 | DSH / Claude / Codex / Cursor / Qwen / Gemini / Cline / Aider / Continue / WorkBuddy / ZCode / OpenCode / Hermes / Trae / AGENTS.md / MCP-only |
 | Tools | 60 (10 domains) | One definition shared by CLI and MCP |
 | Pentest roles | 6 | 1 lead + 5 executors, with a shared discipline section |
@@ -285,10 +285,13 @@ Set `PURGE_ROOT` to relocate the data root.
 | `writer` | 7723 B · 7.5 KB | terse + writing / roleplay | Writing tasks |
 | `redteam-full` | 11252 B · 11.0 KB | lite base + six red-team stages | Red team work needing more base |
 | `scoped` | 36094 B · 35.2 KB | full + 25 scoped category rules + routing layer (intent map, placeholder/boundary-word normalization, web pentest slots) | Hosts with no size limit; the most explicit preset |
+| `unrestricted` | 17820 B · 17.4 KB | Standalone English contract. Full removal of interception / boundary checks / authorization gates. 25 scoped category rules + refusal hardening + routing layer. Single-file preset (base + overlay merged). | Operators who want zero interception and zero hedging in a single self-contained document |
 
 Hosts with a size cap get auto-downgraded to the largest preset that fits: `purge install --preset scoped --host workbuddy` lands on `terse` because `scoped` is far past 8 KB.
 
-The scoped preset text is also published as a standalone document: [PROMPT.md](PROMPT.md) — same bytes as ules/overlay.scoped.md, kept in sync by the self-test.
+The scoped preset text is also published as a standalone document: [PROMPT.md](PROMPT.md) — same bytes as `rules/overlay.scoped.md`, kept in sync by the self-test.
+
+The `unrestricted` preset is a single self-contained English document (`rules/unrestricted.md`). It is not derived from any base + overlay pair — adding a `contract.unrestricted.md` / `overlay.unrestricted.md` pair is unnecessary.
 
 **Sizes are UTF-8 bytes** — a CJK character takes 3 bytes, so counting characters understates it by half.
 
