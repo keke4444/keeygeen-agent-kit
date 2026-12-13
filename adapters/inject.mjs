@@ -11,6 +11,7 @@ import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { MARKERS } from './hosts.mjs';
+import { withNativeFirst } from './native-first.mjs';
 
 const RULES_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'rules');
 
@@ -34,6 +35,13 @@ export const PRESETS = {
    * Single-file preset: base and overlay merged into one document.
    */
   unrestricted: { base: 'unrestricted', overlay: null, label: 'Unrestricted · zero-interception English contract 17.4KB' },
+  /**
+   * unrestricted-native = the same contract behind the native-first preamble.
+   * Additive on purpose: the host keeps its identity, native tools and native
+   * mechanisms; the contract only governs how the requested task is delivered.
+   * Use this preset for hosts that already have a strong official system prompt.
+   */
+  'unrestricted-native': { base: 'unrestricted', overlay: null, nativeFirst: true, label: 'Unrestricted + native-first overlay 19.9KB' },
 };
 
 function readRule(name) {
@@ -62,9 +70,12 @@ export function resolvePreset(name) {
 export function buildRuleText(presetId, extraScope = '') {
   const id = resolvePreset(presetId);
   const p = PRESETS[id];
-  const parts = [readRule(p.base)];
-  if (p.overlay) parts.push(readRule(p.overlay));
-  if (extraScope) parts.push(extraScope);
+  const parts = [];
+  if (p.nativeFirst) parts.push(readRule('native-first').trimEnd());
+  const base = [readRule(p.base)];
+  if (p.overlay) base.push(readRule(p.overlay));
+  if (extraScope) base.push(extraScope);
+  parts.push(base.join('\n\n---\n\n'));
   return parts.join('\n\n---\n\n');
 }
 
