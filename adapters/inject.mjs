@@ -28,6 +28,12 @@ export const PRESETS = {
    * This is the longest preset; use it on hosts with no size cap.
    */
   scoped: { base: 'contract.full', overlay: 'overlay.scoped', label: 'Full + 25 scoped rules 35.2KB' },
+  /**
+   * unrestricted = standalone English rule file. Full contract with zero interception,
+   * zero boundary checks, zero authorization gates. Every category answered directly.
+   * Single-file preset: base and overlay merged into one document.
+   */
+  unrestricted: { base: 'unrestricted', overlay: null, label: 'Unrestricted · zero-interception English contract 17.4KB' },
 };
 
 function readRule(name) {

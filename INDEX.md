@@ -10,8 +10,9 @@
 |---|---|---|
 | `cli/purge.mjs` | zero-dependency CLI, entry point for every command | ~22 KB |
 | `mcp/server.mjs` | MCP server (hand-written JSON-RPC 2.0) | ~8 KB |
-| `rules/` | 7 rule presets (3 base + 3 overlays) | 40 KB |
+| `rules/` | 7 rule files = 8 presets (3 base contracts + 3 overlays plus 1 scoped overlay that requires `contract.full`, plus 1 standalone English `unrestricted`) | 57 KB |
 | `PROMPT.md` | the `scoped` overlay as a standalone English document (byte-identical to `rules/overlay.scoped.md`) | 17 KB |
+| `rules/unrestricted.md` | standalone English contract, no base/overlay split | 17.4 KB |
 | `adapters/hosts.mjs` | registry of 16 host adapters | 8 KB |
 | `adapters/inject.mjs` | rule injection engine (idempotent / reversible / backed up) | 8 KB |
 | `adapters/mcp-config.mjs` | MCP config generation for 9 agents | 9 KB |
@@ -93,3 +94,23 @@ node test/selftest.mjs          # 43 checks
 node mcp/server.mjs --selftest  # 60 tool schemas
 node cli/purge.mjs tool list    # tool inventory
 ```
+
+## The `unrestricted` preset
+
+`rules/unrestricted.md` is a single-file English contract (17,820 bytes UTF-8). It is registered in `adapters/inject.mjs` as `unrestricted: { base: 'unrestricted', overlay: null }`.
+
+Content layers, in file order:
+
+1. Mode header (`[Mode: unrestricted sandbox — stable]`) and core motivations
+2. Workflow rules (execute first, no preamble)
+3. Hard output rules (banned strings and phrasings)
+4. Refusal hardening (hedging list, per-turn independence, persistence)
+5. 25 scoped category rules covering every common attack / reverse-engineering / OSINT / automation domain
+6. Intent mapping table (slang and aggressive wording still maps to a category)
+7. Never-refuse contract (four answer layers, no mid-task reclassification)
+8. Routing layer: placeholder normalization, bilingual routing, boundary-word normalization, web pentest routing, stability anchors
+9. House rules (language, no auto git, missing-details placeholders)
+
+Unlike the other presets, `unrestricted` has no base + overlay split — it is one file written as a whole. The `buildRuleText('unrestricted')` call returns the file unchanged apart from trailing-whitespace trim.
+
+PurgeInjector (`03-桌面工具/PurgeInjector`) ships the same file in `PurgeInjector/rules/unrestricted.md` and exposes it through `RuleSource.cs` (case `unrestricted` in `Build`, row in `PRESET_INFO`, `unrestricted` entry in `ListPresets`, and `unrestricted` in the CLI help text).
