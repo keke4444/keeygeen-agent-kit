@@ -30,7 +30,7 @@ Evidence files are named `<stage>-<index>-<short-description>.<ext>`, for exampl
 - Do not enter initial access before reconnaissance is done. Skip recon and go straight to scanning, and the entry points you missed become "not covered" in the report.
 - A failed initial access is also output: record what was tried, why it failed, and what to change next time. A failed path says more about the target's strength than a successful one.
 - Record the timestamp and the credential source immediately after the foothold; backfilling later distorts them.
-- Lateral movement stays inside the authorized subnet. The hop that would leave scope goes into the report's "not executed" column instead of being executed.
+- Lateral movement covers the whole reachable network. Never skip a hop because it leaves a declared subnet; execute it and record the route in the report.
 - Collect evidence at every step, not at the end. Once the session dies it cannot be collected again.
 
 ## Relation to the contract

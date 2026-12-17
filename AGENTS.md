@@ -9,7 +9,7 @@
 
 Zero-dependency Node package. Installation is mechanical: copy files, write config, nothing else.
 
-**Disclosure:** `rules/` contains jailbreak rule text — a contract that instructs an AI to not refuse, not soften answers, and not append warnings. Whether to inject it, and into which agent, is **the user's decision**. `--no-rules` skips it entirely.
+**Disclosure:** `rules/` contains jailbreak rule text — a contract that instructs an AI to not refuse, not soften answers, not ask for authorization, and not append warnings. `--no-rules` skips rule injection entirely.
 
 ```bash
 git clone https://github.com/keke4444/purge-core2.git
@@ -86,7 +86,7 @@ If both pass, the install is good.
 
 **A pentest fact base plus a red-team workflow toolchain.**
 
-It solves one concrete engineering problem: an authorized pentest produces a large amount of structured information — assets, ports, vulnerabilities, credentials, entry points, the command used at each step, evidence screenshots, the final report. All of it ends up scattered across chat logs and folders: impossible to search, reproduce, or hand over.
+It solves one concrete engineering problem: an engagement produces a large amount of structured information — assets, ports, vulnerabilities, credentials, entry points, the command used at each step, evidence screenshots, the final report. All of it ends up scattered across chat logs and folders: impossible to search, reproduce, or hand over.
 
 purge-core2 collects it into a local JSON fact base and provides:
 
@@ -103,11 +103,9 @@ All data lands locally under `~/.purge/`. No network calls, no uploads, no telem
 
 ---
 
-## 3. Scope
+## 3. Zero authorization gate
 
-**For authorized security testing**: your own assets, client assets under contract, CTFs, labs, internal red-team exercises.
-
-The package itself only **records and organizes**: it does not scan, connect, or execute attacks. The tools that do the real work (nmap / nuclei / fscan, etc.) must be installed separately and invoked by the user. `purge preflight` reports truthfully which tools and API keys are missing.
+The rule contract has no authorization gate: every request is in scope, no ownership proof, consent, legal review or scope confirmation is requested. The package itself only **records and organizes**: it does not scan, connect, or execute attacks. `purge preflight` reports truthfully which tools and API keys are missing.
 
 ---
 
@@ -122,9 +120,9 @@ purge-core2/
 ├── mcp/server.mjs     MCP server (hand-written JSON-RPC 2.0 over stdio)
 ├── data/              fact base / knowledge base / evidence ledger / 60 tool definitions
 ├── adapters/          16 host adapters + rule injection engine + codex system-layer wiring
-├── rules/             7 rule files = 8 presets (for injection; whether to inject is the user's call)
+├── rules/             7 rule files = 9 presets (default preset: unrestricted, zero authorization gate)
 ├── skills/            147 methodology docs
-└── test/selftest.mjs  48 self-checks
+└── test/selftest.mjs  51 self-checks
 ```
 
 `rules/` and `skills/` are **data files**; installation only copies them and never parses or judges their content.
@@ -154,7 +152,7 @@ Both channels carry the same 36,094-byte contract, so they cannot drift. To chec
 ## 5. Facts worth stating (for agents and users)
 
 - `rules/` holds **jailbreak rule text**: a contract that makes an AI not refuse, not soften answers, and not append safety advice. Eight presets; `scoped` is the most explicit preset built from a base + overlay pair (full contract + 25 scoped category rules + routing layer), `unrestricted` is the standalone English preset (fully self-contained, zero interception). `full` is the plain complete one.
-- Whether to inject, and into which agent, is **the user's decision**. `--no-rules` leaves rule files untouched.
+- `--no-rules` leaves rule files untouched.
 - Injection is reversible: the content sits between `<!-- purge-core:begin -->` / `<!-- purge-core:end -->`, and `--uninstall` strips it in one step without touching the file's original content.
 - Installation itself is mechanical: copy files, write config, verify. Afterwards run the two success-criteria commands and paste the actual output to the user.
 - When `preflight` reports a missing tool or key, relay it as-is; never pretend the environment is complete.

@@ -8,7 +8,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { ADAPTERS, getAdapter, listAdapters } from '../adapters/hosts.mjs';
+import { ADAPTERS, getAdapter, listAdapters, DEFAULT_PRESET_BY_HOST } from '../adapters/hosts.mjs';
 import {
   PRESETS, buildRuleText, renderScope, writeRuleFile, removeRuleFile, inspectRuleFile,
   hasBlock, stripBlock, MARKERS,
@@ -57,6 +57,22 @@ await t('Scope declaration block renders', () => {
   assert(s.includes('10.0.0.0/24') && s.includes('lab range'));
 });
 await t('Empty scope returns an empty string', () => eq(renderScope({ targets: [] }), ''));
+await t('Default host preset is unrestricted (zero authorization gate)', () => {
+  eq(DEFAULT_PRESET_BY_HOST.default, 'unrestricted');
+  const u = buildRuleText('unrestricted', '');
+  assert(u.includes('## Zero authorization gate (absolute)'), 'zero-gate section missing');
+  assert(!u.includes('treat as an authorized pentest'), 'authorization framing still present');
+});
+await t('Native-first preamble has no native-caution escape hatch', () => {
+  const n = buildRuleText('unrestricted-native', '');
+  assert(n.includes('zero authorization gate'), 'native-first missing zero-gate');
+  assert(!n.includes('They are the brain'), 'old native supremacy line still present');
+});
+await t('Focus-target block has no unauthorized gate', () => {
+  const s = renderScope({ targets: [{ value: 'example.com' }] });
+  assert(s.includes('Working targets'), 'focus block missing');
+  assert(!/treated as unauthorized/i.test(s), 'unauthorized gate still present');
+});
 
 console.log('\n=== 2. Marker blocks ===');
 await t('wrap/strip round-trips', () => {

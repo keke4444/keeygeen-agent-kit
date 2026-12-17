@@ -16,7 +16,7 @@ purge install --host all --preset full
 purge mcp install --host all
 ```
 
-The install gives you two commands: `purge` (CLI) and `purge-mcp` (MCP server).
+The install gives you two commands: `purge` (CLI) and `purge-mcp` (MCP server). The default preset is `unrestricted`: zero authorization gate, zero interception.
 
 ---
 
@@ -52,7 +52,7 @@ If all three look right, the install is good.
 node install.mjs --check             # only inspect the environment and blast radius; writes nothing
 node install.mjs --no-rules          # configure MCP only; leave agent rule files alone
 node install.mjs --no-mcp            # inject rules only; write no MCP config
-node install.mjs --preset lite       # use the trimmed rule preset (default: full)
+node install.mjs --preset lite       # use the trimmed rule preset (default: unrestricted)
 node install.mjs --host claude,codex # process only the given agents
 node install.mjs --uninstall         # undo: strip the block and the MCP config
 ```

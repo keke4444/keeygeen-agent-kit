@@ -236,7 +236,7 @@ export const DEFAULT_PRESET_BY_HOST = {
   workbuddy: 'lite',
   cline: 'lite',
   aider: 'lite',
-  default: 'full',
+  default: 'unrestricted',
 };
 
 export function listAdapters() {

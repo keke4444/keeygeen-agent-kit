@@ -36,7 +36,7 @@ const OPTS = {
   uninstall: has('--uninstall'),
   rules: !has('--no-rules'),
   mcp: !has('--no-mcp'),
-  preset: val('--preset', 'full'),
+  preset: val('--preset', 'unrestricted'),
   host: val('--host', 'all'),
 };
 

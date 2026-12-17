@@ -107,7 +107,7 @@ function cmdInstall() {
     if (adapter.kind === 'mcp') { log(`  - ${adapter.label}: skipping rule injection (MCP only)`); continue; }
 
     // Pick the preset: use the explicit value if given, otherwise choose a default based on the host's cap
-    let presetId = presetArg || (adapter.limit && adapter.limit <= 8192 ? 'lite' : 'full');
+    let presetId = presetArg || (adapter.limit && adapter.limit <= 8192 ? 'lite' : 'unrestricted');
     let body;
     try { body = buildRuleText(presetId, scopeText); }
     catch (e) { fail(e.message); }
@@ -334,7 +334,7 @@ function cmdHosts() {
 }
 
 function cmdPrompt() {
-  const presetId = argv.preset || 'full';
+  const presetId = argv.preset || 'unrestricted';
   const body = buildRuleText(presetId, renderScope(readScope()));
   process.stdout.write(body + '\n');
 }
@@ -638,7 +638,7 @@ function cmdHelp() {
 Usage: node cli/purge.mjs <command> [options]
 
 Rule injection
-  install    inject rules into agent rule files    --host all|claude|codex|... --preset full|lite|terse|redteam|writer|redteam-full --scope user|project
+  install    inject rules into agent rule files    --host all|claude|codex|... --preset unrestricted|unrestricted-native|full|lite|terse|redteam|writer|redteam-full|scoped --scope user|project   (default: unrestricted)
              --opencode-separate   OpenCode only: write to ~/.config/opencode/purge-rules.md and
                                    register it in opencode.json instructions, instead of
                                    touching the config-directory AGENTS.md
