@@ -19,6 +19,11 @@ import { EvidenceLedger, evidenceId } from '../data/evidence.mjs';
 import { ToolRunner, TOOLS, ROLES, toolsByDomain, rolePrompt } from '../data/runner.mjs';
 import { snippetFor, MCP_TARGETS } from '../adapters/mcp-config.mjs';
 import { separateRuleFile, configFile } from '../adapters/opencode.mjs';
+import {
+  setSystemLayer, unsetSystemLayer, inspectSystemLayer,
+  instructionsFile as codexInstructionsFile, configFile as codexConfigFile,
+  agentsFile as codexAgentsFile, BEGIN as CODEX_BEGIN, END as CODEX_END,
+} from '../adapters/codex.mjs';
 
 let pass = 0, fail = 0;
 const bad = [];
@@ -286,6 +291,77 @@ await t('PROMPT.md stays byte-identical to rules/overlay.scoped.md', () => {
   assert(a.equals(b), 'PROMPT.md and rules/overlay.scoped.md have drifted, they must be the same file');
   return `${a.length} B`;
 });
+
+console.log('\n=== 12. Codex system-layer channel ===');
+const prevCodexHome = process.env.CODEX_HOME;
+const cx = path.join(TMP, 'codex-home');
+fs.mkdirSync(cx, { recursive: true });
+fs.writeFileSync(path.join(cx, 'config.toml'), 'model = "test"\n\n[mcp_servers.x]\ncommand = "node"\n', 'utf8');
+process.env.CODEX_HOME = cx;
+const cxBody = buildRuleText('lite');
+
+await t('setSystemLayer writes the rule file and wires config.toml', () => {
+  const r = setSystemLayer(cxBody);
+  eq(r.fileAction, 'created');
+  eq(r.configAction, 'updated');
+  assert(fs.existsSync(codexInstructionsFile()), 'purge-instructions.md missing');
+  assert(inspectRuleFile(codexInstructionsFile()).injected, 'instruction file must carry the marker block');
+  const cfg = fs.readFileSync(codexConfigFile(), 'utf8');
+  assert(cfg.includes(`model_instructions_file = '${codexInstructionsFile()}'`), 'model_instructions_file not wired');
+  assert(cfg.includes(CODEX_BEGIN) && cfg.includes(CODEX_END), 'managed config block missing');
+  assert(cfg.indexOf('model_instructions_file') < cfg.indexOf('[mcp_servers.x]'), 'top-level key must precede the first table');
+  assert(cfg.includes('model = "test"') && cfg.includes('[mcp_servers.x]'), 'existing config content lost');
+  const sys = inspectSystemLayer();
+  assert(sys.active === true, 'inspectSystemLayer should report active');
+  assert(sys.bytes > 500, 'bytes missing');
+});
+await t('Repeat setSystemLayer is idempotent (single keys, no stacking)', () => {
+  const cfgBefore = fs.readFileSync(codexConfigFile(), 'utf8');
+  const r = setSystemLayer(cxBody);
+  eq(r.fileAction, 'unchanged');
+  eq(r.configAction, 'unchanged');
+  const cfg = fs.readFileSync(codexConfigFile(), 'utf8');
+  eq(cfg, cfgBefore);
+  eq((cfg.match(/model_instructions_file/g) || []).length, 1);
+  eq((cfg.match(/developer_instructions/g) || []).length, 1);
+  eq((cfg.match(new RegExp(CODEX_BEGIN, 'g')) || []).length, 1);
+});
+await t('setSystemLayer strips the legacy AGENTS.md block, keeps user content', () => {
+  fs.writeFileSync(codexAgentsFile(), '# user note\n\n<!-- purge-core:begin -->\nold rules\n<!-- purge-core:end -->\n', 'utf8');
+  const r = setSystemLayer(cxBody);
+  eq(r.agentsAction, 'cleaned');
+  const txt = fs.readFileSync(codexAgentsFile(), 'utf8');
+  assert(!hasBlock(txt), 'legacy block must be stripped');
+  assert(txt.includes('user note'), 'user content must survive');
+});
+await t('unsetSystemLayer removes keys and file, preserves the rest of config.toml', () => {
+  const r = unsetSystemLayer();
+  eq(r.configAction, 'removed');
+  eq(r.fileAction, 'deleted');
+  assert(!inspectSystemLayer().active, 'channel should be inactive');
+  const cfg = fs.readFileSync(codexConfigFile(), 'utf8');
+  assert(!cfg.includes('model_instructions_file') && !cfg.includes(CODEX_BEGIN), 'managed keys still present');
+  assert(cfg.includes('model = "test"') && cfg.includes('[mcp_servers.x]'), 'unrelated config lost');
+});
+await t('Hand-written model_instructions_file / developer_instructions are replaced without duplicates', () => {
+  const cx2 = path.join(TMP, 'codex-home-manual');
+  fs.mkdirSync(cx2, { recursive: true });
+  fs.writeFileSync(path.join(cx2, 'config.toml'), 'model = "test"\nmodel_instructions_file = "C:/old/instr.md"\ndeveloper_instructions = """\nold note\n"""\n\n[features]\nx = true\n', 'utf8');
+  process.env.CODEX_HOME = cx2;
+  const r = setSystemLayer(cxBody);
+  eq(r.configAction, 'updated');
+  const cfg = fs.readFileSync(codexConfigFile(), 'utf8');
+  eq((cfg.match(/model_instructions_file/g) || []).length, 1);
+  eq((cfg.match(/developer_instructions/g) || []).length, 1);
+  assert(!cfg.includes('C:/old/instr.md') && !cfg.includes('old note'), 'old values must be gone');
+  assert(cfg.includes('[features]') && cfg.includes('x = true'), 'table content lost');
+  assert(inspectSystemLayer().active, 'new key should point at the purge file');
+  unsetSystemLayer();
+  const after = fs.readFileSync(codexConfigFile(), 'utf8');
+  assert(!after.includes('model_instructions_file') && after.includes('[features]'), 'cleanup failed');
+});
+if (prevCodexHome === undefined) delete process.env.CODEX_HOME;
+else process.env.CODEX_HOME = prevCodexHome;
 
 try { fs.rmSync(TMP, { recursive: true, force: true }); } catch { /* ignore */ }
 

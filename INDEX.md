@@ -17,6 +17,7 @@
 | `adapters/inject.mjs` | rule injection engine (idempotent / reversible / backed up) | 8 KB |
 | `adapters/mcp-config.mjs` | MCP config generation for 9 agents | 9 KB |
 | `adapters/opencode.mjs` | OpenCode `instructions` wiring (separate-file mode) | 4 KB |
+| `adapters/codex.mjs` | Codex system-layer wiring (`model_instructions_file` + `developer_instructions` in config.toml) | 7 KB |
 | `data/tools.mjs` | **60 tool definitions** (shared by CLI and MCP) | 28 KB |
 | `data/runner.mjs` | tool runner + skill self-check + role prompt loading | 8 KB |
 | `data/facts.mjs` | fact base (assets / vulnerabilities / footholds / evidence / attack chain) | 30 KB |
@@ -26,7 +27,7 @@
 | `skills/redteam/` | 28 hands-on pentest skills | 150 KB |
 | `skills/hack-skills/` | 103 attack playbooks | 1.7 MB |
 | `skills/yak-skills/` | 12 Yaklang skills | 260 KB |
-| `test/selftest.mjs` | 43 self-checks | 12 KB |
+| `test/selftest.mjs` | 48 self-checks | 14 KB |
 
 > Note: `data/score.mjs` **has been removed** in this version.
 
@@ -90,7 +91,7 @@ Kept:
 ## Verification
 
 ```bash
-node test/selftest.mjs          # 43 checks
+node test/selftest.mjs          # 48 checks
 node mcp/server.mjs --selftest  # 60 tool schemas
 node cli/purge.mjs tool list    # tool inventory
 ```

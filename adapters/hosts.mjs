@@ -96,7 +96,8 @@ export const ADAPTERS = {
     userFile: () => `${HOME}/.codex/AGENTS.md`,
     projectFile: (dir) => `${dir}/AGENTS.md`,
     limit: null,
-    note: 'User level ~/.codex/AGENTS.md; also reads AGENTS.md at the project root',
+    systemLayer: true,
+    note: 'User scope default is the system-layer channel: ~/.codex/purge-instructions.md wired via model_instructions_file + developer_instructions in ~/.codex/config.toml (Codex 0.178+); --codex-agents keeps the legacy ~/.codex/AGENTS.md user-layer block, which strong-aligned models may ignore',
   },
 
   // ── Cursor ──

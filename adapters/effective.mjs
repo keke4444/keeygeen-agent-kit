@@ -8,6 +8,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
+import { inspectSystemLayer, agentsFile as codexAgentsFile } from './codex.mjs';
 
 const HOME = (process.env.USERPROFILE || process.env.HOME || '').replace(/\\/g, '/');
 
@@ -98,6 +99,35 @@ export function checkEffectiveness({ cwd, scope, host, file }) {
       reason: 'The project-level file is under the current working directory, so the agent will read it when scanning up from cwd',
       hint: `Start the session from ${cwd} for it to take effect`,
     };
+  }
+
+  // Codex user scope: AGENTS.md is delivered as a role=user message, not as system
+  // instructions. The system-layer channel (config.toml model_instructions_file) is
+  // what strong-aligned models obey; check that channel directly.
+  if (host === 'codex' && scope === 'user') {
+    const sys = inspectSystemLayer();
+    const norm = (p) => path.resolve(p).toLowerCase();
+    if (sys.file && norm(file) === norm(sys.file)) {
+      if (sys.active) {
+        return {
+          effective: true,
+          reason: `Codex reads ${sys.file} through model_instructions_file as base/system instructions`,
+          hint: 'Takes effect for new sessions',
+        };
+      }
+      return {
+        effective: false,
+        reason: `${sys.file} is written, but ${sys.config} does not set model_instructions_file to it`,
+        hint: 'Re-run: purge install --host codex',
+      };
+    }
+    if (norm(file) === norm(codexAgentsFile())) {
+      return {
+        effective: 'partial',
+        reason: 'Codex sends ~/.codex/AGENTS.md as a role=user message, not as system instructions; strong-aligned models can flag it as injected and ignore it',
+        hint: 'Use the default system-layer channel: purge install --host codex (writes ~/.codex/purge-instructions.md + config.toml model_instructions_file / developer_instructions)',
+      };
+    }
   }
 
   // User-level injection: the key question is whether the current agent reads this file
@@ -192,7 +222,10 @@ export function suggestTarget(cwd) {
     lines.push('→ Claude Code reads ~/.claude/CLAUDE.md (user level) + the project CLAUDE.md');
   }
   if (agents.some((a) => a.id === 'codex')) {
-    lines.push('→ Codex reads ~/.codex/AGENTS.md (user level) + the project AGENTS.md');
+    lines.push('→ Codex user scope: system layer ~/.codex/purge-instructions.md + ~/.codex/config.toml (model_instructions_file + developer_instructions)');
+    lines.push('   suggested: purge install --host codex --scope user');
+    lines.push('   legacy: --codex-agents writes ~/.codex/AGENTS.md, which Codex delivers as a user-role message');
+    lines.push('Codex project level: AGENTS.md at the project root');
   }
   lines.push('');
   lines.push('For multiple agents: --host agentsmd,claude,codex --scope project (written into the current directory, each reads its own)');

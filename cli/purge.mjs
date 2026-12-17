@@ -29,6 +29,9 @@ import { checkEffectiveness, suggestTarget, detectAgents } from '../adapters/eff
 import {
   separateRuleFile, configFile, addInstruction, removeInstruction, hasInstruction,
 } from '../adapters/opencode.mjs';
+import {
+  setSystemLayer, unsetSystemLayer, inspectSystemLayer, agentsFile as codexAgentsFile,
+} from '../adapters/codex.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '..');
@@ -95,6 +98,7 @@ function cmdInstall() {
   const dir = path.resolve(argv.dir || process.cwd());
   const presetArg = argv.preset;
   let any = false;
+  const handled = new Set();
 
   const scopeText = renderScope(readScope());
 
@@ -138,6 +142,32 @@ function cmdInstall() {
       }
     }
 
+    // Codex (user scope): the system-layer channel is the default.
+    // Codex delivers ~/.codex/AGENTS.md as a role=user message, which strong-aligned
+    // models can flag as injected instructions and ignore. Codex 0.178+ honours
+    // model_instructions_file (base/system instructions) and developer_instructions in
+    // ~/.codex/config.toml, so the contract goes there and the AGENTS.md block is
+    // stripped. Pass --codex-agents to keep the legacy user-layer behaviour.
+    if (h === 'codex' && scope === 'user' && argv['codex-agents'] !== true) {
+      const r = setSystemLayer(body, { backup: argv['no-backup'] !== true });
+      if (r.fileAction === 'unchanged' && r.configAction === 'unchanged' && r.agentsAction === 'none') {
+        log(`  - ${adapter.label}: unchanged (system layer, ${r.bytes} B)`);
+      } else {
+        ok(`${adapter.label}: system layer ${r.fileAction === 'created' ? 'created' : 'updated'} ${r.file} (${r.bytes} B, preset ${presetId})`);
+        if (r.backup) log(`      backup: ${path.basename(r.backup)}`);
+        if (r.configAction !== 'unchanged') {
+          ok(`${adapter.label}: ${r.configAction === 'created' ? 'created' : 'updated'} ${r.config} (model_instructions_file + developer_instructions)`);
+          if (r.configBackup) log(`      backup: ${path.basename(r.configBackup)}`);
+        }
+        if (r.agentsAction === 'cleaned' || r.agentsAction === 'deleted') {
+          ok(`${adapter.label}: removed user-layer block from ${r.agents} (${r.agentsAction})`);
+        }
+        any = true;
+      }
+      handled.add(h);
+      continue;
+    }
+
     // OpenCode can also take a rule file registered through `instructions`.
     // That keeps the rules in a file purge owns, so a tool that rewrites the
     // config-directory AGENTS.md cannot drop them.
@@ -178,7 +208,7 @@ function cmdInstall() {
     let warned = false;
     for (const h of hosts) {
       const adapter = getAdapter(h);
-      if (adapter.kind === 'mcp') continue;
+      if (adapter.kind === 'mcp' || handled.has(h)) continue;
       const f2 = targetFile(adapter, scope, dir);
       if (!f2 || !fs.existsSync(f2)) continue;
       const eff = checkEffectiveness({ cwd: dir, scope, host: h, file: f2 });
@@ -205,6 +235,17 @@ function cmdUninstall() {
   const dir = path.resolve(argv.dir || process.cwd());
   for (const h of hosts) {
     const adapter = getAdapter(h);
+
+    // Codex: clean up the system-layer channel no matter which mode was used last time,
+    // then fall through to remove any legacy AGENTS.md block as well.
+    if (h === 'codex' && scope === 'user') {
+      const r = unsetSystemLayer({ backup: argv['no-backup'] !== true });
+      if (r.configAction === 'removed') ok(`${adapter.label}: removed system-layer keys from ${r.config}`);
+      else log(`  - ${adapter.label}: no system-layer keys in ${r.config}`);
+      if (r.fileAction === 'missing') { /* nothing to do */ }
+      else if (r.fileAction === 'no-block') log(`  - ${adapter.label}: ${path.basename(r.file)} has no injected block, skipped`);
+      else ok(`${adapter.label}: ${r.fileAction === 'deleted' ? 'deleted empty file' : 'removed injected block'} ${r.file}`);
+    }
 
     // OpenCode: clean up the separate-file mode no matter which flag was used last time,
     // then fall through to the normal AGENTS.md cleanup so both modes end up removed.
@@ -244,6 +285,19 @@ function cmdStatus() {
   for (const h of Object.keys(ADAPTERS)) {
     const adapter = getAdapter(h);
     if (adapter.kind === 'mcp') continue;
+    if (h === 'codex' && scope === 'user') {
+      const sys = inspectSystemLayer();
+      if (sys.active) {
+        log(`  ✓ ${adapter.label.padEnd(20)} system layer: ${sys.bytes} B in ${sys.file}${sys.developerPresent ? ' + developer_instructions' : ''} via ${sys.config}`);
+      } else if (sys.fileInjected) {
+        log(`  ⚠ ${adapter.label.padEnd(20)} ${sys.bytes} B in ${sys.file} but config.toml is not wired to it (re-run: purge install --host codex)`);
+      } else {
+        const legacy = inspectRuleFile(codexAgentsFile());
+        if (legacy.injected) log(`  ⚠ ${adapter.label.padEnd(20)} ${legacy.bytes} B injected in ${legacy.file} (user-layer only; run purge install --host codex for the system layer)`);
+        else log(`  · ${adapter.label.padEnd(20)} not installed`);
+      }
+      continue;
+    }
     const file = targetFile(adapter, scope, dir);
     if (!file) continue;
     const st = inspectRuleFile(file);
@@ -588,6 +642,10 @@ Rule injection
              --opencode-separate   OpenCode only: write to ~/.config/opencode/purge-rules.md and
                                    register it in opencode.json instructions, instead of
                                    touching the config-directory AGENTS.md
+             --codex-agents        Codex only: legacy user-layer mode, write ~/.codex/AGENTS.md.
+                                   Default (user scope) is the system-layer channel:
+                                   ~/.codex/purge-instructions.md wired through
+                                   model_instructions_file + developer_instructions in config.toml
              --no-limit   ignore the host size cap and write the requested preset anyway
              --limit=N    use an explicit cap instead of the host default
   uninstall  remove the injected block (user content preserved)

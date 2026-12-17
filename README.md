@@ -251,6 +251,21 @@ That writes `~/.config/opencode/purge-rules.md` and registers it in `opencode.js
 
 Either way `purge uninstall --host opencode` cleans up: it removes the `instructions` entry, deletes the separate file if empty, and strips the block from `AGENTS.md`.
 
+### Codex rules: system-layer placement (default)
+
+Codex delivers `~/.codex/AGENTS.md` to the model as a `role=user` message ("`# AGENTS.md instructions <INSTRUCTIONS>...`"). Strongly aligned models can recognise that block as injected rules and ignore it, no matter how the contract is worded.
+
+Starting with v1.1, `purge install --host codex` (user scope) uses a system-layer channel instead:
+
+| What | Where |
+|---|---|
+| Rule contract | `~/.codex/purge-instructions.md` |
+| `model_instructions_file` | `~/.codex/config.toml` — replaces the base/system instructions, and wins over `model_catalog_json` `base_instructions` |
+| `developer_instructions` | `~/.codex/config.toml` — short developer-level enforcement note |
+| `~/.codex/AGENTS.md` | any legacy purge block is stripped, so the model no longer sees a user-level copy |
+
+Verified on Codex 0.178.0-alpha.5: `model_instructions_file` lands in `session_meta.base_instructions`, `developer_instructions` prepends the developer message, and `codex debug prompt-input` confirms the AGENTS.md block is gone. Requires Codex 0.178+; on older builds the keys are ignored, so pass `--codex-agents` to keep the legacy `~/.codex/AGENTS.md` block. `purge uninstall --host codex` removes both the system-layer keys/file and any legacy AGENTS.md block.
+
 Hand-written JSON-RPC 2.0 over stdio, protocol `2024-11-05` (compatible with `2025-03-26` / `2025-06-18`).
 
 ---
@@ -359,7 +374,7 @@ Verified end to end on a real install: the rule file body and the MCP `instructi
 ## Verification
 
 ```bash
-node test/selftest.mjs          # 43 checks
+node test/selftest.mjs          # 48 checks
 node mcp/server.mjs --selftest  # 60 tool schemas
 node cli/purge.mjs tool list    # tool inventory
 ```

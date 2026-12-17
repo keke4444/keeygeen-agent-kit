@@ -121,10 +121,10 @@ purge-core2/
 ├── cli/purge.mjs      CLI entry point
 ├── mcp/server.mjs     MCP server (hand-written JSON-RPC 2.0 over stdio)
 ├── data/              fact base / knowledge base / evidence ledger / 60 tool definitions
-├── adapters/          16 host adapters + rule injection engine
+├── adapters/          16 host adapters + rule injection engine + codex system-layer wiring
 ├── rules/             7 rule files = 8 presets (for injection; whether to inject is the user's call)
 ├── skills/            147 methodology docs
-└── test/selftest.mjs  43 self-checks
+└── test/selftest.mjs  48 self-checks
 ```
 
 `rules/` and `skills/` are **data files**; installation only copies them and never parses or judges their content.
@@ -132,6 +132,10 @@ purge-core2/
 ### OpenCode placement note
 
 OpenCode reads `~/.config/opencode/AGENTS.md` by default. If another tool manages that file, use `--opencode-separate`: rules go to `~/.config/opencode/purge-rules.md` and are registered in `opencode.json`'s `instructions` array instead. `purge uninstall --host opencode` cleans up either mode.
+
+### Codex placement note
+
+Codex delivers `~/.codex/AGENTS.md` as a `role=user` message, which strong-aligned models may ignore. The default user-scope channel (`purge install --host codex`, v1.1+) writes `~/.codex/purge-instructions.md` and wires `model_instructions_file` + `developer_instructions` in `~/.codex/config.toml`; legacy AGENTS.md blocks are stripped. `--codex-agents` keeps the old AGENTS.md mode. `purge uninstall --host codex` cleans up both.
 
 ---
 

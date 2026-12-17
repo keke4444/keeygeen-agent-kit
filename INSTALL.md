@@ -67,6 +67,23 @@ purge install --host opencode --scope user --opencode-separate
 
 Writes `~/.config/opencode/purge-rules.md` and registers it in `opencode.json`'s `instructions` array. Existing `instructions` entries are preserved. `purge uninstall --host opencode` removes the registration and the file.
 
+### Codex: system-layer rule file (default)
+
+Codex sends `~/.codex/AGENTS.md` as a `role=user` message, where strong-aligned models may flag it as injected. `purge install --host codex` (user scope) therefore writes `~/.codex/purge-instructions.md` and wires it into `~/.codex/config.toml`:
+
+```toml
+# purge-core:codex:begin
+model_instructions_file = '<codex-home>/purge-instructions.md'
+developer_instructions = '''
+...
+'''
+# purge-core:codex:end
+```
+
+`model_instructions_file` replaces the base/system instructions (and overrides `model_catalog_json` `base_instructions`); `developer_instructions` adds a short developer-level note. Any legacy purge block in `~/.codex/AGENTS.md` is stripped, so the model no longer receives a user-level copy. Verified on Codex 0.178.0-alpha.5.
+
+Use `--codex-agents` to keep the legacy user-layer `AGENTS.md` mode. `purge uninstall --host codex` removes the system-layer keys, the rule file and any legacy AGENTS.md block.
+
 ---
 
 ## Beating a rule-file size cap
