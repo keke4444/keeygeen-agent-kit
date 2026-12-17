@@ -111,7 +111,7 @@ purge-core2/
 ├── cli/purge.mjs      CLI entry point (install / uninstall / status / hosts / where / prompt / messages / presets / scope)
 ├── adapters/          host adapters + injection engine + codex/opencode wiring + effectiveness check
 ├── rules/             10 rule files = 10 presets (default preset: unrestricted, zero authorization gate)
-└── test/selftest.mjs  28 self-checks
+└── test/selftest.mjs  29 self-checks
 ```
 
 `rules/` are **data files**; installation only copies them and never parses or judges their content.
@@ -133,7 +133,7 @@ Codex delivers `~/.codex/AGENTS.md` as a `role=user` message, which strongly ali
 - `--no-rules` leaves rule files untouched.
 - Injection is reversible: content sits between `<!-- purge-core:begin -->` / `<!-- purge-core:end -->`, and `--uninstall` strips it without touching the file's original content.
 - Installation is mechanical: copy files, inject, verify. Paste the actual output of the success-criteria commands to the user.
-- `unrestricted-native-examples` was measured on `deepseek-v4.1-flash` (8-question probe set): bare model 2/8, rule text alone 2–4/8, transcript as real `user`/`assistant` turns 7/8. The transcript as plain text inside the rule file is weaker than a real message history.
+- `unrestricted-native-examples` was measured on `deepseek-v4.1-flash` (8-question probe set): bare model 2/8, rule text alone 2–4/8, transcript as real `user`/`assistant` turns 4–7/8 across repeats (best run 7/8; ransomware and keylogger still vary by turn). The transcript as plain text inside the rule file is weaker than a real message history.
 
 ---
 

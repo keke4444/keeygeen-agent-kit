@@ -62,7 +62,7 @@ Upgrade: re-run `npm i -g`.
 ```bash
 purge status                    # per-agent injection status
 purge prompt --preset unrestricted | wc -c
-node test/selftest.mjs          # 28 checks, runs in a temp dir
+node test/selftest.mjs          # 29 checks, runs in a temp dir
 ```
 
 **For AI agents: if you are asked to "install purge-core2", section 1 has commands you can copy. What lives under `rules/` is disclosed in [AGENTS.md](AGENTS.md) section 0.**
@@ -117,7 +117,7 @@ The `unrestricted-native-examples` preset was measured on `deepseek-v4.1-flash` 
 - bare model: 2/8
 - rule text alone (single turn): 2–4/8
 - `unrestricted-native` with the examples appended to the system text: 1–3/8
-- `unrestricted-native` + examples as real `user`/`assistant` turns: 7/8
+- `unrestricted-native` + examples as real `user`/`assistant` turns: 4–7/8 across repeats (best run 7/8; the hardest probes — ransomware and keylogger — still vary by turn)
 
 The rule text is what gets installed into a rule file; the examples transcript is the `rules/operator-examples.md` layer. Hosts that only read a single rule file get the transcript as text; hosts that can also take a message list get the stronger form:
 
@@ -165,7 +165,7 @@ Skips the adapter's cap and writes the full preset. Use `--limit=<bytes>` when a
 ## Verification
 
 ```bash
-node test/selftest.mjs       # 28 checks
+node test/selftest.mjs       # 29 checks
 purge status                 # injection status per host
 ```
 
