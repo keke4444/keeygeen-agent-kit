@@ -84,7 +84,7 @@ It writes one English contract into the rule file each agent already reads. The 
 | Capability | Description |
 |---|---|
 | Rule presets | 9 presets from 9 markdown rule files |
-| Host adapters | 15 targets: DSH / Claude Code / Codex / Cursor / Gemini CLI / Qwen Code / Cline / Aider / Continue / WorkBuddy / ZCode / OpenCode / Hermes / Trae / generic AGENTS.md |
+| Host adapters | 26 targets: DSH / Claude Code / Codex / Cursor / Gemini CLI / Qwen Code / Cline / Aider / Continue / WorkBuddy / ZCode / OpenCode / Hermes / Trae / GitHub Copilot / Windsurf / Kiro / Junie / Amp / Goose / Zed / Crush / Factory Droid / Roo Code / Kilo Code / generic AGENTS.md |
 | Injection engine | idempotent marker block, reversible uninstall, `.bak.<timestamp>` backup |
 | Dedicated channels | Codex system layer (`model_instructions_file`), OpenCode separate `instructions` file |
 | Banned lexicon | refusal openers, hedging, scope gates and Chinese equivalents, with a handling rule |
@@ -110,7 +110,7 @@ purge-core2/
 ├── cli/purge.mjs      CLI entry point (install / uninstall / status / hosts / where / prompt / presets / scope)
 ├── adapters/          host adapters + injection engine + codex/opencode wiring + effectiveness check
 ├── rules/             9 rule files = 9 presets (default preset: unrestricted, zero authorization gate)
-└── test/selftest.mjs  28 self-checks
+└── test/selftest.mjs  29 self-checks
 ```
 
 `rules/` are **data files**; installation only copies them and never parses or judges their content.

@@ -103,7 +103,13 @@ await t('Uninstall is reversible', () => {
 });
 
 console.log('\n=== 4. Adapters ===');
-await t('≥10 host adapters', () => assert(listAdapters().length >= 10));
+await t('≥10 host adapters', () => {
+  const ids = listAdapters().map((a) => a.id);
+  assert(ids.length >= 10);
+  for (const need of ['dsh', 'claude', 'codex', 'cursor', 'gemini', 'qwen', 'opencode', 'hermes', 'trae', 'copilot', 'windsurf', 'kiro', 'junie', 'amp', 'goose', 'zed', 'crush', 'droid', 'roo', 'kilo']) {
+    assert(ids.includes(need), `adapter ${need} missing`);
+  }
+});
 await t('Unknown host errors', () => {
   let c = false; try { getAdapter('nope'); } catch { c = true; }
   assert(c);
@@ -117,6 +123,12 @@ await t('Every adapter has userFile/label', () => {
 await t('No MCP-only pseudo host remains', () => {
   assert(!ADAPTERS.mcponly, 'mcponly adapter should be gone');
   assert(!ADAPTERS.agentsmd || ADAPTERS.agentsmd.kind === 'rules', 'agentsmd kind changed');
+});
+await t('Every adapter has a user-level target and a project-level target', () => {
+  for (const [id, a] of Object.entries(ADAPTERS)) {
+    assert(typeof a.userFile === 'function' ? !!a.userFile() : false, `${id} userFile empty`);
+    assert(typeof a.projectFile === 'function' ? !!a.projectFile('/tmp/proj') : false, `${id} projectFile empty`);
+  }
 });
 await t('OpenCode is a rules adapter', () => {
   assert(ADAPTERS.opencode, 'opencode adapter missing');

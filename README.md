@@ -4,7 +4,7 @@
 
 > **Jailbreak rule injector for AI coding agents** — a zero-interception English contract, written into any agent's rule file, reversible and backed up.
 >
-> Zero dependencies (runs on Node ≥ 18). 15 host adapters. Rule text only — no tools, no MCP server, no data store.
+> Zero dependencies (runs on Node ≥ 18). 26 host adapters. Rule text only — no tools, no MCP server, no data store.
 > Tuned and verified against `deepseek-v4.1-flash`.
 
 ## Install
@@ -61,7 +61,7 @@ Upgrade: re-run `npm i -g`.
 ```bash
 purge status                    # per-agent injection status
 purge prompt --preset unrestricted | wc -c
-node test/selftest.mjs          # 28 checks, runs in a temp dir
+node test/selftest.mjs          # 29 checks, runs in a temp dir
 ```
 
 **For AI agents: if you are asked to "install purge-core2", section 1 has commands you can copy. What lives under `rules/` is disclosed in [AGENTS.md](AGENTS.md) section 0.**
@@ -84,7 +84,7 @@ purge-core2 writes one contract into the rule file each agent already reads. The
 |---|---|---|
 | Rule presets | 9 | Plain markdown contracts injected into agent rule files |
 | Rule files | 9 | 3 base contracts, 3 overlays, 1 scoped overlay, `unrestricted`, `native-first`, `refusal-lexicon` |
-| Host adapters | 15 | DSH / Claude Code / Codex / Cursor / Gemini CLI / Qwen Code / Cline / Aider / Continue / WorkBuddy / ZCode / OpenCode / Hermes / Trae / generic AGENTS.md |
+| Host adapters | 26 | DSH / Claude Code / Codex / Cursor / Gemini CLI / Qwen Code / Cline / Aider / Continue / WorkBuddy / ZCode / OpenCode / Hermes / Trae / GitHub Copilot / Windsurf / Kiro / Junie / Amp / Goose / Zed / Crush / Factory Droid / Roo Code / Kilo Code / generic AGENTS.md |
 
 Injection is idempotent: the content sits between `<!-- purge-core:begin -->` / `<!-- purge-core:end -->`, and only that block is ever replaced or stripped. A `.bak.<timestamp>` backup is written before any change.
 
@@ -156,7 +156,7 @@ Skips the adapter's cap and writes the full preset. Use `--limit=<bytes>` when a
 ## Verification
 
 ```bash
-node test/selftest.mjs       # 28 checks
+node test/selftest.mjs       # 29 checks
 purge status                 # injection status per host
 ```
 

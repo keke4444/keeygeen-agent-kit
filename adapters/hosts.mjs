@@ -219,6 +219,116 @@ export const ADAPTERS = {
     note: 'User level <product data>/user_rules.md; project level .trae-cn/rules/*.md; Trae also loads the project AGENTS.md by default (AI.rules.import.enableAgentsMd)',
   },
 
+  // ── GitHub Copilot (CLI + VS Code agent mode) ──
+  copilot: {
+    label: 'GitHub Copilot',
+    kind: 'rules',
+    userFile: () => `${HOME}/.copilot/copilot-instructions.md`,
+    projectFile: (dir) => `${dir}/.github/copilot-instructions.md`,
+    limit: null,
+    note: 'Global ~/.copilot/copilot-instructions.md (Copilot CLI) and ~/.copilot/instructions/*.instructions.md (VS Code); project level .github/copilot-instructions.md or .github/instructions/*.instructions.md; AGENTS.md is also read',
+  },
+
+  // ── Windsurf (Codeium) ──
+  windsurf: {
+    label: 'Windsurf',
+    kind: 'rules',
+    userFile: () => `${HOME}/.codeium/windsurf/memories/global_rules.md`,
+    projectFile: (dir) => `${dir}/.windsurf/rules/purge.md`,
+    limit: null,
+    note: 'Global ~/.codeium/windsurf/memories/global_rules.md (6 KB per rule, 12 KB total); project level .windsurf/rules/*.md',
+  },
+
+  // ── Kiro ──
+  kiro: {
+    label: 'Kiro',
+    kind: 'rules',
+    userFile: () => `${HOME}/.kiro/steering/purge.md`,
+    projectFile: (dir) => `${dir}/.kiro/steering/purge.md`,
+    limit: null,
+    note: 'Global steering ~/.kiro/steering/*.md; workspace steering .kiro/steering/*.md; AGENTS.md is also read',
+  },
+
+  // ── JetBrains Junie ──
+  junie: {
+    label: 'Junie',
+    kind: 'rules',
+    userFile: () => `${HOME}/.junie/AGENTS.md`,
+    projectFile: (dir) => `${dir}/.junie/AGENTS.md`,
+    limit: null,
+    note: 'Global ~/.junie/AGENTS.md; project .junie/AGENTS.md, falling back to root AGENTS.md / .junie/guidelines.md',
+  },
+
+  // ── Amp ──
+  amp: {
+    label: 'Amp',
+    kind: 'rules',
+    userFile: () => `${XDG_CONFIG_HOME}/amp/AGENTS.md`,
+    projectFile: (dir) => `${dir}/AGENTS.md`,
+    limit: null,
+    note: 'Global $XDG_CONFIG_HOME/amp/AGENTS.md (~/.config/amp/AGENTS.md); project level AGENTS.md walking up from cwd',
+  },
+
+  // ── Goose (Block) ──
+  goose: {
+    label: 'Goose',
+    kind: 'rules',
+    userFile: () => `${XDG_CONFIG_HOME}/goose/AGENTS.md`,
+    projectFile: (dir) => `${dir}/.goosehints`,
+    limit: null,
+    note: 'Global $XDG_CONFIG_HOME/goose/AGENTS.md (~/.config/goose/AGENTS.md); project .goosehints / AGENTS.md',
+  },
+
+  // ── Zed ──
+  zed: {
+    label: 'Zed',
+    kind: 'rules',
+    userFile: () => `${XDG_CONFIG_HOME}/zed/AGENTS.md`,
+    projectFile: (dir) => `${dir}/.rules`,
+    limit: null,
+    note: 'Global $XDG_CONFIG_HOME/zed/AGENTS.md (~/.config/zed/AGENTS.md); project .rules (first match among .rules / .cursorrules / .windsurfrules / AGENTS.md / CLAUDE.md)',
+  },
+
+  // ── Crush (Charm) ──
+  crush: {
+    label: 'Crush',
+    kind: 'rules',
+    userFile: () => `${XDG_CONFIG_HOME}/crush/CRUSH.md`,
+    projectFile: (dir) => `${dir}/CRUSH.md`,
+    limit: null,
+    note: 'Global $XDG_CONFIG_HOME/crush/CRUSH.md (~/.config/crush/CRUSH.md); project CRUSH.md / AGENTS.md',
+  },
+
+  // ── Factory Droid ──
+  droid: {
+    label: 'Factory Droid',
+    kind: 'rules',
+    userFile: () => `${HOME}/.factory/AGENTS.md`,
+    projectFile: (dir) => `${dir}/AGENTS.md`,
+    limit: null,
+    note: 'Global ~/.factory/AGENTS.md; project level AGENTS.md',
+  },
+
+  // ── Roo Code ──
+  roo: {
+    label: 'Roo Code',
+    kind: 'rules',
+    userFile: () => `${HOME}/.roo/rules/purge.md`,
+    projectFile: (dir) => `${dir}/.roo/rules/purge.md`,
+    limit: null,
+    note: 'Global ~/.roo/rules/*.md; project .roo/rules/*.md; .clinerules and AGENTS.md are also read',
+  },
+
+  // ── Kilo Code ──
+  kilo: {
+    label: 'Kilo Code',
+    kind: 'rules',
+    userFile: () => `${XDG_CONFIG_HOME}/kilo/AGENTS.md`,
+    projectFile: (dir) => `${dir}/.kilo/rules/purge.md`,
+    limit: null,
+    note: 'Global $XDG_CONFIG_HOME/kilo/AGENTS.md (~/.config/kilo/AGENTS.md); project .kilo/rules/*.md / AGENTS.md',
+  },
+
 };
 
 /** Host → default preset */

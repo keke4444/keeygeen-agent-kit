@@ -15,13 +15,13 @@
 | `rules/contract.{full,lite,terse}.md` | the original base contracts | 32 KB |
 | `rules/overlay.{redteam,scoped,writer}.md` | scenario overlays | 24 KB |
 | `PROMPT.md` | the `scoped` overlay as a standalone English document (byte-identical to `rules/overlay.scoped.md`) | ~18 KB |
-| `adapters/hosts.mjs` | registry of 15 host adapters | ~10 KB |
+| `adapters/hosts.mjs` | registry of 26 host adapters | ~10 KB |
 | `adapters/inject.mjs` | rule injection engine (idempotent / reversible / backed up) + presets | ~9 KB |
 | `adapters/native-first.mjs` | helper to prepend the native-first preamble | ~1.5 KB |
 | `adapters/opencode.mjs` | OpenCode `instructions` wiring (separate-file mode) | ~4 KB |
 | `adapters/codex.mjs` | Codex system-layer wiring (`model_instructions_file` + `developer_instructions` in config.toml) | ~10 KB |
 | `adapters/effective.mjs` | effectiveness check — will the agent actually read the file | ~10 KB |
-| `test/selftest.mjs` | 28 self-checks | ~12 KB |
+| `test/selftest.mjs` | 29 self-checks | ~12 KB |
 
 ## Design decisions
 
@@ -63,7 +63,7 @@
 ## Verification
 
 ```bash
-node test/selftest.mjs       # 28 checks
+node test/selftest.mjs       # 29 checks
 purge status                 # injection status per host
 ```
 
