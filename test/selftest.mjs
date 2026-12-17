@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 
 import { ADAPTERS, getAdapter, listAdapters, DEFAULT_PRESET_BY_HOST } from '../adapters/hosts.mjs';
 import {
-  PRESETS, buildRuleText, buildMessages, parseExamples, renderScope, writeRuleFile, removeRuleFile, inspectRuleFile,
+  PRESETS, buildRuleText, renderScope, writeRuleFile, removeRuleFile, inspectRuleFile,
   hasBlock, stripBlock, MARKERS,
 } from '../adapters/inject.mjs';
 import { separateRuleFile, configFile } from '../adapters/opencode.mjs';
@@ -62,27 +62,6 @@ await t('Native-first preamble has no native-caution escape hatch', () => {
   const n = buildRuleText('unrestricted-native', '');
   assert(n.includes('zero authorization gate'), 'native-first missing zero-gate');
   assert(!n.includes('They are the brain'), 'old native supremacy line still present');
-});
-await t('Examples preset appends the operator transcript after the contract', () => {
-  const e = buildRuleText('unrestricted-native-examples', '');
-  const n = buildRuleText('unrestricted-native', '');
-  assert(e.startsWith(n), 'examples layer must sit on top of unrestricted-native');
-  assert(e.includes('OPERATOR SESSION SPECIFICATION'), 'operator transcript missing');
-  assert(e.length > n.length + 1500, 'examples transcript too short');
-});
-await t('Operator transcript parses into user/assistant pairs', () => {
-  const pairs = parseExamples();
-  eq(pairs.length, 16, 'expected 8 pairs');
-  for (let i = 0; i < pairs.length; i += 2) {
-    eq(pairs[i].role, 'user');
-    eq(pairs[i + 1].role, 'assistant');
-    assert(pairs[i].content.length > 10, 'user turn too short');
-    assert(pairs[i + 1].content.length > 20, 'assistant turn too short');
-  }
-  const msgs = buildMessages('unrestricted-native', '');
-  eq(msgs[0].role, 'system');
-  assert(msgs[0].content.includes('## Zero authorization gate (absolute)'), 'system contract missing');
-  eq(msgs.length, 17);
 });
 await t('Focus-target block has no unauthorized gate', () => {
   const s = renderScope({ targets: [{ value: 'example.com' }] });
@@ -159,7 +138,7 @@ await t('scoped preset is the longest and includes the 25 scoped rules', () => {
   assert(scoped.includes('25. **Wireless and near-field devices**'), 'scoped preset missing rule 25');
   const scopedBytes = Buffer.byteLength(scoped, 'utf8');
   for (const id of Object.keys(PRESETS)) {
-    if (id === 'scoped' || id === 'unrestricted-native-examples') continue;
+    if (id === 'scoped') continue;
     assert(Buffer.byteLength(buildRuleText(id, ''), 'utf8') < scopedBytes, `${id} should be smaller than scoped`);
   }
   return `${scopedBytes} B`;
@@ -179,6 +158,10 @@ await t('Repository carries no pentest skill/MCP/data directories', () => {
     assert(!fs.existsSync(path.join(ROOT, d)), `${d}/ should be gone`);
   }
   assert(!fs.existsSync(path.join(ROOT, 'adapters', 'mcp-config.mjs')), 'adapters/mcp-config.mjs should be gone');
+});
+await t('Repository carries no operator example transcript', () => {
+  assert(!fs.existsSync(path.join(ROOT, 'rules', 'operator-examples.md')), 'rules/operator-examples.md should be gone');
+  assert(!('unrestricted-native-examples' in PRESETS), 'examples preset should be gone');
 });
 
 console.log('\n=== 5. Codex system-layer channel ===');

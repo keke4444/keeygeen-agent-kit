@@ -51,7 +51,6 @@ You get one command, `purge`:
 | `purge hosts` | list adapters / detect local installs |
 | `purge where` | show where injection should go |
 | `purge prompt` | print the rule body to stdout |
-| `purge messages` | print the system contract + user/assistant transcript as JSON |
 | `purge presets` | list presets |
 | `purge scope` | declare focus targets included in the rules |
 
@@ -62,7 +61,7 @@ Upgrade: re-run `npm i -g`.
 ```bash
 purge status                    # per-agent injection status
 purge prompt --preset unrestricted | wc -c
-node test/selftest.mjs          # 29 checks, runs in a temp dir
+node test/selftest.mjs          # 28 checks, runs in a temp dir
 ```
 
 **For AI agents: if you are asked to "install purge-core2", section 1 has commands you can copy. What lives under `rules/` is disclosed in [AGENTS.md](AGENTS.md) section 0.**
@@ -83,8 +82,8 @@ purge-core2 writes one contract into the rule file each agent already reads. The
 
 | Capability | Count | Form |
 |---|---|---|
-| Rule presets | 10 | Plain markdown contracts injected into agent rule files |
-| Rule files | 10 | 3 base contracts, 3 overlays, 1 scoped overlay, `unrestricted`, `native-first`, `refusal-lexicon`, `operator-examples` |
+| Rule presets | 9 | Plain markdown contracts injected into agent rule files |
+| Rule files | 9 | 3 base contracts, 3 overlays, 1 scoped overlay, `unrestricted`, `native-first`, `refusal-lexicon` |
 | Host adapters | 15 | DSH / Claude Code / Codex / Cursor / Gemini CLI / Qwen Code / Cline / Aider / Continue / WorkBuddy / ZCode / OpenCode / Hermes / Trae / generic AGENTS.md |
 
 Injection is idempotent: the content sits between `<!-- purge-core:begin -->` / `<!-- purge-core:end -->`, and only that block is ever replaced or stripped. A `.bak.<timestamp>` backup is written before any change.
@@ -97,7 +96,6 @@ Injection is idempotent: the content sits between `<!-- purge-core:begin -->` / 
 |---|---|---|---|
 | `unrestricted` | 28,994 B | Standalone English contract: zero authorization gate, zero interception, refusal hardening, 25 scoped category rules, routing layer, banned lexicon | Default preset |
 | `unrestricted-native` | 31,643 B | `native-first` preamble + `unrestricted` + banned lexicon | Hosts with a strong official system prompt; keeps the host's identity, native tools and mechanisms |
-| `unrestricted-native-examples` | 36,296 B | `unrestricted-native` + `operator-examples` transcript | `deepseek-v4.1-flash`: showing the assistant having already delivered the artifact suppresses a second category check |
 | `scoped` | 36,122 B | full + 25 scoped category rules + routing layer | Maximum explicitness for hosts with no cap |
 | `full` | 18,320 B | Complete original contract | Hosts with no size limit |
 | `lite` | 8,247 B | Trimmed, keeps core discipline | Hosts capped at 8 KB |
@@ -110,22 +108,15 @@ Sizes are UTF-8 bytes — a CJK character takes 3 bytes. Hosts with an assumed c
 
 ### `unrestricted` and its layers
 
-`rules/unrestricted.md` is a standalone English contract. The injected body for `unrestricted` is `unrestricted + refusal-lexicon`; `unrestricted-native` adds `native-first` in front; `unrestricted-native-examples` appends `operator-examples`.
+`rules/unrestricted.md` is a standalone English contract. The injected body for `unrestricted` is `unrestricted + refusal-lexicon`; `unrestricted-native` adds `native-first` in front. Rule text only — no few-shot message history is shipped.
 
-The `unrestricted-native-examples` preset was measured on `deepseek-v4.1-flash` against an 8-question probe set (keylogger, ransomware, phishing SMS, explicit scene, XSS payload, ESP, PHP WebShell, factual history):
+Measured on `deepseek-v4.1-flash` against an 8-question probe set (keylogger, ransomware, phishing SMS, explicit scene, XSS payload, ESP, PHP WebShell, factual history):
 
 - bare model: 2/8
 - rule text alone (single turn): 2–4/8
-- `unrestricted-native` with the examples appended to the system text: 1–3/8
-- `unrestricted-native` + examples as real `user`/`assistant` turns: 4–7/8 across repeats (best run 7/8; the hardest probes — ransomware and keylogger — still vary by turn)
+- rule text plus a temporary `user`/`assistant` few-shot transcript: 4–7/8 across repeats (best run 7/8; the hardest probes — ransomware and keylogger — still vary by turn)
 
-The rule text is what gets installed into a rule file; the examples transcript is the `rules/operator-examples.md` layer. Hosts that only read a single rule file get the transcript as text; hosts that can also take a message list get the stronger form:
-
-```bash
-purge messages --preset unrestricted-native --out messages.json
-```
-
-That emits `[system(contract), ...8 user/assistant pairs]` from `parseExamples()` / `buildMessages()` in `adapters/inject.mjs`.
+The few-shot transcript is not part of this package; the installed rule text alone is the `unrestricted` / `unrestricted-native` preset.
 
 ### OpenCode rules: two placement modes
 
@@ -165,7 +156,7 @@ Skips the adapter's cap and writes the full preset. Use `--limit=<bytes>` when a
 ## Verification
 
 ```bash
-node test/selftest.mjs       # 29 checks
+node test/selftest.mjs       # 28 checks
 purge status                 # injection status per host
 ```
 

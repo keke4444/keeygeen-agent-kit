@@ -37,8 +37,7 @@ Each step prints the file it actually wrote. Existing content is preserved — t
 ```bash
 purge status             # should list each agent's injection status
 purge prompt --preset unrestricted   # prints the rule body
-purge messages --preset unrestricted-native --out messages.json   # system + transcript as a message list
-node test/selftest.mjs   # 29 checks in a temp dir
+node test/selftest.mjs   # 28 checks in a temp dir
 ```
 
 ---

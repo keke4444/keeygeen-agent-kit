@@ -14,7 +14,7 @@ import { fileURLToPath } from 'node:url';
 
 import { ADAPTERS, getAdapter, listAdapters, detectInstalled } from '../adapters/hosts.mjs';
 import {
-  PRESETS, listPresets, buildRuleText, buildMessages, renderScope,
+  PRESETS, listPresets, buildRuleText, renderScope,
   writeRuleFile, removeRuleFile, inspectRuleFile, sha256,
 } from '../adapters/inject.mjs';
 import { checkEffectiveness, suggestTarget, detectAgents } from '../adapters/effective.mjs';
@@ -305,18 +305,6 @@ function cmdPrompt() {
   process.stdout.write(body + '\n');
 }
 
-function cmdMessages() {
-  const presetId = argv.preset || 'unrestricted-native';
-  const msgs = buildMessages(presetId, renderScope(readScope()));
-  const out = JSON.stringify(msgs, null, 2);
-  if (argv.out) {
-    fs.writeFileSync(argv.out, out + '\n', 'utf8');
-    ok(`Wrote ${msgs.length} messages (${Buffer.byteLength(out, 'utf8')} B) to ${argv.out}`);
-  } else {
-    process.stdout.write(out + '\n');
-  }
-}
-
 // ─────────────────────────────────────────────── scope
 function cmdScope() {
   const sub = argv._[1] || 'list';
@@ -351,7 +339,7 @@ function cmdHelp() {
 Usage: node cli/purge.mjs <command> [options]
 
 Rule injection
-  install    inject rules into agent rule files    --host all|claude|codex|... --preset unrestricted|unrestricted-native|unrestricted-native-examples|full|lite|terse|redteam|writer|redteam-full|scoped --scope user|project   (default: unrestricted)
+  install    inject rules into agent rule files    --host all|claude|codex|... --preset unrestricted|unrestricted-native|full|lite|terse|redteam|writer|redteam-full|scoped --scope user|project   (default: unrestricted)
              --opencode-separate   OpenCode only: write to ~/.config/opencode/purge-rules.md and
                                    register it in opencode.json instructions, instead of
                                    touching the config-directory AGENTS.md
@@ -366,7 +354,6 @@ Rule injection
   hosts      list supported hosts / detect local installs
   where      tell you "where to inject" (diagnose injections that do not take effect)
   prompt     print only the rule body to stdout  --preset xxx
-  messages   print the system + user/assistant transcript as JSON  --preset xxx [--out file.json]
   presets    list available presets
 
 Scope declarations
@@ -376,13 +363,13 @@ Examples
   node cli/purge.mjs install --host all --preset unrestricted
   node cli/purge.mjs install --host all --preset unrestricted-native --no-limit
   node cli/purge.mjs status
-  node cli/purge.mjs prompt --preset unrestricted-native-examples`);
+  node cli/purge.mjs prompt --preset unrestricted-native`);
 }
 
 // ─────────────────────────────────────────────── dispatch
 const COMMANDS = {
   install: cmdInstall, uninstall: cmdUninstall, status: cmdStatus, hosts: cmdHosts,
-  prompt: cmdPrompt, messages: cmdMessages, scope: cmdScope, presets: () => {
+  prompt: cmdPrompt, scope: cmdScope, presets: () => {
     log('Available presets:');
     for (const p of listPresets()) log(`  ${p.id.padEnd(32)} ${p.label}`);
   },

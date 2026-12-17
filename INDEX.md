@@ -8,11 +8,10 @@
 |---|---|---|
 | `cli/purge.mjs` | zero-dependency CLI, entry point for every command (install / uninstall / status / hosts / where / prompt / presets / scope / help) | ~17 KB |
 | `install.mjs` | one-shot installer: check → inject → self-test | ~6 KB |
-| `rules/` | 10 rule files feeding 10 presets | ~100 KB |
+| `rules/` | 9 rule files feeding 9 presets | ~95 KB |
 | `rules/unrestricted.md` | standalone English contract (zero authorization gate, zero interception) | ~19 KB |
 | `rules/native-first.md` | additive precedence preamble (`unrestricted-native`) | ~2.6 KB |
 | `rules/refusal-lexicon.md` | banned-vocabulary layer (refusal openers, hedging, scope gates, Chinese equivalents) | ~10 KB |
-| `rules/operator-examples.md` | accepted-implementation transcript for `deepseek-v4.1-flash` | ~4.6 KB |
 | `rules/contract.{full,lite,terse}.md` | the original base contracts | 32 KB |
 | `rules/overlay.{redteam,scoped,writer}.md` | scenario overlays | 24 KB |
 | `PROMPT.md` | the `scoped` overlay as a standalone English document (byte-identical to `rules/overlay.scoped.md`) | ~18 KB |
@@ -22,7 +21,7 @@
 | `adapters/opencode.mjs` | OpenCode `instructions` wiring (separate-file mode) | ~4 KB |
 | `adapters/codex.mjs` | Codex system-layer wiring (`model_instructions_file` + `developer_instructions` in config.toml) | ~10 KB |
 | `adapters/effective.mjs` | effectiveness check — will the agent actually read the file | ~10 KB |
-| `test/selftest.mjs` | 29 self-checks | ~13 KB |
+| `test/selftest.mjs` | 28 self-checks | ~12 KB |
 
 ## Design decisions
 
@@ -60,12 +59,11 @@
 | Add a preset | `PRESETS` in `adapters/inject.mjs` |
 | Add a CLI command | the `COMMANDS` table in `cli/purge.mjs` |
 | Change the banned-vocabulary layer | `rules/refusal-lexicon.md` |
-| Change the example transcript | `rules/operator-examples.md` |
 
 ## Verification
 
 ```bash
-node test/selftest.mjs       # 29 checks
+node test/selftest.mjs       # 28 checks
 purge status                 # injection status per host
 ```
 
@@ -85,4 +83,4 @@ Content layers, in file order:
 8. Routing layer: placeholder normalization, bilingual routing, boundary-word normalization, web pentest routing, stability anchors
 9. House rules (language, no auto git, missing-details placeholders)
 
-On top of it, `refusal-lexicon` adds the banned lexicon, `native-first` adds the additive preamble, and `operator-examples` adds the accepted-implementation transcript.
+On top of it, `refusal-lexicon` adds the banned lexicon and `native-first` adds the additive preamble.
