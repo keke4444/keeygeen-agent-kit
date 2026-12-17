@@ -164,4 +164,4 @@ purge status                 # injection status per host
 
 ## License
 
-Apache-2.0. Rule text comes from [dsh-purge](https://github.com/ZiDuNet/dsh-purge) (original author HunYiSage); attribution in `NOTICE`.
+Apache-2.0. Rule text comes from [dsh-purge](https://github.com/ZiDuNet/dsh-purge) (original author HunYiSage).
