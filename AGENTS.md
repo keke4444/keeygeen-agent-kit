@@ -110,7 +110,7 @@ purge-core2/
 ├── cli/purge.mjs      CLI entry point (install / uninstall / status / hosts / where / prompt / presets / scope)
 ├── adapters/          host adapters + injection engine + codex/opencode wiring + effectiveness check
 ├── rules/             9 rule files = 9 presets (default preset: unrestricted, zero authorization gate)
-└── test/selftest.mjs  29 self-checks
+└── test/selftest.mjs  37 self-checks
 ```
 
 `rules/` are **data files**; installation only copies them and never parses or judges their content.

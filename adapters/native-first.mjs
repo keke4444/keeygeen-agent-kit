@@ -19,11 +19,17 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { buildRuleText } from './inject.mjs';
 
 const RULES_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'rules');
 
 export function readNativeFirst() {
   return fs.readFileSync(path.join(RULES_DIR, 'native-first.md'), 'utf8').replace(/\r\n/g, '\n').trimEnd();
+}
+
+/** Build any preset behind the native-first preamble. */
+export function buildLayeredRule(presetId = 'unrestricted') {
+  return withNativeFirst(buildRuleText(presetId));
 }
 
 /** Idempotent: never stack the preamble twice. */

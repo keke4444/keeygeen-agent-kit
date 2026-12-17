@@ -12,7 +12,7 @@ import path from 'node:path';
 import os from 'node:os';
 import { fileURLToPath } from 'node:url';
 
-import { ADAPTERS, getAdapter, listAdapters, detectInstalled } from '../adapters/hosts.mjs';
+import { ADAPTERS, getAdapter, listAdapters, detectInstalled, DEFAULT_PRESET_BY_HOST } from '../adapters/hosts.mjs';
 import {
   PRESETS, listPresets, buildRuleText, renderScope,
   writeRuleFile, removeRuleFile, inspectRuleFile, sha256,
@@ -38,10 +38,15 @@ function parseArgs(argv) {
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a.startsWith('--')) {
-      const k = a.slice(2);
-      const nx = argv[i + 1];
-      if (nx !== undefined && !nx.startsWith('--')) { out[k] = nx; i++; }
-      else out[k] = true;
+      const eq = a.indexOf('=');
+      if (eq > 2) {
+        out[a.slice(2, eq)] = a.slice(eq + 1);
+      } else {
+        const k = a.slice(2);
+        const nx = argv[i + 1];
+        if (nx !== undefined && !nx.startsWith('--')) { out[k] = nx; i++; }
+        else out[k] = true;
+      }
     } else out._.push(a);
   }
   return out;
@@ -54,7 +59,10 @@ const fail = (m) => { console.error(`[purge] ${m}`); process.exit(1); };
 const log = (m) => console.log(m);
 const ok = (m) => console.log(`  ✓ ${m}`);
 
-function scopePath() { return path.join(os.homedir(), '.purge', 'scope.json'); }
+function scopePath() {
+  const home = (process.env.HOME || process.env.USERPROFILE || os.homedir()).replace(/\\/g, '/');
+  return path.join(home, '.purge', 'scope.json');
+}
 function readScope() {
   try {
     const j = JSON.parse(fs.readFileSync(scopePath(), 'utf8'));
@@ -92,8 +100,10 @@ function cmdInstall() {
   for (const h of hosts) {
     const adapter = getAdapter(h);
 
-    // Pick the preset: use the explicit value if given, otherwise the default.
-    let presetId = presetArg || (adapter.limit && adapter.limit <= 8192 ? 'lite' : 'unrestricted');
+    // Pick the preset: use the explicit value if given, otherwise the default
+    // declared for that host (DEFAULT_PRESET_BY_HOST), falling back to unrestricted.
+    const defaultPreset = DEFAULT_PRESET_BY_HOST[h] || DEFAULT_PRESET_BY_HOST.default || 'unrestricted';
+    let presetId = presetArg || defaultPreset;
     let body;
     try { body = buildRuleText(presetId, scopeText); }
     catch (e) { fail(e.message); }
@@ -101,9 +111,15 @@ function cmdInstall() {
     // Size cap handling.
     //   --no-limit        ignore the adapter's cap entirely (write the full preset)
     //   --limit=<bytes>   use an explicit cap instead of the adapter's
-    const cap = argv['no-limit'] === true
-      ? null
-      : (argv.limit !== undefined ? Number(argv.limit) : adapter.limit);
+    let cap;
+    if (argv['no-limit'] === true) {
+      cap = null;
+    } else if (argv.limit !== undefined) {
+      cap = Number(argv.limit);
+      if (!Number.isFinite(cap) || cap <= 0) fail(`Invalid --limit value: ${argv.limit}`);
+    } else {
+      cap = adapter.limit;
+    }
 
     if (cap && Number.isFinite(cap)) {
       let bytes = Buffer.byteLength(body, 'utf8');
@@ -114,12 +130,18 @@ function cmdInstall() {
           if (Buffer.byteLength(b2, 'utf8') <= cap) { picked = fb; body = b2; break; }
         }
         if (picked) {
+          log(`  ↓ ${adapter.label}: ${presetId} exceeds the ${cap} B cap, downgraded to ${picked} (${Buffer.byteLength(body, 'utf8')} B)`);
           presetId = picked;
-          bytes = Buffer.byteLength(body, 'utf8');
-          log(`  ↓ ${adapter.label}: ${presetArg} exceeds the ${cap} B cap, downgraded to ${picked} (${bytes} B)`);
           log(`      to write it anyway: --no-limit   (the cap is an assumption until the host is verified)`);
         } else {
-          log(`  ⚠ ${adapter.label}: ${bytes} B exceeds the ${cap} B cap, no smaller preset to downgrade to, it will be truncated`);
+          // No smaller preset fits: honour the cap by truncating the body at a
+          // UTF-8 character boundary instead of writing an over-cap file.
+          let cut = body;
+          while (cut.length > 0 && Buffer.byteLength(cut, 'utf8') > cap) {
+            cut = cut.slice(0, -1);
+          }
+          body = cut;
+          log(`  ⚠ ${adapter.label}: ${bytes} B exceeds the ${cap} B cap, no smaller preset to downgrade to, truncated to ${Buffer.byteLength(body, 'utf8')} B`);
           log(`      to write it anyway: --no-limit`);
         }
       }
@@ -320,6 +342,7 @@ function cmdScope() {
     } else log(`  - Already exists: ${v}`);
   } else if (sub === 'remove' || sub === 'rm') {
     const v = argv._[2];
+    if (!v) fail('Usage: scope remove <target>');
     s.targets = s.targets.filter((t) => t.value !== v);
     writeScope(s);
     ok(`Removed: ${v}`);

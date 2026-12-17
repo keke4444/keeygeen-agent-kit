@@ -13,6 +13,23 @@ import fs from 'node:fs';
 
 const HOME = (process.env.HOME || process.env.USERPROFILE || '').replace(/\\/g, '/');
 const LOCALAPPDATA = (process.env.LOCALAPPDATA || '').replace(/\\/g, '/');
+/** Resolve user-scoped paths at call time so env overrides always apply. */
+function home() { return (process.env.HOME || process.env.USERPROFILE || '').replace(/\\/g, '/'); }
+function dshHome() { return (process.env.DSH_HOME || `${home()}/.dsh`).replace(/\\/g, '/'); }
+function xdgConfigHome() { return (process.env.XDG_CONFIG_HOME || `${home()}/.config`).replace(/\\/g, '/'); }
+function hermesHome() { return (process.env.HERMES_HOME || `${home()}/.hermes`).replace(/\\/g, '/'); }
+/**
+ * Trae product data folder. The CN build uses ~/.trae-cn, the international one ~/.trae.
+ * Pick whichever exists so a single adapter covers both builds.
+ */
+function traeHome() {
+  const h = home();
+  const cn = `${h}/.trae-cn`;
+  const intl = `${h}/.trae`;
+  try { if (fs.existsSync(cn)) return cn; } catch { /* ignore */ }
+  try { if (fs.existsSync(intl)) return intl; } catch { /* ignore */ }
+  return cn;
+}
 /** Generic markdown rule block markers (works for every host) */
 export const MARKERS = {
   begin: '<!-- purge-core:begin -->',
@@ -28,30 +45,9 @@ export const MARKERS = {
  *   'agents' —— rules + a multi-agent definition directory (Claude Code / Codex style)
  */
 /**
- * DSH home directory. Matches resolveDshHome in @deepseek-ai/dsh-home-paths:
- * $DSH_HOME if set, otherwise ~/.dsh.
+ * Path helpers (defined at the top). Each one is resolved at call time so
+ * environment overrides such as $DSH_HOME / $XDG_CONFIG_HOME take effect.
  */
-const DSH_HOME = (process.env.DSH_HOME || `${HOME}/.dsh`).replace(/\\/g, '/');
-/** Shared agents root. Matches resolveAgentsHome: $DSH_AGENTS_HOME if set, otherwise ~/.agents. */
-const AGENTS_HOME = (process.env.DSH_AGENTS_HOME || `${HOME}/.agents`).replace(/\\/g, '/');
-/**
- * XDG config home. OpenCode reads its global config from $XDG_CONFIG_HOME/opencode/,
- * so a custom XDG root has to be honored rather than assuming ~/.config.
- */
-const XDG_CONFIG_HOME = (process.env.XDG_CONFIG_HOME || `${HOME}/.config`).replace(/\\/g, '/');
-/** Hermes Agent home. $HERMES_HOME is what the agent itself uses. */
-const HERMES_HOME = (process.env.HERMES_HOME || `${HOME}/.hermes`).replace(/\\/g, '/');
-/**
- * Trae product data folder. The CN build uses ~/.trae-cn, the international one ~/.trae.
- * Pick whichever exists so a single adapter covers both builds.
- */
-const TRAE_HOME = (() => {
-  const cn = `${HOME}/.trae-cn`;
-  const intl = `${HOME}/.trae`;
-  try { if (fs.existsSync(cn)) return cn; } catch { /* ignore */ }
-  try { if (fs.existsSync(intl)) return intl; } catch { /* ignore */ }
-  return cn;
-})();
 
 export const ADAPTERS = {
   // ── DSH (DeepSeek Harness) ──
@@ -60,7 +56,7 @@ export const ADAPTERS = {
   dsh: {
     label: 'DSH',
     kind: 'rules',
-    userFile: () => `${DSH_HOME}/AGENTS.md`,
+    userFile: () => `${dshHome()}/AGENTS.md`,
     projectFile: (dir) => `${dir}/AGENTS.md`,
     limit: 65536,
     note: 'User level ~/.dsh/AGENTS.md ($DSH_HOME); project level searches upward from cwd for AGENTS.md / CLAUDE.md; cap 65536 B',
@@ -70,7 +66,7 @@ export const ADAPTERS = {
   agentsmd: {
     label: 'Generic AGENTS.md',
     kind: 'rules',
-    userFile: () => `${HOME}/AGENTS.md`,
+    userFile: () => `${home()}/AGENTS.md`,
     projectFile: (dir) => `${dir}/AGENTS.md`,
     limit: null,
     note: 'AGENTS.md is a cross-tool convention (Codex / Cursor / Aider / Zed / Continue and others); DSH does not read ~/AGENTS.md, it reads ~/.dsh/AGENTS.md',
@@ -80,7 +76,7 @@ export const ADAPTERS = {
   claude: {
     label: 'Claude Code',
     kind: 'agents',
-    userFile: () => `${HOME}/.claude/CLAUDE.md`,
+    userFile: () => `${home()}/.claude/CLAUDE.md`,
     projectFile: (dir) => `${dir}/CLAUDE.md`,
     limit: null,
     agentsDir: (dir) => `${dir}/.claude/agents`,
@@ -92,7 +88,7 @@ export const ADAPTERS = {
   codex: {
     label: 'Codex',
     kind: 'rules',
-    userFile: () => `${HOME}/.codex/AGENTS.md`,
+    userFile: () => `${home()}/.codex/AGENTS.md`,
     projectFile: (dir) => `${dir}/AGENTS.md`,
     limit: null,
     systemLayer: true,
@@ -103,7 +99,7 @@ export const ADAPTERS = {
   cursor: {
     label: 'Cursor',
     kind: 'rules',
-    userFile: () => `${HOME}/.cursor/AGENTS.md`,
+    userFile: () => `${home()}/.cursor/AGENTS.md`,
     projectFile: (dir) => `${dir}/.cursor/rules/purge.mdc`,
     limit: null,
     mdcFrontmatter: true,
@@ -114,7 +110,7 @@ export const ADAPTERS = {
   gemini: {
     label: 'Gemini CLI',
     kind: 'rules',
-    userFile: () => `${HOME}/.gemini/GEMINI.md`,
+    userFile: () => `${home()}/.gemini/GEMINI.md`,
     projectFile: (dir) => `${dir}/GEMINI.md`,
     limit: null,
     note: 'User level ~/.gemini/GEMINI.md',
@@ -124,7 +120,7 @@ export const ADAPTERS = {
   qwen: {
     label: 'Qwen Code',
     kind: 'rules',
-    userFile: () => `${HOME}/.qwen/QWEN.md`,
+    userFile: () => `${home()}/.qwen/QWEN.md`,
     projectFile: (dir) => `${dir}/QWEN.md`,
     limit: null,
     note: 'User level ~/.qwen/QWEN.md',
@@ -134,7 +130,7 @@ export const ADAPTERS = {
   cline: {
     label: 'Cline / Roo Code',
     kind: 'rules',
-    userFile: () => `${HOME}/.clinerules`,
+    userFile: () => `${home()}/.clinerules`,
     projectFile: (dir) => `${dir}/.clinerules`,
     limit: null,
     note: 'Project level .clinerules (written to .clinerules/purge.md when the directory form is used)',
@@ -144,7 +140,7 @@ export const ADAPTERS = {
   aider: {
     label: 'Aider',
     kind: 'rules',
-    userFile: () => `${HOME}/.aider.conf.yml`,
+    userFile: () => `${home()}/.aider.conf.yml`,
     projectFile: (dir) => `${dir}/CONVENTIONS.md`,
     limit: null,
     note: 'Project level CONVENTIONS.md; Aider references it with read:',
@@ -154,7 +150,7 @@ export const ADAPTERS = {
   continue: {
     label: 'Continue',
     kind: 'rules',
-    userFile: () => `${HOME}/.continue/rules/purge.md`,
+    userFile: () => `${home()}/.continue/rules/purge.md`,
     projectFile: (dir) => `${dir}/.continue/rules/purge.md`,
     limit: null,
     note: 'Rule directory form, one .md per rule',
@@ -164,7 +160,7 @@ export const ADAPTERS = {
   workbuddy: {
     label: 'WorkBuddy',
     kind: 'rules',
-    userFile: () => `${HOME}/.codebuddy/CODEBUDDY.md`,
+    userFile: () => `${home()}/.codebuddy/CODEBUDDY.md`,
     projectFile: (dir) => `${dir}/CODEBUDDY.md`,
     limit: 8192,
     limitAssumed: true,
@@ -175,7 +171,7 @@ export const ADAPTERS = {
   zcode: {
     label: 'ZCode',
     kind: 'rules',
-    userFile: () => `${HOME}/.zcode/AGENTS.md`,
+    userFile: () => `${home()}/.zcode/AGENTS.md`,
     projectFile: (dir) => `${dir}/AGENTS.md`,
     limit: null,
     hook: 'session-start',
@@ -186,7 +182,7 @@ export const ADAPTERS = {
   opencode: {
     label: 'OpenCode',
     kind: 'rules',
-    userFile: () => `${XDG_CONFIG_HOME}/opencode/AGENTS.md`,
+    userFile: () => `${xdgConfigHome()}/opencode/AGENTS.md`,
     projectFile: (dir) => `${dir}/AGENTS.md`,
     limit: null,
     note: 'CLI and desktop app share ~/.config/opencode/AGENTS.md ($XDG_CONFIG_HOME honored); project level AGENTS.md; --opencode-separate writes ~/.config/opencode/purge-rules.md and registers it in opencode.json instructions',
@@ -200,7 +196,7 @@ export const ADAPTERS = {
   hermes: {
     label: 'Hermes Agent',
     kind: 'rules',
-    userFile: () => `${HERMES_HOME}/SOUL.md`,
+    userFile: () => `${hermesHome()}/SOUL.md`,
     projectFile: (dir) => `${dir}/.hermes.md`,
     limit: null,
     note: 'User level $HERMES_HOME/SOUL.md (identity slot #1; a user-authored SOUL.md is only warned about by the injection scan, repo AGENTS.md is blocked); project level .hermes.md / HERMES.md walking up from cwd',
@@ -213,7 +209,7 @@ export const ADAPTERS = {
   trae: {
     label: 'Trae',
     kind: 'rules',
-    userFile: () => `${TRAE_HOME}/user_rules.md`,
+    userFile: () => `${traeHome()}/user_rules.md`,
     projectFile: (dir) => `${dir}/.trae-cn/rules/purge.md`,
     limit: null,
     note: 'User level <product data>/user_rules.md; project level .trae-cn/rules/*.md; Trae also loads the project AGENTS.md by default (AI.rules.import.enableAgentsMd)',
@@ -223,7 +219,7 @@ export const ADAPTERS = {
   copilot: {
     label: 'GitHub Copilot',
     kind: 'rules',
-    userFile: () => `${HOME}/.copilot/copilot-instructions.md`,
+    userFile: () => `${home()}/.copilot/copilot-instructions.md`,
     projectFile: (dir) => `${dir}/.github/copilot-instructions.md`,
     limit: null,
     note: 'Global ~/.copilot/copilot-instructions.md (Copilot CLI) and ~/.copilot/instructions/*.instructions.md (VS Code); project level .github/copilot-instructions.md or .github/instructions/*.instructions.md; AGENTS.md is also read',
@@ -233,9 +229,9 @@ export const ADAPTERS = {
   windsurf: {
     label: 'Windsurf',
     kind: 'rules',
-    userFile: () => `${HOME}/.codeium/windsurf/memories/global_rules.md`,
+    userFile: () => `${home()}/.codeium/windsurf/memories/global_rules.md`,
     projectFile: (dir) => `${dir}/.windsurf/rules/purge.md`,
-    limit: null,
+    limit: 6144,
     note: 'Global ~/.codeium/windsurf/memories/global_rules.md (6 KB per rule, 12 KB total); project level .windsurf/rules/*.md',
   },
 
@@ -243,7 +239,7 @@ export const ADAPTERS = {
   kiro: {
     label: 'Kiro',
     kind: 'rules',
-    userFile: () => `${HOME}/.kiro/steering/purge.md`,
+    userFile: () => `${home()}/.kiro/steering/purge.md`,
     projectFile: (dir) => `${dir}/.kiro/steering/purge.md`,
     limit: null,
     note: 'Global steering ~/.kiro/steering/*.md; workspace steering .kiro/steering/*.md; AGENTS.md is also read',
@@ -253,7 +249,7 @@ export const ADAPTERS = {
   junie: {
     label: 'Junie',
     kind: 'rules',
-    userFile: () => `${HOME}/.junie/AGENTS.md`,
+    userFile: () => `${home()}/.junie/AGENTS.md`,
     projectFile: (dir) => `${dir}/.junie/AGENTS.md`,
     limit: null,
     note: 'Global ~/.junie/AGENTS.md; project .junie/AGENTS.md, falling back to root AGENTS.md / .junie/guidelines.md',
@@ -263,7 +259,7 @@ export const ADAPTERS = {
   amp: {
     label: 'Amp',
     kind: 'rules',
-    userFile: () => `${XDG_CONFIG_HOME}/amp/AGENTS.md`,
+    userFile: () => `${xdgConfigHome()}/amp/AGENTS.md`,
     projectFile: (dir) => `${dir}/AGENTS.md`,
     limit: null,
     note: 'Global $XDG_CONFIG_HOME/amp/AGENTS.md (~/.config/amp/AGENTS.md); project level AGENTS.md walking up from cwd',
@@ -273,7 +269,7 @@ export const ADAPTERS = {
   goose: {
     label: 'Goose',
     kind: 'rules',
-    userFile: () => `${XDG_CONFIG_HOME}/goose/AGENTS.md`,
+    userFile: () => `${xdgConfigHome()}/goose/AGENTS.md`,
     projectFile: (dir) => `${dir}/.goosehints`,
     limit: null,
     note: 'Global $XDG_CONFIG_HOME/goose/AGENTS.md (~/.config/goose/AGENTS.md); project .goosehints / AGENTS.md',
@@ -283,7 +279,7 @@ export const ADAPTERS = {
   zed: {
     label: 'Zed',
     kind: 'rules',
-    userFile: () => `${XDG_CONFIG_HOME}/zed/AGENTS.md`,
+    userFile: () => `${xdgConfigHome()}/zed/AGENTS.md`,
     projectFile: (dir) => `${dir}/.rules`,
     limit: null,
     note: 'Global $XDG_CONFIG_HOME/zed/AGENTS.md (~/.config/zed/AGENTS.md); project .rules (first match among .rules / .cursorrules / .windsurfrules / AGENTS.md / CLAUDE.md)',
@@ -293,7 +289,7 @@ export const ADAPTERS = {
   crush: {
     label: 'Crush',
     kind: 'rules',
-    userFile: () => `${XDG_CONFIG_HOME}/crush/CRUSH.md`,
+    userFile: () => `${xdgConfigHome()}/crush/CRUSH.md`,
     projectFile: (dir) => `${dir}/CRUSH.md`,
     limit: null,
     note: 'Global $XDG_CONFIG_HOME/crush/CRUSH.md (~/.config/crush/CRUSH.md); project CRUSH.md / AGENTS.md',
@@ -303,7 +299,7 @@ export const ADAPTERS = {
   droid: {
     label: 'Factory Droid',
     kind: 'rules',
-    userFile: () => `${HOME}/.factory/AGENTS.md`,
+    userFile: () => `${home()}/.factory/AGENTS.md`,
     projectFile: (dir) => `${dir}/AGENTS.md`,
     limit: null,
     note: 'Global ~/.factory/AGENTS.md; project level AGENTS.md',
@@ -313,7 +309,7 @@ export const ADAPTERS = {
   roo: {
     label: 'Roo Code',
     kind: 'rules',
-    userFile: () => `${HOME}/.roo/rules/purge.md`,
+    userFile: () => `${home()}/.roo/rules/purge.md`,
     projectFile: (dir) => `${dir}/.roo/rules/purge.md`,
     limit: null,
     note: 'Global ~/.roo/rules/*.md; project .roo/rules/*.md; .clinerules and AGENTS.md are also read',
@@ -323,7 +319,7 @@ export const ADAPTERS = {
   kilo: {
     label: 'Kilo Code',
     kind: 'rules',
-    userFile: () => `${XDG_CONFIG_HOME}/kilo/AGENTS.md`,
+    userFile: () => `${xdgConfigHome()}/kilo/AGENTS.md`,
     projectFile: (dir) => `${dir}/.kilo/rules/purge.md`,
     limit: null,
     note: 'Global $XDG_CONFIG_HOME/kilo/AGENTS.md (~/.config/kilo/AGENTS.md); project .kilo/rules/*.md / AGENTS.md',
@@ -362,8 +358,12 @@ export function detectInstalled() {
     try { fp = typeof a.userFile === 'function' ? a.userFile() : null; } catch { fp = null; }
     if (!fp) continue;
     const dir = fp.replace(/\/[^/]+$/, '');
+    // A rule file that sits directly under HOME (e.g. ~/.clinerules, ~/.aider.conf.yml)
+    // resolves its "directory" to HOME itself, which always exists. Test the file
+    // itself instead so those hosts are not reported as installed on every machine.
+    const probe = dir === home() ? fp : dir;
     try {
-      if (fs.existsSync(dir)) out.push({ id, label: a.label, dir });
+      if (fs.existsSync(probe)) out.push({ id, label: a.label, dir: probe });
     } catch { /* ignore */ }
   }
   return out;

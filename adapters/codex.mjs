@@ -98,42 +98,91 @@ function stripConfigBlock(text) {
 }
 
 /**
+ * Split a TOML document at the first table header (`[table]` / `[[array]]`).
+ * Lines inside multi-line strings and open arrays/inline tables are never
+ * mistaken for a table header.
+ * @returns {{ top: string[], rest: string[], headerIndex: number }}
+ */
+function splitTopLevel(text) {
+  const lines = String(text || '').split(/\r?\n/);
+  let triple = null;
+  let depth = 0;
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    if (triple) {
+      if (line.includes(triple)) triple = null;
+      continue;
+    }
+    if (depth === 0 && /^\s*\[/.test(line)) {
+      return { top: lines.slice(0, i), rest: lines.slice(i), headerIndex: i };
+    }
+    let j = 0;
+    while (j < line.length) {
+      const c = line[j];
+      if (c === '#') break;
+      if (line.startsWith('"""', j) || line.startsWith("'''", j)) {
+        const delim = line.slice(j, j + 3);
+        const close = line.indexOf(delim, j + 3);
+        if (close < 0) { triple = delim; break; }
+        j = close + 3;
+        continue;
+      }
+      if (c === '"' || c === "'") {
+        const q = c;
+        j++;
+        while (j < line.length) {
+          if (q === '"' && line[j] === '\\') { j += 2; continue; }
+          if (line[j] === q) break;
+          j++;
+        }
+        j++;
+        continue;
+      }
+      if (c === '[' || c === '{') depth++;
+      else if (c === ']' || c === '}') depth = Math.max(0, depth - 1);
+      j++;
+    }
+  }
+  return { top: lines, rest: [], headerIndex: lines.length };
+}
+
+/**
  * Remove top-level keys owned by the channel when they were written by hand or by an
- * older version (so we never create duplicate TOML keys). Sections and comments stay.
+ * older version (so we never create duplicate TOML keys). Only keys before the first
+ * table header are touched; sections and comments stay untouched.
  */
 function stripTopLevelKey(text, key) {
-  const lines = String(text || '').split(/\r?\n/);
+  const { top, rest } = splitTopLevel(text);
   const out = [];
   const keyRe = new RegExp(`^\\s*${escapeRe(key)}\\s*=`);
   const tripleRe = /^[^=]*=\s*("""|''')/;
-  for (let i = 0; i < lines.length; i++) {
-    const line = lines[i];
+  for (let i = 0; i < top.length; i++) {
+    const line = top[i];
     if (keyRe.test(line)) {
       const m = line.match(tripleRe);
       if (m) {
         const delim = m[1];
-        const rest = line.slice(line.indexOf(delim) + 3);
-        if (!rest.includes(delim)) {
+        const restOfLine = line.slice(line.indexOf(delim) + 3);
+        if (!restOfLine.includes(delim)) {
           i++;
-          while (i < lines.length && !lines[i].includes(delim)) i++;
+          while (i < top.length && !top[i].includes(delim)) i++;
         }
       }
       continue;
     }
     out.push(line);
   }
-  return out.join('\n');
+  return [...out, ...rest].join('\n');
 }
 
 /** Insert the managed block at top level: after leading comments, before the first [table]. */
 function insertConfigBlock(text, block) {
-  const lines = String(text || '').split(/\r?\n/);
-  let idx = lines.findIndex((l) => /^\s*\[/.test(l));
-  if (idx < 0) idx = lines.length;
+  const { top, rest, headerIndex } = splitTopLevel(text);
+  let idx = headerIndex;
   // Walk back over blank lines right before the table so the block sits cleanly above it.
-  while (idx > 0 && lines[idx - 1].trim() === '') idx--;
-  const before = lines.slice(0, idx).join('\n').replace(/\s+$/, '');
-  const after = lines.slice(idx).join('\n').replace(/^\n+/, '').replace(/\s+$/, '');
+  while (idx > 0 && top[idx - 1].trim() === '') idx--;
+  const before = top.slice(0, idx).join('\n').replace(/\s+$/, '');
+  const after = [...top.slice(idx), ...rest].join('\n').replace(/^\n+/, '').replace(/\s+$/, '');
   return [before, block, after].filter((x) => x !== '').join('\n\n') + '\n';
 }
 
@@ -229,8 +278,9 @@ export function unsetSystemLayer(options = {}) {
 }
 
 function readKeyValue(text, key) {
+  const topText = splitTopLevel(text).top.join('\n');
   const re = new RegExp(`^[ \\t]*${escapeRe(key)}[ \\t]*=[ \\t]*(.*)$`, 'm');
-  const m = String(text || '').match(re);
+  const m = topText.match(re);
   if (!m) return { present: false, value: '' };
   let raw = m[1].trim();
   if ((raw.startsWith("'") && raw.endsWith("'")) || (raw.startsWith('"') && raw.endsWith('"'))) {

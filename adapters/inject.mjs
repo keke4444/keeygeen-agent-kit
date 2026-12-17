@@ -51,7 +51,17 @@ function readRule(name) {
 }
 
 export function listPresets() {
-  return Object.entries(PRESETS).map(([id, p]) => ({ id, ...p }));
+  return Object.entries(PRESETS).map(([id, p]) => {
+    let label = p.label;
+    // Keep displayed sizes in sync with the actual assembled bytes (KiB).
+    if (/\d+(?:\.\d+)?KB/.test(label)) {
+      try {
+        const kb = (Buffer.byteLength(buildRuleText(id), 'utf8') / 1024).toFixed(1);
+        label = label.replace(/\d+(?:\.\d+)?KB/, `${kb}KB`);
+      } catch { /* keep static label if assembly fails */ }
+    }
+    return { id, ...p, label };
+  });
 }
 
 export function resolvePreset(name) {
@@ -115,10 +125,14 @@ export function wrapBlock(body) {
 export function stripBlock(text) {
   let out = String(text || '');
   for (const [b, e] of [[MARKERS.begin, MARKERS.end], [MARKERS.legacyBegin, MARKERS.legacyEnd]]) {
-    const re = new RegExp(escapeRe(b) + '[\\s\\S]*?' + escapeRe(e) + '\\n?', 'g');
+    // An unterminated begin marker consumes through end-of-file, otherwise a
+    // rewrite would leave the orphan marker behind and stack a second block.
+    const re = new RegExp(escapeRe(b) + '[\\s\\S]*?' + escapeRe(e) + '\\n?|' + escapeRe(b) + '[\\s\\S]*$', 'g');
     out = out.replace(re, '');
   }
-  return out.replace(/\n{3,}/g, '\n\n').trim();
+  // Only trim whitespace where the block was (at the end); leave interior
+  // spacing and all content outside the marker block untouched.
+  return out.replace(/\s+$/, '');
 }
 
 function escapeRe(s) {

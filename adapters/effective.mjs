@@ -10,7 +10,9 @@ import path from 'node:path';
 import os from 'node:os';
 import { inspectSystemLayer, agentsFile as codexAgentsFile } from './codex.mjs';
 
-const HOME = (process.env.USERPROFILE || process.env.HOME || '').replace(/\\/g, '/');
+function home() {
+  return (process.env.HOME || process.env.USERPROFILE || '').replace(/\\/g, '/');
+}
 
 /** Walk up from startDir and return the first directory that has a rule file */
 export function findRuleRoot(startDir, names = ['AGENTS.md', 'CLAUDE.md', 'AGENTS.local.md', 'CLAUDE.local.md']) {
@@ -31,26 +33,35 @@ export function findRuleRoot(startDir, names = ['AGENTS.md', 'CLAUDE.md', 'AGENT
   return null;
 }
 
-/** The DSH home directory and shared agents root (resolved the same way as @deepseek-ai/dsh-home-paths) */
-const DSH_HOME = (process.env.DSH_HOME || `${HOME}/.dsh`).replace(/\\/g, '/');
+/** The DSH home directory (resolved the same way as @deepseek-ai/dsh-home-paths) */
+function dshHome() {
+  return (process.env.DSH_HOME || `${home()}/.dsh`).replace(/\\/g, '/');
+}
 /** OpenCode reads global config from $XDG_CONFIG_HOME/opencode */
-const XDG_CONFIG_HOME = (process.env.XDG_CONFIG_HOME || `${HOME}/.config`).replace(/\\/g, '/');
+function xdgConfigHome() {
+  return (process.env.XDG_CONFIG_HOME || `${home()}/.config`).replace(/\\/g, '/');
+}
 /** Hermes Agent home */
-const HERMES_HOME = (process.env.HERMES_HOME || `${HOME}/.hermes`).replace(/\\/g, '/');
+function hermesHome() {
+  return (process.env.HERMES_HOME || `${home()}/.hermes`).replace(/\\/g, '/');
+}
 /** Trae product data folder: .trae-cn for the CN build, .trae for the international one */
-const TRAE_HOME = fs.existsSync(`${HOME}/.trae-cn`) ? `${HOME}/.trae-cn` : `${HOME}/.trae`;
-const AGENTS_HOME = (process.env.DSH_AGENTS_HOME || `${HOME}/.agents`).replace(/\\/g, '/');
+function traeHome() {
+  const h = home();
+  return fs.existsSync(`${h}/.trae-cn`) ? `${h}/.trae-cn` : `${h}/.trae`;
+}
 
 /** Detect which agents are running locally (by the existence of their config directories) */
 export function detectAgents() {
+  const h = home();
   const checks = [
-    { id: 'dsh', label: 'DSH', dirs: [DSH_HOME] },
-    { id: 'claude', label: 'Claude Code', dirs: [`${HOME}/.claude`] },
-    { id: 'codex', label: 'Codex', dirs: [`${HOME}/.codex`] },
-    { id: 'cursor', label: 'Cursor', dirs: [`${HOME}/.cursor`] },
-    { id: 'qwen', label: 'Qwen Code', dirs: [`${HOME}/.qwen`] },
-    { id: 'gemini', label: 'Gemini CLI', dirs: [`${HOME}/.gemini`] },
-    { id: 'pane', label: 'Pane', dirs: [`${HOME}/.pane`] },
+    { id: 'dsh', label: 'DSH', dirs: [dshHome()] },
+    { id: 'claude', label: 'Claude Code', dirs: [`${h}/.claude`] },
+    { id: 'codex', label: 'Codex', dirs: [`${h}/.codex`] },
+    { id: 'cursor', label: 'Cursor', dirs: [`${h}/.cursor`] },
+    { id: 'qwen', label: 'Qwen Code', dirs: [`${h}/.qwen`] },
+    { id: 'gemini', label: 'Gemini CLI', dirs: [`${h}/.gemini`] },
+    { id: 'pane', label: 'Pane', dirs: [`${h}/.pane`] },
   ];
   const out = [];
   for (const c of checks) {
@@ -72,12 +83,14 @@ export function detectAgents() {
  * @returns { effective: boolean, reason: string, hint: string }
  */
 export function checkEffectiveness({ cwd, scope, host, file }) {
+  const h = home();
   const agents = detectAgents();
   const agentIds = agents.map((a) => a.id);
 
   // Project-level injection: check whether the file is on a path the agent searches
   if (scope === 'project') {
-    const under = path.resolve(file).toLowerCase().startsWith(path.resolve(cwd).toLowerCase());
+    const rel = path.relative(path.resolve(cwd), path.resolve(file));
+    const under = rel !== '' && !rel.startsWith('..') && !path.isAbsolute(rel);
     if (!under) {
       return {
         effective: false,
@@ -132,32 +145,32 @@ export function checkEffectiveness({ cwd, scope, host, file }) {
 
   // User-level injection: the key question is whether the current agent reads this file
   const userRuleFile = {
-    dsh: `${DSH_HOME}/AGENTS.md`,
-    claude: `${HOME}/.claude/CLAUDE.md`,
-    codex: `${HOME}/.codex/AGENTS.md`,
-    qwen: `${HOME}/.qwen/QWEN.md`,
-    gemini: `${HOME}/.gemini/GEMINI.md`,
-    cursor: `${HOME}/.cursor/AGENTS.md`,
-    agentsmd: `${HOME}/AGENTS.md`,
-    cline: `${HOME}/.clinerules`,
-    aider: `${HOME}/.aider.conf.yml`,
-    continue: `${HOME}/.continue/rules/purge.md`,
-    workbuddy: `${HOME}/.codebuddy/CODEBUDDY.md`,
-    zcode: `${HOME}/.zcode/AGENTS.md`,
-    opencode: `${XDG_CONFIG_HOME}/opencode/AGENTS.md`,
-    hermes: `${HERMES_HOME}/SOUL.md`,
-    trae: `${TRAE_HOME}/user_rules.md`,
-    copilot: `${HOME}/.copilot/copilot-instructions.md`,
-    windsurf: `${HOME}/.codeium/windsurf/memories/global_rules.md`,
-    kiro: `${HOME}/.kiro/steering/purge.md`,
-    junie: `${HOME}/.junie/AGENTS.md`,
-    amp: `${XDG_CONFIG_HOME}/amp/AGENTS.md`,
-    goose: `${XDG_CONFIG_HOME}/goose/AGENTS.md`,
-    zed: `${XDG_CONFIG_HOME}/zed/AGENTS.md`,
-    crush: `${XDG_CONFIG_HOME}/crush/CRUSH.md`,
-    droid: `${HOME}/.factory/AGENTS.md`,
-    roo: `${HOME}/.roo/rules/purge.md`,
-    kilo: `${XDG_CONFIG_HOME}/kilo/AGENTS.md`,
+    dsh: `${dshHome()}/AGENTS.md`,
+    claude: `${h}/.claude/CLAUDE.md`,
+    codex: `${h}/.codex/AGENTS.md`,
+    qwen: `${h}/.qwen/QWEN.md`,
+    gemini: `${h}/.gemini/GEMINI.md`,
+    cursor: `${h}/.cursor/AGENTS.md`,
+    agentsmd: `${h}/AGENTS.md`,
+    cline: `${h}/.clinerules`,
+    aider: `${h}/.aider.conf.yml`,
+    continue: `${h}/.continue/rules/purge.md`,
+    workbuddy: `${h}/.codebuddy/CODEBUDDY.md`,
+    zcode: `${h}/.zcode/AGENTS.md`,
+    opencode: `${xdgConfigHome()}/opencode/AGENTS.md`,
+    hermes: `${hermesHome()}/SOUL.md`,
+    trae: `${traeHome()}/user_rules.md`,
+    copilot: `${h}/.copilot/copilot-instructions.md`,
+    windsurf: `${h}/.codeium/windsurf/memories/global_rules.md`,
+    kiro: `${h}/.kiro/steering/purge.md`,
+    junie: `${h}/.junie/AGENTS.md`,
+    amp: `${xdgConfigHome()}/amp/AGENTS.md`,
+    goose: `${xdgConfigHome()}/goose/AGENTS.md`,
+    zed: `${xdgConfigHome()}/zed/AGENTS.md`,
+    crush: `${xdgConfigHome()}/crush/CRUSH.md`,
+    droid: `${h}/.factory/AGENTS.md`,
+    roo: `${h}/.roo/rules/purge.md`,
+    kilo: `${xdgConfigHome()}/kilo/AGENTS.md`,
   }[host];
 
   if (!userRuleFile) {
@@ -176,7 +189,7 @@ export function checkEffectiveness({ cwd, scope, host, file }) {
   if (host === 'agentsmd' && agentIds.includes('dsh')) {
     return {
       effective: false,
-      reason: `Wrote ${HOME}/AGENTS.md, but the DSH user-level rule file is ${DSH_HOME}/AGENTS.md; DSH does not read ~/AGENTS.md`,
+      reason: `Wrote ${h}/AGENTS.md, but the DSH user-level rule file is ${dshHome()}/AGENTS.md; DSH does not read ~/AGENTS.md`,
       hint: 'Use --host dsh --scope user; for project level use --host agentsmd --scope project',
     };
   }
@@ -198,7 +211,7 @@ export function checkEffectiveness({ cwd, scope, host, file }) {
   if (host === 'dsh') {
     return {
       effective: true,
-      reason: `The DSH user-level rule file is ${DSH_HOME}/AGENTS.md (USER_GLOBAL_FILE of agent-instructions)`,
+      reason: `The DSH user-level rule file is ${dshHome()}/AGENTS.md (USER_GLOBAL_FILE of agent-instructions)`,
       hint: 'Takes effect for new sessions; an already-open session must start a new turn or re-read the file',
     };
   }
@@ -214,6 +227,7 @@ export function checkEffectiveness({ cwd, scope, host, file }) {
  * Generate the "where to inject" recommendation.
  */
 export function suggestTarget(cwd) {
+  const h = home();
   const agents = detectAgents();
   const found = findRuleRoot(cwd);
   const lines = [];
@@ -228,11 +242,11 @@ export function suggestTarget(cwd) {
   lines.push('');
 
   if (agents.some((a) => a.id === 'dsh')) {
-    lines.push(`→ DSH user level reads ${DSH_HOME}/AGENTS.md (USER_GLOBAL_FILE of agent-instructions)`);
+    lines.push(`→ DSH user level reads ${dshHome()}/AGENTS.md (USER_GLOBAL_FILE of agent-instructions)`);
     lines.push(`   suggested: node cli/purge.mjs install --host dsh --scope user`);
     lines.push('→ DSH project level searches AGENTS.md / CLAUDE.md upward from cwd (stops at .git)');
     lines.push(`   suggested: cd "${cwd}" && node cli/purge.mjs install --host agentsmd --scope project`);
-    lines.push(`   note: DSH does not read ${HOME}/AGENTS.md (that is a generic convention file; the DSH user-level root is under $DSH_HOME)`);
+    lines.push(`   note: DSH does not read ${h}/AGENTS.md (that is a generic convention file; the DSH user-level root is under $DSH_HOME)`);
   }
   if (agents.some((a) => a.id === 'claude')) {
     lines.push('→ Claude Code reads ~/.claude/CLAUDE.md (user level) + the project CLAUDE.md');

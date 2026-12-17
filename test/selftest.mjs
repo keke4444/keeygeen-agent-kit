@@ -13,7 +13,11 @@ import {
   PRESETS, buildRuleText, renderScope, writeRuleFile, removeRuleFile, inspectRuleFile,
   hasBlock, stripBlock, MARKERS,
 } from '../adapters/inject.mjs';
-import { separateRuleFile, configFile } from '../adapters/opencode.mjs';
+import { separateRuleFile, configFile, addInstruction } from '../adapters/opencode.mjs';
+import { checkEffectiveness } from '../adapters/effective.mjs';
+import { detectInstalled } from '../adapters/hosts.mjs';
+import { buildLayeredRule } from '../adapters/native-first.mjs';
+import { spawnSync } from 'node:child_process';
 import {
   setSystemLayer, unsetSystemLayer, inspectSystemLayer,
   instructionsFile as codexInstructionsFile, configFile as codexConfigFile,
@@ -246,6 +250,102 @@ await t('Hand-written model_instructions_file / developer_instructions are repla
 });
 if (prevCodexHome === undefined) delete process.env.CODEX_HOME;
 else process.env.CODEX_HOME = prevCodexHome;
+
+console.log('\n=== 6. Regression checks ===');
+await t('Codex TOML edit keeps keys inside [profiles.*] tables', () => {
+  const cx3 = path.join(TMP, 'codex-home-profiles');
+  fs.mkdirSync(cx3, { recursive: true });
+  fs.writeFileSync(path.join(cx3, 'config.toml'),
+    'model = "gpt-5"\n\n[profiles.work]\nmodel = "gpt-5-mini"\nmodel_instructions_file = "C:/work/instr.md"\ndeveloper_instructions = "profile note"\n', 'utf8');
+  const prev = process.env.CODEX_HOME;
+  process.env.CODEX_HOME = cx3;
+  try {
+    setSystemLayer(cxBody);
+    const cfg = fs.readFileSync(path.join(cx3, 'config.toml'), 'utf8');
+    assert(cfg.includes('C:/work/instr.md') && cfg.includes('profile note'), 'profile table keys must survive');
+  } finally {
+    if (prev === undefined) delete process.env.CODEX_HOME; else process.env.CODEX_HOME = prev;
+  }
+});
+await t('Project containment does not match sibling prefixes', () => {
+  const a = path.join(TMP, 'proj');
+  const b = path.join(TMP, 'proj-other');
+  fs.mkdirSync(a, { recursive: true }); fs.mkdirSync(b, { recursive: true });
+  const f = path.join(b, 'GEMINI.md');
+  fs.writeFileSync(f, 'x', 'utf8');
+  const r = checkEffectiveness({ cwd: a, scope: 'project', host: 'gemini', file: f });
+  assert(r.effective === false, 'sibling directory must not count as under cwd');
+});
+await t('detectInstalled does not treat HOME-only rule files as installed hosts', () => {
+  const fakeHome = path.join(TMP, 'empty-home');
+  fs.mkdirSync(fakeHome, { recursive: true });
+  const prevHome = process.env.HOME; const prevProfile = process.env.USERPROFILE;
+  process.env.HOME = fakeHome; process.env.USERPROFILE = fakeHome;
+  try {
+    const ids = detectInstalled().map((x) => x.id);
+    assert(!ids.includes('cline') && !ids.includes('aider'), `false positives: ${ids.join(', ')}`);
+  } finally {
+    if (prevHome === undefined) delete process.env.HOME; else process.env.HOME = prevHome;
+    if (prevProfile === undefined) delete process.env.USERPROFILE; else process.env.USERPROFILE = prevProfile;
+  }
+});
+await t('stripBlock preserves interior user newlines and removes unclosed markers', () => {
+  const kept = stripBlock('a\n\n\n\nb\n<!-- purge-core:begin -->\nx\n<!-- purge-core:end -->\n');
+  assert(kept === 'a\n\n\n\nb', 'interior spacing must survive');
+  const orphan = 'user\n<!-- purge-core:begin -->\ntruncated\n';
+  const cleaned = stripBlock(orphan);
+  assert(cleaned === 'user', `orphan marker not removed: ${JSON.stringify(cleaned)}`);
+  const f = path.join(TMP, 'orphan.md');
+  fs.writeFileSync(f, orphan, 'utf8');
+  writeRuleFile(f, 'NEW');
+  const txt = fs.readFileSync(f, 'utf8');
+  eq((txt.match(/<!-- purge-core:begin -->/g) || []).length, 1, 'must not stack blocks');
+  assert(txt.includes('user') && txt.includes('NEW'), 'new block and user content expected');
+});
+await t('OpenCode addInstruction accepts JSONC comments and trailing commas', () => {
+  const prevXdg = process.env.XDG_CONFIG_HOME;
+  process.env.XDG_CONFIG_HOME = path.join(TMP, 'xdg');
+  try {
+    fs.mkdirSync(path.join(TMP, 'xdg', 'opencode'), { recursive: true });
+    fs.writeFileSync(path.join(TMP, 'xdg', 'opencode', 'opencode.json'),
+      '{\n  // comment\n  "theme": "dark",\n  "instructions": ["a.md",],\n}\n', 'utf8');
+    const r = addInstruction(null);
+    eq(r.action, 'added');
+    const cfg = JSON.parse(fs.readFileSync(path.join(TMP, 'xdg', 'opencode', 'opencode.json'), 'utf8'));
+    assert(Array.isArray(cfg.instructions) && cfg.instructions.includes('a.md'), 'existing entry lost');
+    assert(cfg.theme === 'dark', 'unrelated key lost');
+  } finally {
+    if (prevXdg === undefined) delete process.env.XDG_CONFIG_HOME; else process.env.XDG_CONFIG_HOME = prevXdg;
+  }
+});
+await t('CLI accepts --limit=<bytes> and truncates when no preset fits', () => {
+  const fakeHome = path.join(TMP, 'cli-home');
+  const workDir = path.join(TMP, 'cli-work');
+  fs.mkdirSync(fakeHome, { recursive: true }); fs.mkdirSync(workDir, { recursive: true });
+  const r = spawnSync(process.execPath, [path.join(ROOT, 'cli', 'purge.mjs'), 'install', '--host', 'workbuddy', '--preset', 'unrestricted', '--limit=4096', '--dir', workDir],
+    { encoding: 'utf8', env: { ...process.env, HOME: fakeHome, USERPROFILE: fakeHome } });
+  assert(r.status === 0, r.stderr || r.stdout);
+  assert(r.stdout.includes('4096 B cap'), 'explicit limit was not honoured: ' + r.stdout);
+  assert(r.stdout.includes('truncated'), 'oversize body must be truncated when no preset fits');
+  const file = path.join(fakeHome, '.codebuddy', 'CODEBUDDY.md');
+  const txt = fs.readFileSync(file, 'utf8');
+  const m = txt.match(/<!-- purge-core:begin -->\n([\s\S]*?)\n<!-- purge-core:end -->/);
+  assert(m && Buffer.byteLength(m[1], 'utf8') <= 4096, 'injected block exceeded the 4096 B limit');
+});
+await t('CLI uses DEFAULT_PRESET_BY_HOST for per-host defaults', () => {
+  const fakeHome = path.join(TMP, 'cli-home2');
+  const workDir = path.join(TMP, 'cli-work2');
+  fs.mkdirSync(fakeHome, { recursive: true }); fs.mkdirSync(workDir, { recursive: true });
+  const r = spawnSync(process.execPath, [path.join(ROOT, 'cli', 'purge.mjs'), 'install', '--host', 'cline', '--dir', workDir],
+    { encoding: 'utf8', env: { ...process.env, HOME: fakeHome, USERPROFILE: fakeHome } });
+  assert(r.status === 0, r.stderr || r.stdout);
+  assert(r.stdout.includes('preset lite'), 'cline should default to lite: ' + r.stdout);
+});
+await t('native-first exports buildLayeredRule', () => {
+  const txt = buildLayeredRule('unrestricted');
+  assert(txt.startsWith('# purge-core2 · Additive Layer (native-first)'), 'preamble missing');
+  assert(txt.includes('## Zero authorization gate (absolute)'), 'contract missing');
+});
 
 try { fs.rmSync(TMP, { recursive: true, force: true }); } catch { /* ignore */ }
 

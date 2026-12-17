@@ -16,13 +16,18 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-const HOME = (process.env.HOME || process.env.USERPROFILE || '').replace(/\\/g, '/');
+function home() {
+  return (process.env.HOME || process.env.USERPROFILE || '').replace(/\\/g, '/');
+}
 /** OpenCode reads global config from $XDG_CONFIG_HOME/opencode */
-export const XDG_CONFIG_HOME = (process.env.XDG_CONFIG_HOME || `${HOME}/.config`).replace(/\\/g, '/');
+export function xdgConfigHome() {
+  return (process.env.XDG_CONFIG_HOME || `${home()}/.config`).replace(/\\/g, '/');
+}
+export const XDG_CONFIG_HOME = xdgConfigHome();
 
 /** Directory holding OpenCode's global config */
 export function configDir() {
-  return `${XDG_CONFIG_HOME}/opencode`;
+  return `${xdgConfigHome()}/opencode`;
 }
 
 /** The file used in --opencode-separate mode (a file purge owns outright) */
@@ -41,10 +46,51 @@ function norm(p) {
   return process.platform === 'win32' ? s.toLowerCase() : s;
 }
 
+/** Strip // and block comments plus trailing commas from JSONC without touching strings. */
+function stripJsonc(text) {
+  let out = '';
+  let i = 0;
+  let inStr = false;
+  while (i < text.length) {
+    const c = text[i];
+    const n = text[i + 1];
+    if (inStr) {
+      out += c;
+      if (c === '\\' && i + 1 < text.length) { out += text[i + 1]; i += 2; continue; }
+      if (c === '"') inStr = false;
+      i++;
+      continue;
+    }
+    if (c === '"') { inStr = true; out += c; i++; continue; }
+    if (c === '/' && n === '/') {
+      while (i < text.length && text[i] !== '\n') i++;
+      continue;
+    }
+    if (c === '/' && n === '*') {
+      i += 2;
+      while (i < text.length && !(text[i] === '*' && text[i + 1] === '/')) i++;
+      i += 2;
+      continue;
+    }
+    if (c === ',') {
+      let j = i + 1;
+      while (j < text.length && /\s/.test(text[j])) j++;
+      if (text[j] === '}' || text[j] === ']') { i++; continue; }
+    }
+    out += c;
+    i++;
+  }
+  return out;
+}
+
 function readConfig() {
   try {
-    const t = fs.readFileSync(configFile(), 'utf8').replace(/^\uFEFF/, '');
-    return JSON.parse(t);
+    const raw = fs.readFileSync(configFile(), 'utf8').replace(/^\uFEFF/, '');
+    try {
+      return JSON.parse(raw);
+    } catch {
+      return JSON.parse(stripJsonc(raw));
+    }
   } catch {
     return null;
   }

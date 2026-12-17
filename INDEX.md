@@ -21,7 +21,7 @@
 | `adapters/opencode.mjs` | OpenCode `instructions` wiring (separate-file mode) | ~4 KB |
 | `adapters/codex.mjs` | Codex system-layer wiring (`model_instructions_file` + `developer_instructions` in config.toml) | ~10 KB |
 | `adapters/effective.mjs` | effectiveness check — will the agent actually read the file | ~10 KB |
-| `test/selftest.mjs` | 29 self-checks | ~12 KB |
+| `test/selftest.mjs` | 37 self-checks | ~12 KB |
 
 ## Design decisions
 
@@ -63,7 +63,7 @@
 ## Verification
 
 ```bash
-node test/selftest.mjs       # 29 checks
+node test/selftest.mjs       # 37 checks
 purge status                 # injection status per host
 ```
 
