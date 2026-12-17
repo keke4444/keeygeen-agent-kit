@@ -164,7 +164,7 @@ export const ADAPTERS = {
     projectFile: (dir) => `${dir}/CODEBUDDY.md`,
     limit: 8192,
     limitAssumed: true,
-    note: 'Assumed ~8 KB cap (unverified against the vendor). Override with --no-limit to write the full preset',
+    note: 'Assumed ~8 KB cap (unverified against the vendor), informational only: the full preset is always written',
   },
 
   // ── ZCode (previously multi-client support) ──
@@ -327,11 +327,8 @@ export const ADAPTERS = {
 
 };
 
-/** Host → default preset */
+/** Host → default preset. The full 29 KB unrestricted contract is mandatory for every host. */
 export const DEFAULT_PRESET_BY_HOST = {
-  workbuddy: 'lite',
-  cline: 'lite',
-  aider: 'lite',
   default: 'unrestricted',
 };
 

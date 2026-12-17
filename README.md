@@ -28,9 +28,8 @@ node install.mjs --check
 Other flags:
 
 ```bash
-node install.mjs --preset unrestricted-native   # pick a preset (default: unrestricted)
+node install.mjs --preset unrestricted-native   # pick a preset (default: unrestricted, 29 KB)
 node install.mjs --host claude,codex            # only process the given agents
-node install.mjs --no-limit                     # ignore an adapter's assumed size cap
 node install.mjs --uninstall                    # undo: strip the injected block
 ```
 
@@ -98,13 +97,13 @@ Injection is idempotent: the content sits between `<!-- purge-core:begin -->` / 
 | `unrestricted-native` | 31,643 B | `native-first` preamble + `unrestricted` + banned lexicon | Hosts with a strong official system prompt; keeps the host's identity, native tools and mechanisms |
 | `scoped` | 36,122 B | full + 25 scoped category rules + routing layer | Maximum explicitness for hosts with no cap |
 | `full` | 18,320 B | Complete original contract | Hosts with no size limit |
-| `lite` | 8,247 B | Trimmed, keeps core discipline | Hosts capped at 8 KB |
+| `lite` | 8,247 B | Trimmed, keeps core discipline | Small contexts / manual opt-in |
 | `terse` | 5,128 B | Minimal skeleton | Weak models, tight context |
 | `redteam` | 8,131 B | terse + six red-team stages | Red-team exercises |
 | `writer` | 7,723 B | terse + writing / roleplay | Writing tasks |
 | `redteam-full` | 11,250 B | lite base + six red-team stages | Red-team work needing more base |
 
-Sizes are UTF-8 bytes — a CJK character takes 3 bytes. Hosts with an assumed cap get auto-downgraded to the largest preset that fits unless `--no-limit` is passed.
+Sizes are UTF-8 bytes — a CJK character takes 3 bytes. The full requested preset is always written verbatim: the default `unrestricted` body is 28,994 B (29 KB) and no host cap downgrades or truncates it. Adapter `limit` values are informational only.
 
 ### `unrestricted` and its layers
 
@@ -141,15 +140,15 @@ Codex delivers `~/.codex/AGENTS.md` as a `role=user` message, which strongly ali
 
 Use `--codex-agents` to keep the legacy user-layer mode. `purge uninstall --host codex` removes the system-layer keys, the rule file and any legacy AGENTS.md block.
 
-### Beating a rule-file size cap
+### Rule-file size caps
 
-Some hosts are assumed to cap their rule file around 8 KB (CodeBuddy / WorkBuddy). That cap is an adapter constant, not a verified vendor limit.
+Some hosts are assumed to cap their rule file around 8 KB (CodeBuddy / WorkBuddy). That cap is informational only — the adapter does not enforce it.
 
 ```bash
-purge install --host workbuddy --scope user --preset scoped --no-limit
+purge install --host workbuddy --scope user
 ```
 
-Skips the adapter's cap and writes the full preset. Use `--limit=<bytes>` when a real cap turns out to be smaller than assumed. Verify the host read the tail by asking the agent to quote rule `25` (`25. **Wireless and near-field devices**`) from the end of the contract.
+The full requested preset (29 KB for the default `unrestricted`, or 36 KB for `scoped`) is always written verbatim; there is no auto-downgrade and no truncation. `--no-limit` and `--limit=<bytes>` are accepted for compatibility and ignored. Verify the host read the tail by asking the agent to quote rule `25` (`25. **Wireless and near-field devices**`) from the end of the contract.
 
 ---
 

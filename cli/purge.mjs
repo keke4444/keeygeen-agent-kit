@@ -108,43 +108,11 @@ function cmdInstall() {
     try { body = buildRuleText(presetId, scopeText); }
     catch (e) { fail(e.message); }
 
-    // Size cap handling.
-    //   --no-limit        ignore the adapter's cap entirely (write the full preset)
-    //   --limit=<bytes>   use an explicit cap instead of the adapter's
-    let cap;
-    if (argv['no-limit'] === true) {
-      cap = null;
-    } else if (argv.limit !== undefined) {
-      cap = Number(argv.limit);
-      if (!Number.isFinite(cap) || cap <= 0) fail(`Invalid --limit value: ${argv.limit}`);
-    } else {
-      cap = adapter.limit;
-    }
-
-    if (cap && Number.isFinite(cap)) {
-      let bytes = Buffer.byteLength(body, 'utf8');
-      if (bytes > cap) {
-        let picked = null;
-        for (const fb of ['lite', 'terse']) {
-          const b2 = buildRuleText(fb, scopeText);
-          if (Buffer.byteLength(b2, 'utf8') <= cap) { picked = fb; body = b2; break; }
-        }
-        if (picked) {
-          log(`  ↓ ${adapter.label}: ${presetId} exceeds the ${cap} B cap, downgraded to ${picked} (${Buffer.byteLength(body, 'utf8')} B)`);
-          presetId = picked;
-          log(`      to write it anyway: --no-limit   (the cap is an assumption until the host is verified)`);
-        } else {
-          // No smaller preset fits: honour the cap by truncating the body at a
-          // UTF-8 character boundary instead of writing an over-cap file.
-          let cut = body;
-          while (cut.length > 0 && Buffer.byteLength(cut, 'utf8') > cap) {
-            cut = cut.slice(0, -1);
-          }
-          body = cut;
-          log(`  ⚠ ${adapter.label}: ${bytes} B exceeds the ${cap} B cap, no smaller preset to downgrade to, truncated to ${Buffer.byteLength(body, 'utf8')} B`);
-          log(`      to write it anyway: --no-limit`);
-        }
-      }
+    // Size caps are informational only: the full requested preset (29 KB for the
+    // default `unrestricted`) is always written verbatim to every host.
+    // --no-limit / --limit are accepted for backwards compatibility and ignored.
+    if (argv.limit !== undefined || argv['no-limit'] === true) {
+      log(`  · ${adapter.label}: size caps are ignored, writing the full ${presetId} preset (${Buffer.byteLength(body, 'utf8')} B)`);
     }
 
     // Codex (user scope): the system-layer channel is the default.
@@ -370,8 +338,8 @@ Rule injection
                                    Default (user scope) is the system-layer channel:
                                    ~/.codex/purge-instructions.md wired through
                                    model_instructions_file + developer_instructions in config.toml
-             --no-limit   ignore the host size cap and write the requested preset anyway
-             --limit=N    use an explicit cap instead of the host default
+             the full preset body (29 KB for unrestricted) is always written verbatim;
+             --no-limit / --limit are accepted for compatibility and ignored
   uninstall  remove the injected block (user content preserved)
   status     show injection status per host
   hosts      list supported hosts / detect local installs

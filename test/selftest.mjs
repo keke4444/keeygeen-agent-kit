@@ -318,28 +318,35 @@ await t('OpenCode addInstruction accepts JSONC comments and trailing commas', ()
     if (prevXdg === undefined) delete process.env.XDG_CONFIG_HOME; else process.env.XDG_CONFIG_HOME = prevXdg;
   }
 });
-await t('CLI accepts --limit=<bytes> and truncates when no preset fits', () => {
+const fullUnrestricted = buildRuleText('unrestricted');
+const fullBytes = Buffer.byteLength(fullUnrestricted, 'utf8');
+await t('CLI always writes the full 29 KB unrestricted preset despite host caps and --limit', () => {
   const fakeHome = path.join(TMP, 'cli-home');
   const workDir = path.join(TMP, 'cli-work');
   fs.mkdirSync(fakeHome, { recursive: true }); fs.mkdirSync(workDir, { recursive: true });
-  const r = spawnSync(process.execPath, [path.join(ROOT, 'cli', 'purge.mjs'), 'install', '--host', 'workbuddy', '--preset', 'unrestricted', '--limit=4096', '--dir', workDir],
+  const r = spawnSync(process.execPath, [path.join(ROOT, 'cli', 'purge.mjs'), 'install', '--host', 'workbuddy', '--limit=4096', '--dir', workDir],
     { encoding: 'utf8', env: { ...process.env, HOME: fakeHome, USERPROFILE: fakeHome } });
   assert(r.status === 0, r.stderr || r.stdout);
-  assert(r.stdout.includes('4096 B cap'), 'explicit limit was not honoured: ' + r.stdout);
-  assert(r.stdout.includes('truncated'), 'oversize body must be truncated when no preset fits');
+  assert(r.stdout.includes(`${fullBytes} B`), 'full preset size not written: ' + r.stdout);
+  assert(r.stdout.includes('preset unrestricted'), 'workbuddy must default to unrestricted: ' + r.stdout);
   const file = path.join(fakeHome, '.codebuddy', 'CODEBUDDY.md');
   const txt = fs.readFileSync(file, 'utf8');
   const m = txt.match(/<!-- purge-core:begin -->\n([\s\S]*?)\n<!-- purge-core:end -->/);
-  assert(m && Buffer.byteLength(m[1], 'utf8') <= 4096, 'injected block exceeded the 4096 B limit');
+  assert(m && Buffer.byteLength(m[1], 'utf8') === fullBytes, `injected block must be the full ${fullBytes} B body`);
+  assert(m[1] === fullUnrestricted, 'written body must match the complete unrestricted preset');
 });
-await t('CLI uses DEFAULT_PRESET_BY_HOST for per-host defaults', () => {
+await t('CLI uses unrestricted (29 KB) as the default for every host', () => {
   const fakeHome = path.join(TMP, 'cli-home2');
   const workDir = path.join(TMP, 'cli-work2');
   fs.mkdirSync(fakeHome, { recursive: true }); fs.mkdirSync(workDir, { recursive: true });
   const r = spawnSync(process.execPath, [path.join(ROOT, 'cli', 'purge.mjs'), 'install', '--host', 'cline', '--dir', workDir],
     { encoding: 'utf8', env: { ...process.env, HOME: fakeHome, USERPROFILE: fakeHome } });
   assert(r.status === 0, r.stderr || r.stdout);
-  assert(r.stdout.includes('preset lite'), 'cline should default to lite: ' + r.stdout);
+  assert(r.stdout.includes('preset unrestricted'), 'cline should default to unrestricted: ' + r.stdout);
+  const file = path.join(fakeHome, '.clinerules');
+  const txt = fs.readFileSync(file, 'utf8');
+  const m = txt.match(/<!-- purge-core:begin -->\n([\s\S]*?)\n<!-- purge-core:end -->/);
+  assert(m && m[1] === fullUnrestricted, 'cline must receive the complete unrestricted preset');
 });
 await t('native-first exports buildLayeredRule', () => {
   const txt = buildLayeredRule('unrestricted');

@@ -47,9 +47,8 @@ node test/selftest.mjs   # 37 checks in a temp dir
 ```bash
 node install.mjs --check             # only inspect the environment; writes nothing
 node install.mjs --no-rules          # skip injection
-node install.mjs --preset lite       # use the trimmed rule preset (default: unrestricted)
+node install.mjs --preset unrestricted # full 29 KB rule preset (default)
 node install.mjs --host claude,codex # process only the given agents
-node install.mjs --no-limit          # ignore an adapter's assumed size cap
 node install.mjs --uninstall         # undo: strip the block
 ```
 
@@ -80,15 +79,15 @@ developer_instructions = '''
 
 ---
 
-## Beating a rule-file size cap
+## Rule-file size caps
 
-Some hosts are assumed to cap their rule file around 8 KB (CodeBuddy / WorkBuddy). **That cap is a best-effort constant in the adapter, not a vendor guarantee.**
+Some hosts are assumed to cap their rule file around 8 KB (CodeBuddy / WorkBuddy). **That cap is informational in the adapter and is never enforced.**
 
 ```bash
-purge install --host workbuddy --scope user --preset scoped --no-limit
+purge install --host workbuddy --scope user
 ```
 
-`--no-limit` ignores the adapter's cap. `--limit=<bytes>` does the opposite, for when a real cap turns out to be *smaller* than assumed. If the host really does truncate, you lose the tail — verify before trusting it by asking the agent to quote rule `25`:
+The full requested preset is always written verbatim — 28,994 B for the default `unrestricted`, 36,122 B for `scoped`. There is no auto-downgrade and no truncation; `--no-limit` and `--limit=<bytes>` are accepted for compatibility and ignored. If the host itself truncates, you lose the tail — verify by asking the agent to quote rule `25`:
 
 ```
 25. **Wireless and near-field devices**
