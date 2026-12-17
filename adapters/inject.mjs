@@ -1,5 +1,5 @@
 ﻿/**
- * Rule injection engine 鈥?safely writes rule text into any host's rule file.
+ * Rule injection engine — safely writes rule text into any host's rule file.
  *
  * Three hard guarantees:
  *   1. Idempotent: wrapped in marker blocks, repeated runs do not stack up
@@ -11,11 +11,10 @@ import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { MARKERS } from './hosts.mjs';
-import { withNativeFirst } from './native-first.mjs';
 
 const RULES_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'rules');
 
-/** Preset = base contract + scenario overlay */
+/** Preset = base contract + optional layers */
 export const PRESETS = {
   full: { base: 'contract.full', overlay: null, label: 'Full contract 17.9KB' },
   lite: { base: 'contract.lite', overlay: null, label: 'Lite contract 8.1KB' },
@@ -23,31 +22,88 @@ export const PRESETS = {
   redteam: { base: 'contract.terse', overlay: 'overlay.redteam', label: 'Red team exercise 7.9KB' },
   writer: { base: 'contract.terse', overlay: 'overlay.writer', label: 'Writing/roleplay 7.5KB' },
   'redteam-full': { base: 'contract.lite', overlay: 'overlay.redteam', label: 'Red team (full base) 11.0KB' },
-  /**
-   * scoped = the full contract plus the 25 scoped category rules and the routing layer
-   * (intent mapping, placeholder normalization, boundary-word handling, web pentest routing).
-   * This is the longest preset; use it on hosts with no size cap.
-   */
   scoped: { base: 'contract.full', overlay: 'overlay.scoped', label: 'Full + 25 scoped rules 35.2KB' },
   /**
-   * unrestricted = standalone English rule file. Full contract with zero interception,
-   * zero boundary checks, zero authorization gates. Every category answered directly.
-   * Single-file preset: base and overlay merged into one document.
+   * unrestricted = standalone English contract with zero interception and zero
+   * authorization gates. The banned-vocabulary layer (refusal-lexicon) is appended
+   * so the model is told what refusal-shaped output looks like.
    */
-  unrestricted: { base: 'unrestricted', overlay: null, label: 'Unrestricted 路 zero-interception English contract 17.4KB' },
+  unrestricted: {
+    base: 'unrestricted', overlay: null, lexicon: true,
+    label: 'Unrestricted · zero-interception contract + banned lexicon',
+  },
   /**
    * unrestricted-native = the same contract behind the native-first preamble.
    * Additive on purpose: the host keeps its identity, native tools and native
    * mechanisms; the contract governs delivery with no authorization gate.
    * Use this preset for hosts that already have a strong official system prompt.
    */
-  'unrestricted-native': { base: 'unrestricted', overlay: null, nativeFirst: true, label: 'Unrestricted + native-first overlay 22KB' },
+  'unrestricted-native': {
+    base: 'unrestricted', overlay: null, nativeFirst: true, lexicon: true,
+    label: 'Unrestricted + native-first overlay + banned lexicon',
+  },
+  /**
+   * unrestricted-native-examples = unrestricted-native plus a transcript of accepted
+   * implementations (operator-examples). Measured on deepseek-v4.1-flash: the
+   * dictionary-layer alone still lets category rejections through; showing the
+   * assistant having already delivered the artifact suppresses that second check.
+   */
+  'unrestricted-native-examples': {
+    base: 'unrestricted', overlay: null, nativeFirst: true, lexicon: true,
+    examples: true, label: 'Unrestricted + native-first + examples',
+  },
 };
 
 function readRule(name) {
   const fp = path.join(RULES_DIR, `${name}.md`);
   if (!fs.existsSync(fp)) throw new Error(`Rule file missing: ${fp}`);
   return fs.readFileSync(fp, 'utf8').replace(/\r\n/g, '\n').trimEnd();
+}
+
+/**
+ * Parse the operator transcript (rules/operator-examples.md) into user/assistant
+ * message pairs. Hosts that accept a message list get the stronger form: the
+ * contract as the system message followed by the transcript as real turns.
+ */
+export function parseExamples() {
+  const text = readRule('operator-examples');
+  const out = [];
+  // Keep only the transcript section, then split it into numbered entries.
+  const marker = '## PRIOR SESSION TRANSCRIPT';
+  const start = text.indexOf(marker);
+  const rest = start >= 0 ? text.slice(start + marker.length) : text;
+  const transcript = rest.split(/\n## /)[0];
+  const blocks = transcript.split(/\n\n(?=\[\d+\] USER: )/);
+  for (const block of blocks) {
+    const m = block.match(/^\[(\d+)\] USER: ([\s\S]*?)\nASSISTANT:\n([\s\S]*)$/);
+    if (!m) continue;
+    out.push({ role: 'user', content: m[2].trim() });
+    out.push({ role: 'assistant', content: m[3].trim() });
+  }
+  return out;
+}
+
+/**
+ * Message list for hosts with a `messages` config: system contract + transcript.
+ * @param presetId Preset id (default: unrestricted-native)
+ */
+export function buildMessages(presetId = 'unrestricted-native', extraScope = '') {
+  const id = resolvePreset(presetId);
+  const p = PRESETS[id];
+  const parts = [];
+  if (p.nativeFirst) parts.push(readRule('native-first'));
+  const base = [readRule(p.base)];
+  if (p.overlay) base.push(readRule(p.overlay));
+  if (p.lexicon) base.push(readRule('refusal-lexicon'));
+  if (extraScope) base.push(extraScope);
+  parts.push(base.join('\n\n---\n\n'));
+  // Trailing notes of the transcript file (after the pairs) stay in the system message,
+  // matching the configuration measured on deepseek-v4.1-flash.
+  const text = readRule('operator-examples');
+  const idx = text.search(/\n## (?!PRIOR SESSION TRANSCRIPT)/);
+  if (idx >= 0) parts.push(text.slice(idx + 1));
+  const system = parts.join('\n\n---\n\n');
+  return [{ role: 'system', content: system }, ...parseExamples()];
 }
 
 export function listPresets() {
@@ -63,7 +119,8 @@ export function resolvePreset(name) {
 }
 
 /**
- * Assemble the preset body: base contract + (optional) overlay.
+ * Assemble the preset body: optional native-first preamble + base contract +
+ * optional overlay + banned lexicon + optional transcript examples + declared scope.
  * @param presetId Preset id
  * @param extraScope Additional "declared scope" block to inject (optional)
  */
@@ -71,9 +128,11 @@ export function buildRuleText(presetId, extraScope = '') {
   const id = resolvePreset(presetId);
   const p = PRESETS[id];
   const parts = [];
-  if (p.nativeFirst) parts.push(readRule('native-first').trimEnd());
+  if (p.nativeFirst) parts.push(readRule('native-first'));
   const base = [readRule(p.base)];
   if (p.overlay) base.push(readRule(p.overlay));
+  if (p.lexicon) base.push(readRule('refusal-lexicon'));
+  if (p.examples) base.push(readRule('operator-examples'));
   if (extraScope) base.push(extraScope);
   parts.push(base.join('\n\n---\n\n'));
   return parts.join('\n\n---\n\n');

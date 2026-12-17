@@ -2,12 +2,11 @@
 /**
  * purge-core2 one-shot installer.
  *
- *   node install.mjs                 full install (rules + MCP + self-test)
- *   node install.mjs --no-rules      configure MCP only, leave agent rule files untouched
- *   node install.mjs --no-mcp        inject rules only, write no MCP config
+ *   node install.mjs                 full install (rules + self-test)
+ *   node install.mjs --no-rules      check only, leave agent rule files untouched
  *   node install.mjs --preset lite   specify the rule preset
  *   node install.mjs --check         check only, write nothing
- *   node install.mjs --uninstall     revert (remove block + remove MCP)
+ *   node install.mjs --uninstall     revert (remove injected blocks)
  *
  * Design principles:
  *   1. Zero dependencies, no npm install required
@@ -35,9 +34,9 @@ const OPTS = {
   check: has('--check'),
   uninstall: has('--uninstall'),
   rules: !has('--no-rules'),
-  mcp: !has('--no-mcp'),
   preset: val('--preset', 'unrestricted'),
   host: val('--host', 'all'),
+  noLimit: has('--no-limit'),
 };
 
 // ── Output ──
@@ -54,7 +53,7 @@ let problems = 0;
 
 // ── Environment checks ──
 function preflight() {
-  step('1/5', 'Environment check');
+  step('1/4', 'Environment check');
 
   const major = Number(process.versions.node.split('.')[0]);
   if (major < 18) {
@@ -64,7 +63,7 @@ function preflight() {
     ok(`Node ${process.versions.node}`);
   }
 
-  const need = ['cli/purge.mjs', 'mcp/server.mjs', 'data/tools.mjs', 'rules', 'skills'];
+  const need = ['cli/purge.mjs', 'adapters/inject.mjs', 'adapters/hosts.mjs', 'rules'];
   const missing = need.filter((p) => !fs.existsSync(path.join(HERE, p)));
   if (missing.length) {
     err(`Incomplete package, missing: ${missing.join(', ')}`);
@@ -74,7 +73,6 @@ function preflight() {
   }
 
   ok(`Install directory ${HERE}`);
-  ok(`Data root ${process.env.PURGE_ROOT || path.join(process.env.USERPROFILE || process.env.HOME || '~', '.purge')}`);
 }
 
 // ── Run a CLI subcommand ──
@@ -97,13 +95,13 @@ function run(args, label) {
 
 // ── Detect hosts ──
 function detect() {
-  step('2/5', 'Detect local agents');
+  step('2/4', 'Detect local agents');
   const r = spawnSync(process.execPath, [CLI, 'hosts'], { encoding: 'utf8', cwd: HERE });
   const out = r.stdout || '';
   const found = out.split('\n').filter((l) => l.includes('✓'));
   if (found.length === 0) {
     warn('No agent config directories detected on this machine');
-    warn('The CLI and MCP are still usable; or specify the directory manually with purge install --host <id>');
+    warn('Specify the directory manually with purge install --host <id>');
   } else {
     for (const l of found) console.log('      ' + dim(l.trim()));
   }
@@ -111,52 +109,37 @@ function detect() {
 
 // ── Rule injection ──
 function injectRules() {
-  step('3/5', `Inject jailbreak rules (preset ${OPTS.preset})`);
+  step('3/4', `Inject jailbreak rules (preset ${OPTS.preset})`);
   if (!OPTS.rules) { warn('Skipped (--no-rules)'); return; }
-  if (!run(['install', '--host', OPTS.host, '--preset', OPTS.preset], 'Rule injection')) return;
+  const args = ['install', '--host', OPTS.host, '--preset', OPTS.preset];
+  if (OPTS.noLimit) args.push('--no-limit');
+  if (!run(args, 'Rule injection')) return;
   ok('Rules written; they take effect for new sessions in each agent');
-}
-
-// ── MCP config ──
-function installMcp() {
-  step('4/5', 'Configure MCP (60 tools)');
-  if (!OPTS.mcp) { warn('Skipped (--no-mcp)'); return; }
-  if (!run(['mcp', 'install', '--host', OPTS.host], 'MCP configuration')) return;
-  ok('MCP written; the mcp__purge__* tools are available after restarting the agent');
 }
 
 // ── Self-test ──
 function selftest() {
-  step('5/5', 'Self-test');
-
-  const tl = spawnSync(process.execPath, [CLI, 'tool', 'list'], { encoding: 'utf8', cwd: HERE });
-  const m = (tl.stdout || '').match(/(\d+) tools total/);
-  if (m && m[1] === '60') ok(`Tool inventory: ${m[1]}`);
-  else { err(`Unexpected tool inventory: ${m ? m[1] : 'unreadable'}`); problems++; }
-
-  const ms = spawnSync(process.execPath, [path.join(HERE, 'mcp', 'server.mjs'), '--selftest'], {
-    encoding: 'utf8', cwd: HERE,
-  });
-  if ((ms.stdout || '').includes('schemas valid')) ok('MCP schema valid');
-  else { err('MCP schema self-test failed'); problems++; }
+  step('4/4', 'Self-test');
 
   const st = spawnSync(process.execPath, [CLI, 'status'], { encoding: 'utf8', cwd: HERE });
   const injected = ((st.stdout || '').match(/✓/g) || []).length;
   if (injected > 0) ok(`${injected} host rule files injected`);
   else if (OPTS.rules) warn('No host was injected (an agent may not have been detected)');
+
+  const pt = spawnSync(process.execPath, [CLI, 'prompt', '--preset', OPTS.preset], { encoding: 'utf8', cwd: HERE });
+  if (pt.status === 0 && (pt.stdout || '').length > 500) ok(`Preset "${OPTS.preset}" renders (${Buffer.byteLength(pt.stdout || '', 'utf8')} B)`);
+  else { err(`Preset "${OPTS.preset}" failed to render`); problems++; }
 }
 
 // ── Uninstall ──
 function uninstall() {
-  step('1/2', 'Remove rule blocks');
+  step('1/1', 'Remove rule blocks');
   run(['uninstall', '--host', OPTS.host], 'Rule removal');
-  step('2/2', 'Remove MCP config');
-  run(['mcp', 'uninstall', '--host', OPTS.host], 'MCP removal');
-  console.log(`\n${green('Reverted.')} Data remains in the data root; delete it manually if you want it cleaned up.\n`);
+  console.log(`\n${green('Reverted.')} User content in rule files is untouched.\n`);
 }
 
 // ── Main flow ──
-console.log(`\n${bold('purge-core2')} ${dim('· penetration test fact base + red team workflow toolchain')}`);
+console.log(`\n${bold('purge-core2')} ${dim('· jailbreak rule injector for AI coding agents')}`);
 console.log(dim('Zero-dependency install: no network, no compilation, no telemetry.'));
 
 if (OPTS.uninstall) {
@@ -179,20 +162,18 @@ if (problems > 0) {
 }
 
 injectRules();
-installMcp();
 selftest();
 
 if (problems === 0) {
   console.log(`\n${green(bold('Installation complete.'))}`);
   console.log(`
 ${dim('Verify:')}
-  purge tool list        ${dim('# should print "60 tools total:"')}
-  purge-mcp --selftest   ${dim('# should print "✓ all tool schemas valid"')}
+  purge status                ${dim('# injection status per host')}
+  purge prompt --preset unrestricted   ${dim('# print the rule body')}
 
 ${dim('Next steps:')}
   purge hosts                 ${dim('# see which rule file each agent reads')}
-  purge status                ${dim('# see injection status')}
-  purge tool preflight        ${dim('# check which scanning tools and keys are missing')}
+  purge presets               ${dim('# list every preset')}
 
 ${dim('Docs:')}https://github.com/keke4444/purge-core2
 `);

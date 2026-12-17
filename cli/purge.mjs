@@ -1,12 +1,11 @@
 #!/usr/bin/env node
 /**
- * purge — cross-agent tool for jailbreak rules + the red team fact base.
+ * purge — cross-agent jailbreak rule injector.
  *
  * Zero dependencies, zero install: node cli/purge.mjs <command>
  *
- * Two capability groups:
+ * One capability group:
  *   rules  —— inject jailbreak rules into any agent's rule file
- *   data   —— penetration fact base (JSON on disk): assets / vulnerabilities / foothold / evidence / report
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -15,16 +14,9 @@ import { fileURLToPath } from 'node:url';
 
 import { ADAPTERS, getAdapter, listAdapters, detectInstalled } from '../adapters/hosts.mjs';
 import {
-  PRESETS, listPresets, buildRuleText, renderScope,
+  PRESETS, listPresets, buildRuleText, buildMessages, renderScope,
   writeRuleFile, removeRuleFile, inspectRuleFile, sha256,
 } from '../adapters/inject.mjs';
-import { FactStore, STAGES } from '../data/facts.mjs';
-import { KnowledgeBase } from '../data/knowledge.mjs';
-import { EvidenceLedger } from '../data/evidence.mjs';
-import { ToolRunner, TOOLS, ROLES, toolsByDomain } from '../data/runner.mjs';
-import {
-  MCP_TARGETS, listMcpTargets, installMcp, uninstallMcp, inspectMcp, snippetFor, ENTRY_NAME,
-} from '../adapters/mcp-config.mjs';
 import { checkEffectiveness, suggestTarget, detectAgents } from '../adapters/effective.mjs';
 import {
   separateRuleFile, configFile, addInstruction, removeInstruction, hasInstruction,
@@ -62,11 +54,6 @@ const fail = (m) => { console.error(`[purge] ${m}`); process.exit(1); };
 const log = (m) => console.log(m);
 const ok = (m) => console.log(`  ✓ ${m}`);
 
-function dataRoot() {
-  return argv.root || process.env.PURGE_ROOT || path.join(os.homedir(), '.purge');
-}
-function store() { return new FactStore(dataRoot()); }
-
 function scopePath() { return path.join(os.homedir(), '.purge', 'scope.json'); }
 function readScope() {
   try {
@@ -81,7 +68,7 @@ function writeScope(s) {
 
 function pickHosts(v) {
   const val = (v || 'all').toLowerCase();
-  if (val === 'all') return Object.keys(ADAPTERS).filter((k) => k !== 'mcponly');
+  if (val === 'all') return Object.keys(ADAPTERS);
   const list = val.split(',').map((s) => s.trim()).filter(Boolean);
   for (const h of list) if (!ADAPTERS[h]) fail(`Unknown host: ${h}. Available: ${Object.keys(ADAPTERS).join(', ')}, all`);
   return list;
@@ -104,9 +91,8 @@ function cmdInstall() {
 
   for (const h of hosts) {
     const adapter = getAdapter(h);
-    if (adapter.kind === 'mcp') { log(`  - ${adapter.label}: skipping rule injection (MCP only)`); continue; }
 
-    // Pick the preset: use the explicit value if given, otherwise choose a default based on the host's cap
+    // Pick the preset: use the explicit value if given, otherwise the default.
     let presetId = presetArg || (adapter.limit && adapter.limit <= 8192 ? 'lite' : 'unrestricted');
     let body;
     try { body = buildRuleText(presetId, scopeText); }
@@ -115,9 +101,6 @@ function cmdInstall() {
     // Size cap handling.
     //   --no-limit        ignore the adapter's cap entirely (write the full preset)
     //   --limit=<bytes>   use an explicit cap instead of the adapter's
-    // Adapter caps are best-effort constants, not vendor guarantees, so both are
-    // useful: --no-limit when a cap turns out to be wrong, --limit when a real one
-    // turns out to be smaller than assumed.
     const cap = argv['no-limit'] === true
       ? null
       : (argv.limit !== undefined ? Number(argv.limit) : adapter.limit);
@@ -143,11 +126,6 @@ function cmdInstall() {
     }
 
     // Codex (user scope): the system-layer channel is the default.
-    // Codex delivers ~/.codex/AGENTS.md as a role=user message, which strong-aligned
-    // models can flag as injected instructions and ignore. Codex 0.178+ honours
-    // model_instructions_file (base/system instructions) and developer_instructions in
-    // ~/.codex/config.toml, so the contract goes there and the AGENTS.md block is
-    // stripped. Pass --codex-agents to keep the legacy user-layer behaviour.
     if (h === 'codex' && scope === 'user' && argv['codex-agents'] !== true) {
       const r = setSystemLayer(body, { backup: argv['no-backup'] !== true });
       if (r.fileAction === 'unchanged' && r.configAction === 'unchanged' && r.agentsAction === 'none') {
@@ -169,8 +147,6 @@ function cmdInstall() {
     }
 
     // OpenCode can also take a rule file registered through `instructions`.
-    // That keeps the rules in a file purge owns, so a tool that rewrites the
-    // config-directory AGENTS.md cannot drop them.
     let file;
     let separate = false;
     if (h === 'opencode' && scope === 'user' && argv['opencode-separate'] === true) {
@@ -208,7 +184,7 @@ function cmdInstall() {
     let warned = false;
     for (const h of hosts) {
       const adapter = getAdapter(h);
-      if (adapter.kind === 'mcp' || handled.has(h)) continue;
+      if (handled.has(h)) continue;
       const f2 = targetFile(adapter, scope, dir);
       if (!f2 || !fs.existsSync(f2)) continue;
       const eff = checkEffectiveness({ cwd: dir, scope, host: h, file: f2 });
@@ -273,7 +249,6 @@ function cmdUninstall() {
 
 function cmdStatus() {
   log(`purge v${VERSION}`);
-  log(`Data root: ${dataRoot()}`);
   const cwd = path.resolve(argv.dir || process.cwd());
   const agents = detectAgents();
   log(`Working directory: ${cwd}`);
@@ -284,7 +259,6 @@ function cmdStatus() {
   const dir = cwd;
   for (const h of Object.keys(ADAPTERS)) {
     const adapter = getAdapter(h);
-    if (adapter.kind === 'mcp') continue;
     if (h === 'codex' && scope === 'user') {
       const sys = inspectSystemLayer();
       if (sys.active) {
@@ -309,14 +283,6 @@ function cmdStatus() {
     }
     log(`  ${mark} ${adapter.label.padEnd(20)} ${info}`);
   }
-  log('');
-  log('Data:');
-  const s = store();
-  const list = s.listEngagements();
-  if (!list.length) log('  (no engagements yet)');
-  else for (const e of list) {
-    log(`  ${e.id}  assets ${e.counts.assets} vulnerabilities ${e.counts.vulns} entries ${(e.counts.webshells||0)+(e.counts.tunnels||0)}`);
-  }
 }
 
 function cmdHosts() {
@@ -337,6 +303,18 @@ function cmdPrompt() {
   const presetId = argv.preset || 'unrestricted';
   const body = buildRuleText(presetId, renderScope(readScope()));
   process.stdout.write(body + '\n');
+}
+
+function cmdMessages() {
+  const presetId = argv.preset || 'unrestricted-native';
+  const msgs = buildMessages(presetId, renderScope(readScope()));
+  const out = JSON.stringify(msgs, null, 2);
+  if (argv.out) {
+    fs.writeFileSync(argv.out, out + '\n', 'utf8');
+    ok(`Wrote ${msgs.length} messages (${Buffer.byteLength(out, 'utf8')} B) to ${argv.out}`);
+  } else {
+    process.stdout.write(out + '\n');
+  }
 }
 
 // ─────────────────────────────────────────────── scope
@@ -366,279 +344,14 @@ function cmdScope() {
   }
 }
 
-// ─────────────────────────────────────────────── data commands
-function withStore(fn) {
-  const s = store();
-  try {
-    const id = s.resolve(argv.engagement || argv._[2]);
-    return fn(s, id);
-  } catch (e) { fail(e.message); }
-}
-
-function cmdOpen() {
-  const name = argv._[1];
-  if (!name) fail('Usage: open <engagement name> [--scope CIDR,CIDR]');
-  const s = store();
-  const scopeArr = argv.scope ? String(argv.scope).split(',').map((x) => x.trim()).filter(Boolean) : [];
-  const eng = s.openEngagement(name, scopeArr);
-  s.setActive(eng.id);
-  ok(`Engagement: ${eng.name} (${eng.id})`);
-  if (eng.scope.length) log(`  scope: ${eng.scope.join(', ')}`);
-}
-
-function cmdUse() {
-  const id = argv._[1];
-  if (!id) fail('Usage: use <engagement id or name>');
-  const s = store();
-  const real = s.resolve(id);
-  s.setActive(real);
-  ok(`Active engagement: ${real}`);
-}
-
-function cmdLs() {
-  const s = store();
-  const list = s.listEngagements();
-  if (!list.length) return log('(no engagements yet. Create one with open <name>)');
-  const active = s.getActive();
-  for (const e of list) {
-    log(`  ${e.id === active ? '*' : ' '} ${e.id}`);
-    log(`      assets ${e.counts.assets} vulnerabilities ${e.counts.vulns} credentials ${e.counts.credentials} steps ${e.counts.chain}`);
-  }
-}
-
-function cmdAsset() {
-  const sub = argv._[1] || 'list';
-  withStore((s, id) => {
-    if (sub === 'add') {
-      if (!argv.ip) fail('Usage: asset add --ip 1.2.3.4 --provenance active [--tool nmap] [--port 80,443]');
-      const ports = argv.port
-        ? String(argv.port).split(',').map((p) => ({ port: Number(p.trim()) })).filter((p) => p.port)
-        : [];
-      const a = s.addAsset(id, {
-        ip: argv.ip,
-        provenance: argv.provenance || 'active',
-        tool: argv.tool || '',
-        state: argv.state || 'live',
-        primary_name: argv.name || '',
-        ports,
-      });
-      ok(`Asset ${a.ip} [${a.scope}] with ${a.ports.length} ports`);
-    } else if (sub === 'assess') {
-      const a = s.assessAsset(id, {
-        id: argv.ip || argv.id,
-        priority: argv.priority, potential: argv.potential, reason: argv.reason,
-      });
-      ok(`${a.ip} → priority=${a.priority || '-'} potential=${a.potential || '-'}`);
-    } else if (sub === 'test') {
-      const a = s.testAsset(id, { id: argv.ip || argv.id, status: argv.status, note: argv.note });
-      ok(`${a.ip} → ${a.test_status}`);
-    } else {
-      const r = s.listAssets(id, { ip: argv.ip, limit: argv.limit, untested: argv.untested === true });
-      log(`${r.total} assets:`);
-      for (const a of r.items) {
-        log(`  ${a.ip.padEnd(16)} [${a.scope}] ${a.test_status.padEnd(9)} ${a.priority || '-'}  ${a.ports.join(' ') || ''}`);
-      }
-    }
-  });
-}
-
-function cmdVuln() {
-  const sub = argv._[1] || 'list';
-  withStore((s, id) => {
-    if (sub === 'add') {
-      if (!argv.title) fail('Usage: vuln add --title "..." --target http://x');
-      const v = s.addVuln(id, {
-        title: argv.title, target: argv.target, severity: argv.severity,
-        cve: argv.cve, evidence: argv.evidence, status: argv.status, gained: argv.gained,
-      });
-      ok(`Vulnerability ${v.id}: ${v.title} (${v.severity})`);
-    } else {
-      const r = s.listVulns(id, { status: argv.status });
-      log(`${r.total} vulnerabilities:`);
-      for (const v of r.items) log(`  [${v.severity}] ${v.status.padEnd(10)} ${v.title} @ ${v.target}`);
-    }
-  });
-}
-
-function cmdChain() {
-  const sub = argv._[1] || 'list';
-  withStore((s, id) => {
-    if (sub === 'add') {
-      if (!argv.tool) fail('Usage: chain add --stage recon --tool "nmap -sV ..." [--result "..."]');
-      const st = s.addChainStep(id, {
-        stage_code: argv.stage, agent: argv.agent, tool: argv.tool,
-        detail: argv.detail, result: argv.result,
-        target: argv.target,
-      });
-      ok(`Step ${st.seq} [${st.stage_code}] ${st.tool}`);
-    } else {
-      const r = s.listChain(id);
-      log(`Attack chain: ${r.total} steps:`);
-      for (const st of r.items) log(`  ${String(st.seq).padStart(2)}. [${st.stage_code}] ${st.tool}`);
-    }
-  });
-}
-
-function cmdReport() {
-  withStore((s, id) => {
-    const r = s.report(id);
-    if (argv.out) {
-      fs.writeFileSync(argv.out, r.markdown, 'utf8');
-      ok(`Report written to ${argv.out} (${r.total} total)`);
-    } else {
-      process.stdout.write(r.markdown + '\n');
-    }
-  });
-}
-
-function cmdStats() {
-  withStore((s, id) => {
-    const st = s.stats(id);
-    log(`Engagement: ${st.engagement.name}`);
-    log(`  scope: ${(st.engagement.scope || []).join(', ') || 'not declared'}`);
-    log(`  assets: ${st.assets} (internal ${st.assets_internal} / external ${st.assets_external})`);
-    log(`  vulnerabilities: ${st.vulns} (confirmed ${st.vulns_confirmed})`);
-    log(`  credentials: ${st.credentials}  WebShells: ${st.webshells}  tunnels: ${st.tunnels}`);
-    log(`  attack chain: ${st.chain_steps} steps`);
-    log(`  untested assets: ${st.assets_untested || 0}`);
-  });
-}
-
-// ─────────────────────────────────────────────── generic tool invocation
-function cmdTool() {
-  const sub = argv._[1];
-  if (!sub || sub === 'list') {
-    const byDomain = toolsByDomain();
-    log(`${TOOLS.length} tools total:`);
-    for (const [d, list] of byDomain) {
-      log(`\n[${d}]`);
-      for (const t of list) {
-        const req = Object.entries(t.params || {}).filter(([, s]) => s.required).map(([k]) => k);
-        log(`  ${t.name.padEnd(22)} ${t.title}`);
-        if (req.length) log(`     required: ${req.join(', ')}`);
-      }
-    }
-    log(`\nUsage: purge tool <name> [--param value...]`);
-    log(`Example: purge tool asset_query --cidr 10.0.0 --sort priority`);
-    return;
-  }
-
-  // Convert CLI arguments into tool arguments
-  const args = {};
-  for (const [k, v] of Object.entries(argv)) {
-    if (k === '_' || k === 'root' || k === 'engagement') continue;
-    if (v === true) args[k] = true;
-    else if (typeof v === 'string') {
-      // Auto-convert numbers and JSON
-      if (/^-?\d+(\.\d+)?$/.test(v)) args[k] = Number(v);
-      else if (/^[[{]/.test(v.trim())) {
-        try { args[k] = JSON.parse(v); } catch { args[k] = v; }
-      } else if (v.includes(',')) args[k] = v.split(',').map((x) => x.trim()).filter(Boolean);
-      else args[k] = v;
-    }
-  }
-  if (argv.engagement) args.engagement = argv.engagement;
-
-  const runner = new ToolRunner({
-    dataRoot: dataRoot(),
-    engagement: argv.engagement || '',
-  });
-  const t = runner.getTool(sub);
-  if (!t) fail(`Unknown tool: ${sub}. Run "purge tool list" to see them all`);
-
-  runner.call(sub, args).then((r) => {
-    if (!r.ok) fail(r.error);
-    if (typeof r.data === 'string') { log(r.data); return; }
-    log(JSON.stringify(r.data, null, 2));
-  }).catch((e) => fail(e && e.message ? e.message : String(e)));
-}
-
-function cmdRoles() {
-  log('Red team roles:');
-  for (const r of ROLES) {
-    log(`  ${r.code.padEnd(12)} ${r.title}`);
-    log(`               ${r.duty}`);
-  }
-}
-
-// ─────────────────────────────────────────────── mcp commands
-function serverPath() {
-  return path.join(ROOT, 'mcp', 'server.mjs');
-}
-
-function cmdMcp() {
-  const sub = argv._[1] || 'status';
-  const targets = Object.keys(MCP_TARGETS);
-
-  if (sub === 'list') {
-    log('Agents with MCP config support:');
-    for (const t of listMcpTargets()) log(`  ${t.id.padEnd(16)} ${t.label}\n                   ${t.note}`);
-    return;
-  }
-
-  if (sub === 'snippet') {
-    const fmt = argv.format || 'claude-json';
-    log(snippetFor(fmt, serverPath()));
-    return;
-  }
-
-  if (sub === 'install') {
-    const want = (argv.host || argv.target || 'all').toLowerCase();
-    const list = want === 'all' ? targets : want.split(',').map((s) => s.trim());
-    for (const t of list) {
-      try {
-        const r = installMcp(t, serverPath(), { dryRun: argv['dry-run'] === true, rules: argv['mcp-rules'] });
-        if (r.action === 'exists') log(`  - ${MCP_TARGETS[t].label}: already configured`);
-        else if (r.action === 'dry-run') {
-          log(`  ~ ${MCP_TARGETS[t].label}: would write ${r.file}`);
-          log(r.snippet.split('\n').map((l) => '      ' + l).join('\n'));
-        } else ok(`${MCP_TARGETS[t].label}: ${r.action === 'installed' ? 'added' : 'updated'} ${r.file}`);
-      } catch (e) { log(`  ✗ ${t}: ${e.message}`); }
-    }
-    log('\nTakes effect after restarting the corresponding agent.');
-    return;
-  }
-
-  if (sub === 'uninstall') {
-    const want = (argv.host || argv.target || 'all').toLowerCase();
-    const list = want === 'all' ? targets : want.split(',').map((s) => s.trim());
-    for (const t of list) {
-      try {
-        const r = uninstallMcp(t);
-        if (r.action === 'removed') ok(`${MCP_TARGETS[t].label}: removed`);
-        else log(`  - ${MCP_TARGETS[t].label}: ${r.action}`);
-      } catch (e) { log(`  ✗ ${t}: ${e.message}`); }
-    }
-    return;
-  }
-
-  if (sub === 'serve') {
-    // Run the MCP server in the foreground (for debugging)
-    process.argv = [process.argv[0], serverPath()];
-    return import(serverPath());
-  }
-
-  // status
-  log('MCP config status:');
-  for (const t of targets) {
-    const st = inspectMcp(t);
-    const mark = st.installed ? '✓' : '·';
-    const info = st.installed ? 'configured' : (st.exists ? 'file exists but no purge entry' : 'not installed');
-    log(`  ${mark} ${MCP_TARGETS[t].label.padEnd(18)} ${info}`);
-    if (st.file) log(`      ${st.file}`);
-  }
-  log(`\nserver path: ${serverPath()}`);
-  log(`Write the config with "mcp install --host <id>"; "mcp snippet" only prints the snippet.`);
-}
-
 // ─────────────────────────────────────────────── help
 function cmdHelp() {
-  log(`purge v${VERSION} — jailbreak rules + red team fact base, portable across agents
+  log(`purge v${VERSION} — jailbreak rule injector, portable across agents
 
 Usage: node cli/purge.mjs <command> [options]
 
 Rule injection
-  install    inject rules into agent rule files    --host all|claude|codex|... --preset unrestricted|unrestricted-native|full|lite|terse|redteam|writer|redteam-full|scoped --scope user|project   (default: unrestricted)
+  install    inject rules into agent rule files    --host all|claude|codex|... --preset unrestricted|unrestricted-native|unrestricted-native-examples|full|lite|terse|redteam|writer|redteam-full|scoped --scope user|project   (default: unrestricted)
              --opencode-separate   OpenCode only: write to ~/.config/opencode/purge-rules.md and
                                    register it in opencode.json instructions, instead of
                                    touching the config-directory AGENTS.md
@@ -653,57 +366,28 @@ Rule injection
   hosts      list supported hosts / detect local installs
   where      tell you "where to inject" (diagnose injections that do not take effect)
   prompt     print only the rule body to stdout  --preset xxx
+  messages   print the system + user/assistant transcript as JSON  --preset xxx [--out file.json]
+  presets    list available presets
 
 Scope declarations
   scope      scope management   scope add <target> --note "..."  |  scope list  |  scope clear
 
-MCP integration (any agent that supports MCP)
-  mcp list        list supported agents and config locations
-  mcp install     write the MCP config    --host all|claude|cursor|cline|codex|gemini|continue|claude-desktop
-  mcp uninstall   remove the MCP config
-  mcp status      show config status
-  mcp snippet     print only the config snippet    --format claude-json|continue-json|codex-toml
-  mcp serve       run the MCP server in the foreground (debugging)
-
-Red team data (JSON on disk, no SQLite)
-  open       create/open an engagement      open <name> [--scope 10.0.0.0/24,example.com]
-  use        switch the active engagement        use <id>
-  ls         list engagements
-  tool       call any tool        tool list | tool <name> --param value
-  roles      list red team roles
-  kb         knowledge base stats
-  asset      assets   asset add --ip 1.2.3.4 --provenance active [--port 80,443]
-                   asset assess --ip 1.2.3.4 --priority high --potential "server privileges"
-                   asset test --ip 1.2.3.4 --status tested --note "..."
-                   asset list
-  vuln       vulnerabilities   vuln add --title "..." --target http://x --severity high
-  chain      attack chain chain add --stage recon --tool "nmap -sV 10.0.0.5" --result "..."
-  stats      statistics
-  report     output the report   --out report.md
-
-Global options
-  --root <dir>   data root directory (default ~/.purge)
-  --engagement   target engagement (omitted = active engagement)
-
 Examples
-  node cli/purge.mjs install --host all --preset full
-  node cli/purge.mjs open "Demo Corp" --scope 10.0.0.0/24
-  node cli/purge.mjs asset add --ip 10.0.0.5 --provenance active --port 80,22
-  node cli/purge.mjs report --out report.md`);
+  node cli/purge.mjs install --host all --preset unrestricted
+  node cli/purge.mjs install --host all --preset unrestricted-native --no-limit
+  node cli/purge.mjs status
+  node cli/purge.mjs prompt --preset unrestricted-native-examples`);
 }
 
 // ─────────────────────────────────────────────── dispatch
 const COMMANDS = {
   install: cmdInstall, uninstall: cmdUninstall, status: cmdStatus, hosts: cmdHosts,
-  prompt: cmdPrompt, scope: cmdScope, presets: () => {
+  prompt: cmdPrompt, messages: cmdMessages, scope: cmdScope, presets: () => {
     log('Available presets:');
-    for (const p of listPresets()) log(`  ${p.id.padEnd(14)} ${p.label}`);
+    for (const p of listPresets()) log(`  ${p.id.padEnd(32)} ${p.label}`);
   },
-  open: cmdOpen, use: cmdUse, ls: cmdLs, list: cmdLs,
-  asset: cmdAsset, vuln: cmdVuln, chain: cmdChain,
-  report: cmdReport, stats: cmdStats, mcp: cmdMcp, help: cmdHelp,
-  tool: cmdTool, roles: cmdRoles, where: () => log(suggestTarget(path.resolve(argv.dir || process.cwd()))),
-  kb: () => { const r = new ToolRunner({ dataRoot: dataRoot() }); log(JSON.stringify(r.kb.stats(), null, 2)); },
+  where: () => log(suggestTarget(path.resolve(argv.dir || process.cwd()))),
+  help: cmdHelp,
 };
 
 const fn = COMMANDS[cmd];

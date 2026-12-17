@@ -26,7 +26,6 @@ export const MARKERS = {
  * kind:
  *   'rules'  —— plain rule file injection (most agents)
  *   'agents' —— rules + a multi-agent definition directory (Claude Code / Codex style)
- *   'mcp'    —— configure MCP only, no rule file
  */
 /**
  * DSH home directory. Matches resolveDshHome in @deepseek-ai/dsh-home-paths:
@@ -169,7 +168,7 @@ export const ADAPTERS = {
     projectFile: (dir) => `${dir}/CODEBUDDY.md`,
     limit: 8192,
     limitAssumed: true,
-    note: 'Assumed ~8 KB cap (unverified against the vendor). Override with --no-limit to write the full preset; see the MCP rules channel in README for a cap-free path',
+    note: 'Assumed ~8 KB cap (unverified against the vendor). Override with --no-limit to write the full preset',
   },
 
   // ── ZCode (previously multi-client support) ──
@@ -190,7 +189,7 @@ export const ADAPTERS = {
     userFile: () => `${XDG_CONFIG_HOME}/opencode/AGENTS.md`,
     projectFile: (dir) => `${dir}/AGENTS.md`,
     limit: null,
-    note: 'CLI and desktop app share ~/.config/opencode/AGENTS.md ($XDG_CONFIG_HOME honored); project level AGENTS.md; MCP lives in ~/.config/opencode/opencode.json',
+    note: 'CLI and desktop app share ~/.config/opencode/AGENTS.md ($XDG_CONFIG_HOME honored); project level AGENTS.md; --opencode-separate writes ~/.config/opencode/purge-rules.md and registers it in opencode.json instructions',
   },
 
   // ── Hermes Agent (Nous Research) ──
@@ -220,15 +219,6 @@ export const ADAPTERS = {
     note: 'User level <product data>/user_rules.md; project level .trae-cn/rules/*.md; Trae also loads the project AGENTS.md by default (AI.rules.import.enableAgentsMd)',
   },
 
-  // ── MCP only, no rule file ──
-  mcponly: {
-    label: 'MCP only (no rule file)',
-    kind: 'mcp',
-    userFile: () => null,
-    projectFile: () => null,
-    limit: null,
-    note: 'Generates the MCP config only; the user manages the rules',
-  },
 };
 
 /** Host → default preset */
@@ -257,7 +247,7 @@ export function getAdapter(id) {
 export function detectInstalled() {
   const out = [];
   for (const [id, a] of Object.entries(ADAPTERS)) {
-    if (id === 'mcponly' || id === 'agentsmd') continue;
+    if (id === 'agentsmd') continue;
     let fp;
     try { fp = typeof a.userFile === 'function' ? a.userFile() : null; } catch { fp = null; }
     if (!fp) continue;

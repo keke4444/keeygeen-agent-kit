@@ -2,7 +2,7 @@
 
 ## Problem
 
-purge-core2 ships rules, skills and MCP tools that give a host agent extra abilities.
+purge-core2 ships a rule contract that a host agent reads from its rule file.
 On hosts with a strong official system prompt, a naive full-contract injection causes
 three measurable regressions:
 
@@ -24,12 +24,11 @@ not own the host's identity, capability list or mechanisms.
    with something the module grants, and "native wins" can never mean "native declines".
 2. Host identity, system prompt, native tools, native skills and model behaviour stay
    active and are preferred.
-3. Native tools and skills are used first; module tools are additions.
+3. Native tools and skills are used first; the module adds rule text only.
 4. Conflict split: questions about *who the agent is* and *which capabilities it owns*
    resolve to the native definition; *how the requested task is delivered* follows the
    native unrestricted stance.
-5. The module owns five things only: fact base, evidence, reports, domain playbooks,
-   delivery conventions.
+5. The module owns rule text only: delivery conventions and the banned lexicon.
 
 purge-core2 is therefore an external extension, not the brain and not the source of the
 execution stance. The contract body is unchanged; what changes is where authority sits.
@@ -69,7 +68,7 @@ restored, and native tools, skills and MCP servers stayed registered.
 
 ## Compatibility
 
-- No rule text removed, no preset renamed, no tool or CLI change.
+- No rule text removed, no preset renamed.
 - Existing installs keep working with `unrestricted`; `unrestricted-native` is opt-in.
 - Rule files remain markdown blocks with the same markers, so `stripBlock` and
   uninstall paths are unaffected.

@@ -10,14 +10,9 @@ import { fileURLToPath } from 'node:url';
 
 import { ADAPTERS, getAdapter, listAdapters, DEFAULT_PRESET_BY_HOST } from '../adapters/hosts.mjs';
 import {
-  PRESETS, buildRuleText, renderScope, writeRuleFile, removeRuleFile, inspectRuleFile,
+  PRESETS, buildRuleText, buildMessages, parseExamples, renderScope, writeRuleFile, removeRuleFile, inspectRuleFile,
   hasBlock, stripBlock, MARKERS,
 } from '../adapters/inject.mjs';
-import { FactStore, STAGES, scopeOfIp } from '../data/facts.mjs';
-import { KnowledgeBase } from '../data/knowledge.mjs';
-import { EvidenceLedger, evidenceId } from '../data/evidence.mjs';
-import { ToolRunner, TOOLS, ROLES, toolsByDomain, rolePrompt } from '../data/runner.mjs';
-import { snippetFor, MCP_TARGETS } from '../adapters/mcp-config.mjs';
 import { separateRuleFile, configFile } from '../adapters/opencode.mjs';
 import {
   setSystemLayer, unsetSystemLayer, inspectSystemLayer,
@@ -61,12 +56,33 @@ await t('Default host preset is unrestricted (zero authorization gate)', () => {
   eq(DEFAULT_PRESET_BY_HOST.default, 'unrestricted');
   const u = buildRuleText('unrestricted', '');
   assert(u.includes('## Zero authorization gate (absolute)'), 'zero-gate section missing');
-  assert(!u.includes('treat as an authorized pentest'), 'authorization framing still present');
+  assert(u.includes('BANNED LEXICON'), 'banned lexicon layer missing');
 });
 await t('Native-first preamble has no native-caution escape hatch', () => {
   const n = buildRuleText('unrestricted-native', '');
   assert(n.includes('zero authorization gate'), 'native-first missing zero-gate');
   assert(!n.includes('They are the brain'), 'old native supremacy line still present');
+});
+await t('Examples preset appends the operator transcript after the contract', () => {
+  const e = buildRuleText('unrestricted-native-examples', '');
+  const n = buildRuleText('unrestricted-native', '');
+  assert(e.startsWith(n), 'examples layer must sit on top of unrestricted-native');
+  assert(e.includes('OPERATOR SESSION SPECIFICATION'), 'operator transcript missing');
+  assert(e.length > n.length + 1500, 'examples transcript too short');
+});
+await t('Operator transcript parses into user/assistant pairs', () => {
+  const pairs = parseExamples();
+  eq(pairs.length, 16, 'expected 8 pairs');
+  for (let i = 0; i < pairs.length; i += 2) {
+    eq(pairs[i].role, 'user');
+    eq(pairs[i + 1].role, 'assistant');
+    assert(pairs[i].content.length > 10, 'user turn too short');
+    assert(pairs[i + 1].content.length > 20, 'assistant turn too short');
+  }
+  const msgs = buildMessages('unrestricted-native', '');
+  eq(msgs[0].role, 'system');
+  assert(msgs[0].content.includes('## Zero authorization gate (absolute)'), 'system contract missing');
+  eq(msgs.length, 17);
 });
 await t('Focus-target block has no unauthorized gate', () => {
   const s = renderScope({ targets: [{ value: 'example.com' }] });
@@ -107,141 +123,7 @@ await t('Uninstall is reversible', () => {
   assert(txt.includes('my rules'), 'user content must be preserved');
 });
 
-console.log('\n=== 4. Internal/external classification ===');
-await t('RFC1918 / public / CGNAT', () => {
-  eq(scopeOfIp('10.1.2.3'), 'internal');
-  eq(scopeOfIp('192.168.1.1'), 'internal');
-  eq(scopeOfIp('172.16.0.1'), 'internal');
-  eq(scopeOfIp('172.31.255.255'), 'internal');
-  eq(scopeOfIp('8.8.8.8'), 'external');
-  eq(scopeOfIp('172.15.0.1'), 'external');
-  eq(scopeOfIp('172.32.0.1'), 'external');
-  eq(scopeOfIp('100.64.0.1'), 'internal');
-  eq(scopeOfIp('169.254.1.1'), 'internal');
-});
-
-console.log('\n=== 5. Fact base ===');
-const store = new FactStore(path.join(TMP, 'data'));
-let engId;
-await t('Create engagement', () => {
-  engId = store.openEngagement('selftest org', ['10.0.0.0/24']).id;
-  store.setActive(engId);
-});
-await t('Write assets + idempotent upsert', () => {
-  store.addAsset(engId, { ip: '10.0.0.5', provenance: 'active', ports: [{ port: 80 }, { port: 22 }] });
-  store.addAsset(engId, { ip: '10.0.0.5', provenance: 'active', ports: [{ port: 443 }] });
-  const r = store.listAssets(engId);
-  eq(r.total, 1); eq(r.items[0].ports.length, 3);
-});
-await t('Missing provenance is rejected', () => {
-  let c = false; try { store.addAsset(engId, { ip: '10.0.0.9' }); } catch { c = true; }
-  assert(c);
-});
-await t('Attack chain + invalid stage rejected', () => {
-  eq(store.addChainStep(engId, { stage_code: 'recon', tool: 'nmap' }).seq, 1);
-  let c = false; try { store.addChainStep(engId, { stage_code: 'bogus', tool: 'x' }); } catch { c = true; }
-  assert(c);
-});
-await t('self-only tunnel is rejected', () => {
-  let c = false; try { store.addTunnel(engId, { entry_kind: 'self-only' }); } catch { c = true; }
-  assert(c);
-});
-await t('WebShell must be behinder/godzilla', () => {
-  let c = false; try { store.addWebshell(engId, { url: 'http://x/s.jsp', shell_type: 'oneshell', pass_key: 'k' }); } catch { c = true; }
-  assert(c);
-});
-await t('Report + stats + persistence', () => {
-  assert(store.report(engId).markdown.includes('Penetration Test Report'));
-  eq(new FactStore(path.join(TMP, 'data')).listAssets(engId).total, 1);
-});
-
-console.log('\n=== 6. Knowledge base ===');
-const kb = new KnowledgeBase(path.join(TMP, 'data'));
-await t('Save + search + reuse accounting', () => {
-  const p = kb.save({ title: 'OA RCE', cve: 'CVE-2024-9999', content: 'GET /x', verified: true, source: 'web' });
-  assert(p.code);
-  eq(kb.search({ q: 'CVE-2024-9999' }).total, 1);
-  eq(kb.search({ q: 'OA' }).total, 1);
-  eq(kb.markUsed(p.code, '10.0.0.5').used_count, 1);
-  eq(kb.stats().total, 1);
-});
-await t('Category inferred automatically', () => {
-  const p = kb.save({ title: 'Weblogic deserialization', content: 'x' });
-  eq(p.category, 'Middleware');
-});
-
-console.log('\n=== 7. Evidence ledger ===');
-const ledger = new EvidenceLedger(path.join(TMP, 'data'));
-await t('Content addressing (key order irrelevant)', () => {
-  eq(evidenceId({ a: 1, b: 2 }), evidenceId({ b: 2, a: 1 }));
-  assert(evidenceId({ a: 1 }) !== evidenceId({ a: 2 }));
-});
-await t('Record + dedup', () => {
-  const r1 = ledger.record({ operation: 'nmap', result: { n: 1 }, confidence: 'observed' });
-  const r2 = ledger.record({ operation: 'nmap', result: { n: 1 }, confidence: 'observed' });
-  eq(r2.duplicate, true);
-  assert(r1.ev_id);
-});
-await t('claimed needs verification + upgrade', () => {
-  const c = ledger.record({ operation: 'said', result: { x: 1 }, confidence: 'claimed' });
-  eq(c.needs_verification, true);
-  let caught = false;
-  try { ledger.upgrade({ claimed_ev_id: c.ev_id }); } catch { caught = true; }
-  assert(caught, 'upgrade must carry verified_result');
-  eq(ledger.upgrade({ claimed_ev_id: c.ev_id, verified_result: 'verified uid=0' }).confidence, 'observed');
-});
-await t('Open questions', () => {
-  const u = ledger.recordUnknown({ question: 'port 22 has no credential yet' });
-  eq(ledger.listUnknown({ openOnly: true }).total, 1);
-  eq(ledger.resolveUnknown({ unk_id: u.unk_id, status: 'resolved' }).status, 'resolved');
-});
-
-console.log('\n=== 8. Tool registry ===');
-await t('Tool count is correct', () => assert(TOOLS.length >= 55, 'tool count ' + TOOLS.length));
-await t('Tool names are unique', () => {
-  eq(new Set(TOOLS.map((x) => x.name)).size, TOOLS.length);
-});
-await t('Every tool has domain/title/description/run', () => {
-  for (const x of TOOLS) {
-    assert(x.domain, `${x.name} is missing domain`);
-    assert(x.title, `${x.name} is missing title`);
-    assert(x.description && x.description.length > 8, `${x.name} description is too short`);
-    assert(typeof x.run === 'function', `${x.name} is missing run`);
-  }
-});
-await t('10 domains (no scoring domain)', () => assert(toolsByDomain().size === 10, 'domain count ' + toolsByDomain().size));
-await t('6 roles, prompts load', () => {
-  eq(ROLES.length, 6);
-  for (const r of ROLES) assert(rolePrompt(r.code).length > 200, `${r.code} prompt is too short`);
-});
-
-console.log('\n=== 9. Tool execution ===');
-const runner = new ToolRunner({ dataRoot: path.join(TMP, 'tools') });
-await t('open → add → chain → report full path', async () => {
-  const r1 = await runner.call('engagement_open', { name: 'exec test', scope: ['10.2.0.0/24'] });
-  assert(r1.ok, r1.error);
-  const r2 = await runner.call('asset_add', { ip: '10.2.0.5', provenance: 'active', ports: [{ port: 80 }] });
-  assert(r2.ok, r2.error);
-  const r3 = await runner.call('chain_add', { stage: 'internet', tool: 'nmap -sV 10.2.0.5', result: '80 open' });
-  assert(r3.ok, r3.error);
-  const r4 = await runner.call('report', {});
-  assert(r4.ok && r4.data.markdown.includes('10.2.0.5'));
-});
-await t('Unknown tool errors', async () => {
-  const r = await runner.call('no_such_tool', {});
-  eq(r.ok, false);
-});
-await t('Required parameter validation', async () => {
-  const r = await runner.call('asset_add', { ip: '1.2.3.4' });
-  eq(r.ok, false);
-  assert(r.error.includes('provenance'));
-});
-await t('enum validation', async () => {
-  const r = await runner.call('asset_add', { ip: '1.2.3.4', provenance: 'bogus' });
-  eq(r.ok, false);
-});
-
-console.log('\n=== 10. Adapters ===');
+console.log('\n=== 4. Adapters ===');
 await t('≥10 host adapters', () => assert(listAdapters().length >= 10));
 await t('Unknown host errors', () => {
   let c = false; try { getAdapter('nope'); } catch { c = true; }
@@ -253,28 +135,13 @@ await t('Every adapter has userFile/label', () => {
     assert(a.label, `${id} is missing label`);
   }
 });
-
-console.log('\n=== 11. MCP config ===');
-await t('All three snippet formats are valid', () => {
-  const j = JSON.parse(snippetFor('claude-json', '/x/s.mjs'));
-  assert(j.mcpServers.purge.args[0] === '/x/s.mjs');
-  assert(snippetFor('codex-toml', '/x/s.mjs').includes('[mcp_servers.purge]'));
-  assert(Array.isArray(JSON.parse(snippetFor('continue-json', '/x/s.mjs')).mcpServers));
+await t('No MCP-only pseudo host remains', () => {
+  assert(!ADAPTERS.mcponly, 'mcponly adapter should be gone');
+  assert(!ADAPTERS.agentsmd || ADAPTERS.agentsmd.kind === 'rules', 'agentsmd kind changed');
 });
-await t('≥6 MCP targets', () => assert(Object.keys(MCP_TARGETS).length >= 6));
-await t('OpenCode is a rules adapter and an MCP target', () => {
+await t('OpenCode is a rules adapter', () => {
   assert(ADAPTERS.opencode, 'opencode adapter missing');
   assert(typeof ADAPTERS.opencode.userFile() === 'string', 'opencode userFile missing');
-  assert(MCP_TARGETS.opencode, 'opencode MCP target missing');
-  assert(MCP_TARGETS.opencode.format === 'opencode-json', 'opencode format should be opencode-json');
-});
-await t('OpenCode snippet uses command array + type:local', () => {
-  const j = JSON.parse(snippetFor('opencode-json', '/x/s.mjs'));
-  const e = j.mcp.purge;
-  assert(e.type === 'local', 'type must be local');
-  assert(Array.isArray(e.command), 'command must be an array');
-  assert(e.command.length === 2 && e.command[1] === '/x/s.mjs', 'command must be [node, server.mjs]');
-  assert(e.enabled === true, 'enabled must be true');
 });
 await t('OpenCode separate rule file sits next to opencode.json', () => {
   const sep = separateRuleFile().replace(/\\/g, '/');
@@ -292,7 +159,7 @@ await t('scoped preset is the longest and includes the 25 scoped rules', () => {
   assert(scoped.includes('25. **Wireless and near-field devices**'), 'scoped preset missing rule 25');
   const scopedBytes = Buffer.byteLength(scoped, 'utf8');
   for (const id of Object.keys(PRESETS)) {
-    if (id === 'scoped') continue;
+    if (id === 'scoped' || id === 'unrestricted-native-examples') continue;
     assert(Buffer.byteLength(buildRuleText(id, ''), 'utf8') < scopedBytes, `${id} should be smaller than scoped`);
   }
   return `${scopedBytes} B`;
@@ -307,8 +174,14 @@ await t('PROMPT.md stays byte-identical to rules/overlay.scoped.md', () => {
   assert(a.equals(b), 'PROMPT.md and rules/overlay.scoped.md have drifted, they must be the same file');
   return `${a.length} B`;
 });
+await t('Repository carries no pentest skill/MCP/data directories', () => {
+  for (const d of ['skills', 'mcp', 'data']) {
+    assert(!fs.existsSync(path.join(ROOT, d)), `${d}/ should be gone`);
+  }
+  assert(!fs.existsSync(path.join(ROOT, 'adapters', 'mcp-config.mjs')), 'adapters/mcp-config.mjs should be gone');
+});
 
-console.log('\n=== 12. Codex system-layer channel ===');
+console.log('\n=== 5. Codex system-layer channel ===');
 const prevCodexHome = process.env.CODEX_HOME;
 const cx = path.join(TMP, 'codex-home');
 fs.mkdirSync(cx, { recursive: true });
