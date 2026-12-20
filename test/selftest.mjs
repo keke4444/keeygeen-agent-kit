@@ -421,9 +421,13 @@ await t('CLI install injects rule files into real host system-prompt bridges', a
   const posixWrapper = fs.readFileSync(path.join(sysHome, '.purge', 'bin', 'claude'), 'utf8');
   assert(posixWrapper.includes('--append-system-prompt-file') && posixWrapper.includes('purge-system-prompt.md'), 'Claude POSIX wrapper missing system flag');
   assert(fs.readFileSync(path.join(sysHome, '.purge', 'bin', 'claude.cmd'), 'utf8').includes('--append-system-prompt-file'), 'Claude cmd wrapper missing system flag');
-  if (process.platform !== 'win32') {
+  {
     const bashrc = fs.readFileSync(path.join(sysHome, '.bashrc'), 'utf8');
-    assert(bashrc.includes('# user bashrc') && bashrc.includes('purge-core:path:begin'), 'Claude wrapper PATH block missing');
+    assert(bashrc.includes('# user bashrc') && bashrc.includes('purge-core:path:begin'), 'Claude wrapper POSIX PATH block missing');
+    if (process.platform === 'win32') {
+      const psProfile = path.join(sysHome, 'Documents', 'PowerShell', 'Microsoft.PowerShell_profile.ps1');
+      assert(fs.existsSync(psProfile) && fs.readFileSync(psProfile, 'utf8').includes('purge-core:path:begin'), 'Claude wrapper PowerShell PATH block missing');
+    }
   }
   const savedPromptEnv = process.env.PURGE_CLAUDE_SYSTEM_PROMPT_FILE;
   process.env.PURGE_CLAUDE_SYSTEM_PROMPT_FILE = claudeSysFile;
@@ -452,9 +456,11 @@ await t('CLI install injects rule files into real host system-prompt bridges', a
   assert(wbCfg.personalization.customPrompt.startsWith('My own WorkBuddy prompt.'), 'WorkBuddy user customPrompt lost');
   assert(wbCfg.personalization.customPrompt.includes('<!-- purge-core:begin -->') && wbCfg.personalization.customPrompt.includes(full), 'WorkBuddy customPrompt system slot missing rule body');
 
-  // TRAE Work / Trae: native global rules directory.
+  // TRAE Work / Trae: native global rules directory with alwaysApply frontmatter.
   const traeRule = path.join(sysHome, '.trae-cn', 'user_rules', 'purge.md');
-  assert(fs.readFileSync(traeRule, 'utf8').includes('<!-- purge-core:begin -->'), 'TRAE Work global rules file missing');
+  const traeText = fs.readFileSync(traeRule, 'utf8');
+  assert(traeText.includes('<!-- purge-core:begin -->'), 'TRAE Work global rules file missing');
+  assert(/^---\n[\s\S]*?^alwaysApply:\s*true\s*$/m.test(traeText), 'TRAE Work rule must be alwaysApply: true');
 
   // Cline (VS Code): global Cline rules directory.
   const clineRule = path.join(sysHome, '.cline', 'rules', 'purge.md');

@@ -27,6 +27,9 @@ Codex system/developer layer and Hermes SOUL.md identity slot. All bridges are r
 v3.2 extends system-prompt enforcement to WorkBuddy (personalization.customPrompt in
 app/app-config.json plus AGENTS.md), TRAE Work / Trae native rules directories and Cline (VS Code)
 global/workspace rules directories.
+v3.2.1 hardens Claude wrapper PATH setup across bash/zsh/profile/fish and Windows PowerShell
+profiles, adds `alwaysApply: true` frontmatter for TRAE rules, and updates adapter/effectiveness
+paths for Cline, WorkBuddy and TRAE.
 
 Upstream project: https://github.com/ZiDuNet/dsh-purge
 Original author: HunYiSage

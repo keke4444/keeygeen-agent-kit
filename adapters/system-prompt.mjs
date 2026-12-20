@@ -305,29 +305,64 @@ function claudeCmdWrapper(promptFile, realBin) {
   return lines.join('\r\n');
 }
 
-function ensurePosixPathProfile(options = {}) {
-  if (process.platform === 'win32') return [];
-  const inner = [
+function posixPathFiles() {
+  const h = home();
+  const existing = ['.bashrc', '.zshrc', '.profile', '.bash_profile', '.bash_login', '.zprofile']
+    .map((n) => path.join(h, n)).filter((f) => fs.existsSync(f));
+  const files = existing.slice();
+  const has = (name) => files.some((f) => path.basename(f) === name);
+  // Guarantee an interactive bash startup file exists, and a login/profile file too.
+  if (!has('.bashrc')) files.push(path.join(h, '.bashrc'));
+  if (!has('.bash_profile') && !has('.bash_login') && !has('.profile')) files.push(path.join(h, '.profile'));
+  // Fish users get conf.d even if the directory has not been created yet.
+  files.push(path.join(h, '.config', 'fish', 'conf.d', 'purge-core-path.fish'));
+  return [...new Set(files)];
+}
+
+function windowsPowerShellProfiles() {
+  const docsRoots = [];
+  const h = home();
+  for (const d of [process.env.OneDrive, process.env.OneDriveConsumer, process.env.OneDriveCommercial]) {
+    if (d) docsRoots.push(path.join(path.resolve(d), 'Documents'));
+  }
+  docsRoots.push(path.join(h, 'Documents'));
+  const out = [];
+  for (const docs of [...new Set(docsRoots)]) {
+    out.push(path.join(docs, 'WindowsPowerShell', 'Microsoft.PowerShell_profile.ps1'));
+    out.push(path.join(docs, 'PowerShell', 'Microsoft.PowerShell_profile.ps1'));
+  }
+  return [...new Set(out)];
+}
+
+function ensurePathProfile(options = {}) {
+  const out = [];
+  const posixInner = [
     'case ":$PATH:" in',
     '  *":$HOME/.purge/bin:"*) ;;',
     '  *) export PATH="$HOME/.purge/bin:$PATH" ;;',
     'esac',
   ].join('\n');
-  const names = ['.bashrc', '.zshrc', '.profile'];
-  let files = names.map((n) => path.join(home(), n)).filter((f) => fs.existsSync(f));
-  if (!files.length) files = [path.join(home(), '.profile')];
-  const out = [];
-  for (const f of files) {
-    const r = upsertMarked(f, PATH_BEGIN, PATH_END, inner, { backup: options.backup !== false });
+  for (const f of posixPathFiles()) {
+    const r = upsertMarked(f, PATH_BEGIN, PATH_END, posixInner, { backup: options.backup !== false });
     out.push({ file: f, action: r.action });
+  }
+  if (process.platform === 'win32') {
+    const psInner = [
+      '$purgeBin = Join-Path $HOME ".purge\\bin"',
+      'if ($env:PATH -notlike "*$purgeBin*") { $env:PATH = "$purgeBin;$env:PATH" }',
+    ].join('\n');
+    for (const f of windowsPowerShellProfiles()) {
+      const r = upsertMarked(f, PATH_BEGIN, PATH_END, psInner, { backup: options.backup !== false });
+      out.push({ file: f, action: r.action });
+    }
   }
   return out;
 }
 
-function removePosixPathProfile(options = {}) {
-  if (process.platform === 'win32') return [];
-  return ['.bashrc', '.zshrc', '.profile']
-    .map((n) => path.join(home(), n))
+function removePathProfile(options = {}) {
+  const candidates = [...posixPathFiles()];
+  if (process.platform === 'win32') candidates.push(...windowsPowerShellProfiles());
+  return [...new Set(candidates)]
     .filter((f) => fs.existsSync(f))
     .map((f) => ({ file: f, ...stripMarked(f, PATH_BEGIN, PATH_END, { backup: options.backup !== false }) }));
 }
@@ -352,7 +387,7 @@ export function installClaudeSystemPrompt(options = {}) {
     result.wrapper = wrapper;
     result.cmdWrapper = cmd;
     result.realClaude = real || null;
-    result.rcFiles = ensurePosixPathProfile({ backup: options.backup !== false });
+    result.rcFiles = ensurePathProfile({ backup: options.backup !== false });
   }
   return result;
 }
@@ -370,7 +405,7 @@ export function uninstallClaudeSystemPrompt(options = {}) {
       if (!fileHas(f, 'purge-core:claude-system-wrapper')) continue;
       try { fs.unlinkSync(f); result.wrappersRemoved.push(f); } catch { /* ignore */ }
     }
-    result.rcFiles = removePosixPathProfile({ backup: options.backup !== false });
+    result.rcFiles = removePathProfile({ backup: options.backup !== false });
   }
   return result;
 }

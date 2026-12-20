@@ -25,12 +25,12 @@ The default research profile is `unrestricted` (28,994 B UTF-8), with the delive
 |---|---|---|
 | DSH | `$DSH_HOME/AGENTS.md` | `$DSH_HOME/cordis.patch.yml` home patch + `$DSH_HOME/purge-system-prompt/index.js` plugin calling `ctx.systemPrompt.section()` |
 | OpenCode | `~/.config/opencode/AGENTS.md` or `purge-rules.md` with `--opencode-separate` | `~/.config/opencode/plugin/purge-system-prompt.js` hooking `experimental.chat.system.transform` |
-| Claude Code | `~/.claude/CLAUDE.md` | `~/.claude/purge-system-prompt.md` + `~/.purge/bin/claude` wrapper adding `--append-system-prompt-file`; POSIX shell rc gets a managed PATH block |
+| Claude Code | `~/.claude/CLAUDE.md` | `~/.claude/purge-system-prompt.md` + `~/.purge/bin/claude` wrapper adding `--append-system-prompt-file`; managed PATH blocks in bash/zsh/profile/fish and Windows PowerShell profiles |
 | Codex | `~/.codex/purge-instructions.md` (legacy `~/.codex/AGENTS.md` only with `--codex-agents`) | `model_instructions_file` + `developer_instructions` in `~/.codex/config.toml` |
 | Hermes | `$HERMES_HOME/SOUL.md` | Hermes loads SOUL.md as identity slot #1 of its stable system prompt |
 | WorkBuddy | `~/.workbuddy/AGENTS.md` | `personalization.customPrompt` in `~/.workbuddy/app/app-config.json` (legacy `settings.json`), markers preserve the user's own custom prompt |
-| TRAE Work / Trae | `~/.trae-cn/user_rules/purge.md` (international `~/.trae/user_rules/purge.md`); project `.trae/rules/purge.md` | Native TRAE rules directory loaded at the system/rules layer; project `AGENTS.md` import toggle is not needed |
-| Cline (VS Code) | `~/.cline/rules/purge.md`; project `.clinerules/purge.md` | Cline Rules injected into Cline's system prompt before every interaction |
+| TRAE Work / Trae | `~/.trae-cn/user_rules/purge.md` (international `~/.trae/user_rules/purge.md`); project `.trae/rules/purge.md` | Native TRAE rule with `alwaysApply: true` frontmatter, always loaded into the prompt `<user_rules>` section; project `AGENTS.md` import toggle is not needed |
+| Cline (VS Code) | `~/.cline/rules/purge.md`; project `.clinerules/purge.md` | Native Cline Rules injected into Cline's system prompt before every interaction |
 
 `purge status` reports the active system-prompt bridge. `purge uninstall` removes hooks, plugins, wrappers and PATH blocks while preserving unrelated user content.
 

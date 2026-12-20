@@ -1,6 +1,6 @@
 {
   "name": "purge-core2",
-  "version": "3.2.0",
+  "version": "3.2.1",
   "description": "Portable multi-agent orchestration and security-research workbench for security researchers. 26 agent rule adapters with per-host system-prompt enforcement for DSH, Claude Code, Codex, OpenCode, Hermes, WorkBuddy, TRAE Work and Cline, 10 research rule profiles, 60 engagement tools, 147 methodology docs, a parent/child task board, portable external CLI executors, DSH adapter assets, MCP servers, skills and a local fact base. Zero dependencies.",
   "type": "module",
   "bin": {

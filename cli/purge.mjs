@@ -27,6 +27,7 @@ import {
 import {
   setSystemLayer, unsetSystemLayer, inspectSystemLayer, agentsFile as codexAgentsFile,
 } from '../adapters/codex.mjs';
+import { writeTraeRule, removeTraeRule } from '../adapters/trae.mjs';
 import {
   installDshSystemPrompt, uninstallDshSystemPrompt, inspectDshSystemPrompt,
   installOpenCodeSystemPrompt, uninstallOpenCodeSystemPrompt, inspectOpenCodeSystemPrompt,
@@ -172,7 +173,9 @@ function cmdInstall() {
     }
     if (!file) { log(`  - ${adapter.label}: this host has no rule file`); continue; }
 
-    const r = writeRuleFile(file, body, { backup: argv['no-backup'] !== true });
+    const r = h === 'trae'
+      ? writeTraeRule(file, body, { backup: argv['no-backup'] !== true })
+      : writeRuleFile(file, body, { backup: argv['no-backup'] !== true });
     if (r.action === 'unchanged') log(`  - ${adapter.label}: unchanged (${r.bytes} B)`);
     else {
       ok(`${adapter.label}: ${r.action === 'created' ? 'created' : 'updated'} ${file} (${r.bytes} B, preset ${presetId})`);
@@ -277,7 +280,9 @@ function cmdUninstall() {
 
     const file = targetFile(adapter, scope, dir);
     if (!file) continue;
-    const r = removeRuleFile(file, { backup: argv['no-backup'] !== true });
+    const r = h === 'trae'
+      ? removeTraeRule(file, { backup: argv['no-backup'] !== true })
+      : removeRuleFile(file, { backup: argv['no-backup'] !== true });
     if (r.action === 'missing') log(`  - ${adapter.label}: file does not exist`);
     else if (r.action === 'no-block') log(`  - ${adapter.label}: no injected block, skipped`);
     else ok(`${adapter.label}: ${r.action === 'deleted' ? 'deleted empty file' : 'removed injected block'} ${file}`);

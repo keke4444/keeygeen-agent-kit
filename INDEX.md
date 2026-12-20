@@ -1,6 +1,6 @@
 # purge-core2 index
 
-> Package map for v3.2.0 - portable multi-agent orchestration and security-research methodology for AI coding agents. Command cheat sheet: `node cli/purge.mjs help`
+> Package map for v3.2.1 - portable multi-agent orchestration and security-research methodology for AI coding agents. Command cheat sheet: `node cli/purge.mjs help`
 
 ## Top-level layout
 
@@ -43,7 +43,8 @@
 | `adapters/hosts.mjs` | Registry of 26 host rule targets |
 | `adapters/inject.mjs` | Profile assembly, injection engine and messages builder |
 | `adapters/codex.mjs` | Codex system-layer channel (`model_instructions_file` + `developer_instructions`) |
-| `adapters/system-prompt.mjs` | System-prompt bridges: DSH home-patch plugin, OpenCode `system.transform` plugin, Claude Code `--append-system-prompt-file` wrapper, WorkBuddy `personalization.customPrompt` JSON slot |
+| `adapters/system-prompt.mjs` | System-prompt bridges: DSH home-patch plugin, OpenCode `system.transform` plugin, Claude Code `--append-system-prompt-file` wrapper + shell/PowerShell PATH profiles, WorkBuddy `personalization.customPrompt` JSON slot |
+| `adapters/trae.mjs` | TRAE Work / Trae rule writer with `alwaysApply: true` frontmatter and reversible marker block |
 | `adapters/opencode.mjs` | OpenCode `instructions` wiring and JSONC reader |
 | `adapters/mcp-config.mjs` | MCP config generation, install, inspect and uninstall for 10 targets |
 | `adapters/native-first.mjs` | Native-first preamble helper |
