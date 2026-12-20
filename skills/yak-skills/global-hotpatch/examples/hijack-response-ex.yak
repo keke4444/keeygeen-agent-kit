@@ -1,0 +1,52 @@
+/*
+Example: [global] hijackHTTPResponseEx - conditionally rewrite responses using request context
+Keywords: global hot patch, GlobalHotPatch, hijackHTTPResponseEx, request context, conditional rewrite, forward
+Scenario: at the global layer, rewrite the response only for debug traffic carrying a specific request header (req+rsp both available), and pass all other traffic through untouched
+Reference: yak-project-public 009 global hot patch
+
+Global and MITM share hooks (see mitm-hotpatch/examples/hijack-response-ex.yak)
+Signature: hijackHTTPResponseEx(isHttps, url, req, rsp, forward, drop)
+*/
+
+// ===== HOT PATCH TEMPLATE START =====
+DEBUG_REQ_HEADER = "X-Yak-Debug"
+
+hijackHTTPResponseEx = func(isHttps, url, req, rsp, forward, drop) {
+    // append the global debug marker to the response only when the request carries the debug header, showing that Ex needs req context
+    if poc.GetHTTPPacketHeader(req, DEBUG_REQ_HEADER) != "1" {
+        forward(rsp)
+        return
+    }
+    forward(poc.ReplaceHTTPPacketHeader(rsp, "X-Yakit-Global-Debug", "matched"))
+}
+
+/*
+========== self-test block (YAK_MAIN guard) ==========
+*/
+func runSelfTest() {
+    log.info("start global hijack response ex self test")
+
+    captured = {"rsp": []byte("")}
+    forward = func(b) { captured["rsp"] = b }
+    drop = func() { log.error("should not drop") }
+
+    rsp := []byte("HTTP/1.1 200 OK\r\n\r\nok")
+
+    // with the debug header -> append the marker
+    dbgReq := []byte("GET / HTTP/1.1\r\nHost: t.local\r\nX-Yak-Debug: 1\r\n\r\n")
+    hijackHTTPResponseEx(false, "http://t.local/", dbgReq, rsp, forward, drop)
+    assert poc.GetHTTPPacketHeader(captured["rsp"], "X-Yakit-Global-Debug") == "matched", "debug traffic should be marked"
+
+    // an ordinary request -> no change
+    captured["rsp"] = []byte("")
+    plainReq := []byte("GET / HTTP/1.1\r\nHost: t.local\r\n\r\n")
+    hijackHTTPResponseEx(false, "http://t.local/", plainReq, rsp, forward, drop)
+    assert poc.GetHTTPPacketHeader(captured["rsp"], "X-Yakit-Global-Debug") == "", "normal traffic should not be marked"
+
+    log.info("global hijack response ex self test passed")
+}
+
+if YAK_MAIN {
+    runSelfTest()
+}
+// ===== HOT PATCH TEMPLATE END =====

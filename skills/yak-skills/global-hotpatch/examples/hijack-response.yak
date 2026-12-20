@@ -1,0 +1,39 @@
+/*
+Example: [global] hijackHTTPResponse - stamp a global marker on every response
+Keywords: global hot patch, GlobalHotPatch, hijackHTTPResponse, global marker, forward
+Scenario: stamp a global-hit header on responses site-wide to confirm the global hot-patch chain works (the simplified version without req)
+Reference: yak-project-public 009 global hot patch
+
+Global and MITM share hooks (see mitm-hotpatch/examples/hijack-response.yak); the only differences are that global runs first and applies across MITM+Fuzzer
+Signature: hijackHTTPResponse(isHttps, url, rsp, forward, drop)
+*/
+
+// ===== HOT PATCH TEMPLATE START =====
+GLOBAL_RSP_HEADER = "X-Yakit-Global-Resp"
+
+hijackHTTPResponse = func(isHttps, url, rsp, forward, drop) {
+    forward(poc.ReplaceHTTPPacketHeader(rsp, GLOBAL_RSP_HEADER, "1"))
+}
+
+/*
+========== self-test block (YAK_MAIN guard) ==========
+*/
+func runSelfTest() {
+    log.info("start global hijack response mark self test")
+
+    captured = {"rsp": []byte("")}
+    forward = func(b) { captured["rsp"] = b }
+    drop = func() { log.error("should not drop") }
+
+    rsp := []byte("HTTP/1.1 200 OK\r\nContent-Type: text/html\r\n\r\n<html></html>")
+    hijackHTTPResponse(false, "http://target.local/", rsp, forward, drop)
+    assert poc.GetHTTPPacketHeader(captured["rsp"], GLOBAL_RSP_HEADER) == "1", "every response should carry global marker"
+    assert string(poc.GetHTTPPacketBody(captured["rsp"])) == "<html></html>", "body should remain intact"
+
+    log.info("global hijack response mark self test passed")
+}
+
+if YAK_MAIN {
+    runSelfTest()
+}
+// ===== HOT PATCH TEMPLATE END =====

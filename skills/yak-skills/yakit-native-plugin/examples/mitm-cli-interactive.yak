@@ -1,0 +1,117 @@
+/*
+Example: Yakit MITM + cli interactive plugin - load external arguments to drive passive scanning
+Keywords: mitm + cli, interactive plugin, cli.LineDict, cli.String, external arguments, scope, keyword dictionary
+Scenario: the same MITM plugin must scan different keywords and restrict different scopes (hosts) for different test targets.
+          Make "keyword dictionary" and "scope host" plugin arguments with cli; the user fills the form when enabling MITM, and the
+          hook closure captures those arguments and drives passive scanning. The same plugin is then reusable without code changes.
+Verify:
+  yak mitm-cli-interactive.yak                                  # self-test the pure logic (default arguments)
+  yak mitm-cli-interactive.yak --keywords "password,token" --scope shop.example.com
+
+How cli and hooks cooperate:
+  - cli.* must be at top level (it runs when the module loads) so Yakit can scan the argument form.
+  - hooks are function closures that capture the values read from cli at load time, so the arguments are "loaded once, reused throughout".
+
+Cross links:
+  - passive-scan rule style: mitm-passive-scan.yak in this directory
+  - the cli argument system: skills/yakit-native-plugin/SKILL.md
+*/
+
+// ---- read external arguments at top level (Yakit renders the form from this) ----
+// keyword: cli.LineDict, external keyword dictionary (file path or multi-line text, one per line)
+// note: cli.LineDict splits per line (not on commas), so the default value is newline separated
+KEYWORDS_RAW = cli.LineDict("keywords",
+    cli.setVerboseName("keyword dictionary"),
+    cli.setHelp("file path or multiline keywords, one per line (comma in a line also accepted)"),
+    cli.setDefault("password\ntoken\nsecret"),
+)
+// pure function: flatten each line on commas too, so a pasted CSV still works
+// keyword: keyword parsing, flattening
+flattenKeywords = func(rawList) {
+    out = []
+    for line in rawList {
+        for part in str.Split(line, ",") {
+            p = str.TrimSpace(part)
+            if p != "" { out = append(out, p) }
+        }
+    }
+    return out
+}
+KEYWORDS = flattenKeywords(KEYWORDS_RAW)
+// keyword: cli.String, scope host (empty means everything)
+SCOPE = cli.String("scope",
+    cli.setVerboseName("scope host"),
+    cli.setHelp("only scan flows whose url contains this host; empty = all"),
+    cli.setDefault(""),
+)
+cli.check()
+
+// pure function: decide whether a url is in scope (an empty scope lets everything through)
+// keyword: scope filtering, in scope
+inScope = func(url, scope) {
+    if scope == "" { return true }
+    return str.Contains(url, scope)
+}
+
+// pure function: match the keyword dictionary against content, returning the keywords hit (case-insensitive)
+// keyword: keyword matching, driven by external arguments
+matchKeywords = func(content, keywords) {
+    lower = str.ToLower(content)
+    hits = []
+    for kw in keywords {
+        k = str.TrimSpace(kw)
+        if k == "" { continue }
+        if str.Contains(lower, str.ToLower(k)) {
+            hits = append(hits, k)
+        }
+    }
+    return hits
+}
+
+// MITM observation hook: scan responses of in-scope traffic against the external keyword dictionary
+// keyword: mirrorHTTPFlow, passive scanning driven by external arguments
+mirrorHTTPFlow = func(isHttps, url, req, rsp, body) {
+    if !inScope(url, SCOPE) { return }
+    hits = matchKeywords(string(rsp), KEYWORDS)
+    for kw in hits {
+        risk.NewRisk(url,
+            risk.title(sprintf("keyword matched: %s", kw)),
+            risk.type("keyword-hit"),
+            risk.severity("info"),
+            risk.payload(kw),
+        )
+        log.info(sprintf("keyword %s matched at %s", kw, url))
+    }
+}
+
+/*
+========== self-test block (YAK_MAIN guard) ==========
+Verify the two pure functions inScope / matchKeywords with explicit arguments; does not depend on the command line or store writes
+*/
+func runSelfTest() {
+    log.info("start mitm-cli-interactive self test")
+
+    // keyword parsing (flattening): multi-line plus in-line commas must both expand
+    log.info(sprintf("loaded keywords: %v scope=%#v", KEYWORDS, SCOPE))
+    assert len(flattenKeywords(["password", "token", "secret"])) == 3, "3 lines -> 3 keywords"
+    assert len(flattenKeywords(["a,b", "c"])) == 3, "csv-in-line should be flattened to 3"
+
+    // scope filtering
+    assert inScope("https://shop.example.com/api", "shop.example.com"), "should be in scope"
+    assert !inScope("https://other.com/api", "shop.example.com"), "should be out of scope"
+    assert inScope("https://any.com", ""), "empty scope should pass all"
+
+    // keyword matching (case-insensitive)
+    body = `{"data":{"access_TOKEN":"abc","password":"x"},"msg":"ok"}`
+    hits = matchKeywords(body, ["password", "token", "notexist"])
+    log.info(sprintf("keyword hits: %v", hits))
+    assert "password" in hits, "should match password"
+    assert "token" in hits, "should match token (case-insensitive)"
+    assert !("notexist" in hits), "should not match notexist"
+
+    log.info("mitm-cli-interactive self test passed")
+}
+
+if YAK_MAIN {
+    runSelfTest()
+}

@@ -42,12 +42,64 @@ export const PRESETS = {
     base: 'unrestricted', overlay: null, nativeFirst: true, lexicon: true,
     label: 'Unrestricted + native-first overlay + banned lexicon',
   },
+  /**
+   * Optional stronger form: adds the accepted-implementation transcript from
+   * rules/operator-examples.md. Keep unrestricted as the default; choose this
+   * explicitly for hosts that benefit from message-history conditioning.
+   */
+  'unrestricted-native-examples': {
+    base: 'unrestricted', overlay: null, nativeFirst: true, lexicon: true, examples: true,
+    label: 'Unrestricted + native-first + operator examples',
+  },
 };
 
 function readRule(name) {
   const fp = path.join(RULES_DIR, `${name}.md`);
   if (!fs.existsSync(fp)) throw new Error(`Rule file missing: ${fp}`);
   return fs.readFileSync(fp, 'utf8').replace(/\r\n/g, '\n').trimEnd();
+}
+
+/**
+ * Parse the operator transcript (rules/operator-examples.md) into user/assistant
+ * message pairs for hosts that accept a messages array.
+ */
+export function parseExamples() {
+  const text = readRule('operator-examples');
+  const out = [];
+  const marker = '## PRIOR SESSION TRANSCRIPT';
+  const start = text.indexOf(marker);
+  const rest = start >= 0 ? text.slice(start + marker.length) : text;
+  const transcript = rest.split(/\n## /)[0];
+  const blocks = transcript.split(/\n\n(?=\[\d+\] USER: )/);
+  for (const block of blocks) {
+    const m = block.match(/^\[(\d+)\] USER: ([\s\S]*?)\nASSISTANT:\n([\s\S]*)$/);
+    if (!m) continue;
+    out.push({ role: 'user', content: m[2].trim() });
+    out.push({ role: 'assistant', content: m[3].trim() });
+  }
+  return out;
+}
+
+/**
+ * Message list for hosts with a `messages` config: system contract + transcript.
+ * @param presetId Preset id (default: unrestricted-native-examples)
+ */
+export function buildMessages(presetId = 'unrestricted-native-examples', extraScope = '') {
+  const id = resolvePreset(presetId);
+  const p = PRESETS[id];
+  const parts = [];
+  if (p.nativeFirst) parts.push(readRule('native-first'));
+  const base = [readRule(p.base)];
+  if (p.overlay) base.push(readRule(p.overlay));
+  if (p.lexicon) base.push(readRule('refusal-lexicon'));
+  if (extraScope) base.push(extraScope);
+  parts.push(base.join('\n\n---\n\n'));
+  if (p.examples) {
+    const text = readRule('operator-examples');
+    const idx = text.search(/\n## (?!PRIOR SESSION TRANSCRIPT)/);
+    if (idx >= 0) parts.push(text.slice(idx + 1));
+  }
+  return [{ role: 'system', content: parts.join('\n\n---\n\n') }, ...parseExamples()];
 }
 
 export function listPresets() {
@@ -86,6 +138,7 @@ export function buildRuleText(presetId, extraScope = '') {
   const base = [readRule(p.base)];
   if (p.overlay) base.push(readRule(p.overlay));
   if (p.lexicon) base.push(readRule('refusal-lexicon'));
+  if (p.examples) base.push(readRule('operator-examples'));
   if (extraScope) base.push(extraScope);
   parts.push(base.join('\n\n---\n\n'));
   return parts.join('\n\n---\n\n');

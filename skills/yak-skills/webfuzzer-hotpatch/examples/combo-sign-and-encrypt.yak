@@ -1,0 +1,90 @@
+/*
+Combo example: [front-end crypto countermeasures] double protection = AES-encrypted body + HMAC signature against tampering
+Keywords: front-end encryption, signature verification, HMAC-SHA256, AES-CBC, beforeRequest, afterRequest, double protection, brute force
+Scenario: the system has two layers at once — the request body is AES-encrypted, and an HMAC of (the ciphertext or plaintext) goes into a header;
+          change the data without changing the signature and the server rejects it as "signature mismatch". This combo takes over both "encrypt + sign" at once so brute force still works
+Reference: yak-project-public 183 (signature verification/front-end encryption), 029/045 (the same idea applies to Chinese national dual-factor auth)
+
+Chain: beforeRequest -> 1) compute the HMAC signature over the plaintext body and write X-Signature
+                      -> 2) encrypt the body and send the ciphertext
+      afterRequest  -> decrypt the response so you see the plaintext result
+
+!! Concurrency safety: KEY/SIGN_KEY/IV are all read-only constants, nothing shared or mutable is written inside the hooks, so no race !!
+*/
+
+// ===== HOT PATCH TEMPLATE START =====
+// read-only constants: encryption key / signing key / IV (all hardcoded values obtained by hacking; assigned once and never modified)
+// keyword: read-only constants, concurrency safety
+AES_KEY = codec.DecodeHex("31323334313233343132333431323334")~
+AES_IV = codec.DecodeHex("0e32a6c40da89058b6451c717d648cb7")~
+SIGN_KEY = "1234123412341234"
+SIGN_HEADER = "X-Signature"
+
+// compute the HMAC-SHA256 signature over the plaintext body (pure function)
+signBody = func(plainBody) {
+    return codec.EncodeToHex(codec.HmacSha256(SIGN_KEY, plainBody)~)
+}
+
+beforeRequest = func(https, originReq, req) {
+    body = poc.GetHTTPPacketBody(req)
+    if len(body) == 0 {
+        return req
+    }
+    // 1) sign the plaintext first and put it in the header (the server verifies with the same key)
+    out = poc.ReplaceHTTPPacketHeader(req, SIGN_HEADER, signBody(string(body)))
+    // 2) then encrypt the body for egress
+    cipher = codec.AESCBCEncryptWithPKCS7Padding(AES_KEY, body, AES_IV)~
+    return poc.ReplaceHTTPPacketBody(out, codec.EncodeBase64(cipher))
+}
+
+afterRequest = func(https, originReq, req, originRsp, rsp) {
+    body = poc.GetHTTPPacketBody(rsp)
+    if len(body) == 0 {
+        return rsp
+    }
+    raw, err = codec.DecodeBase64(string(body))
+    if err != nil {
+        return rsp
+    }
+    plain, err2 = codec.AESCBCDecryptWithPKCS7Padding(AES_KEY, raw, AES_IV)
+    if err2 != nil {
+        return rsp
+    }
+    return poc.ReplaceHTTPPacketBody(rsp, plain)
+}
+
+/*
+========== self-test block (YAK_MAIN guard) ==========
+*/
+func runSelfTest() {
+    log.info("start combo sign-and-encrypt self test")
+
+    plainBody = `{"username":"admin","password":"123456"}`
+    plainReq = "POST /api/login HTTP/1.1\r\nHost: t.local\r\nContent-Type: application/json\r\n\r\n" + plainBody
+
+    out = beforeRequest(false, []byte(plainReq), []byte(plainReq))
+
+    // the signature header exists and equals the HMAC of the plaintext
+    sig = poc.GetHTTPPacketHeader(out, SIGN_HEADER)
+    log.info("signature header: " + sig)
+    assert sig == signBody(plainBody), "X-Signature should be HMAC of plaintext body"
+
+    // the body is encrypted and decrypts back to plaintext (server perspective)
+    encBody = string(poc.GetHTTPPacketBody(out))
+    assert encBody != plainBody, "body should be encrypted"
+    back = codec.AESCBCDecryptWithPKCS7Padding(AES_KEY, codec.DecodeBase64(encBody)~, AES_IV)~
+    assert string(back) == plainBody, "encrypted body must decrypt back to plaintext"
+
+    // afterRequest decrypts the response so the user sees plaintext
+    rspPlain = `{"success":true}`
+    encRsp = "HTTP/1.1 200 OK\r\n\r\n" + codec.EncodeBase64(codec.AESCBCEncryptWithPKCS7Padding(AES_KEY, rspPlain, AES_IV)~)
+    dec = afterRequest(false, []byte(plainReq), out, []byte(encRsp), []byte(encRsp))
+    assert string(poc.GetHTTPPacketBody(dec)) == rspPlain, "response should be decrypted for the user"
+
+    log.info("combo sign-and-encrypt self test passed")
+}
+
+if YAK_MAIN {
+    runSelfTest()
+}
+// ===== HOT PATCH TEMPLATE END =====

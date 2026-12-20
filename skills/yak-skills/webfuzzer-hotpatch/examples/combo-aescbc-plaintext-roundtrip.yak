@@ -1,0 +1,84 @@
+/*
+Combo example: [front-end crypto countermeasures] AES-CBC request encryption + response decryption, so the Fuzzer lets you "write plaintext / read plaintext"
+Keywords: front-end encryption, CryptoJS AES-CBC, beforeRequest, afterRequest, show the user plaintext, brute force, PKCS7
+Scenario: the front end uses CryptoJS.AES.encrypt(word, key, {iv}) to encrypt the login body; static hardcoded KEY plus a fixed IV.
+         Install this combo and you fuzz the plaintext JSON directly in Web Fuzzer: sends are encrypted automatically and responses are decrypted automatically
+Reference: yak-project-public 183 advanced penetration-testing techniques, analysing signature verification and front-end encryption (part 1)
+
+Front-end JS (reconstructed from the screenshots):
+  function generateKey(){ return CryptoJS.enc.Utf8.parse("1234123412341234") } // hardcoded key
+  function Encrypt(word){ return CryptoJS.AES.encrypt(word, key, {iv}).toString() }
+
+The combo = beforeRequest (encrypt outbound) + afterRequest (decrypt on display); together they make the chain "transparent" to you
+
+!! Concurrency safety: only constants (KEY/IV) at top level, nothing shared or mutable is written inside the hooks, so there is no race by construction !!
+*/
+
+// ===== HOT PATCH TEMPLATE START =====
+// top level holds only "read-only constants" (the hardcoded key/IV obtained by hacking): assigned once at load, never modified in a hook
+// that way concurrent requests running the same hook never write the same global state and there is no data race
+// keyword: read-only constant configuration, concurrency safety, codec.DecodeHex, AES-CBC PKCS7
+AES_KEY = codec.DecodeHex("31323334313233343132333431323334")~  // "1234123412341234"
+AES_IV = codec.DecodeHex("0e32a6c40da89058b6451c717d648cb7")~
+
+// before egress: encrypt the plaintext body into Base64 ciphertext (emulating the front-end Encrypt)
+beforeRequest = func(https, originReq, req) {
+    body = poc.GetHTTPPacketBody(req)
+    if len(body) == 0 {
+        return req
+    }
+    cipher = codec.AESCBCEncryptWithPKCS7Padding(AES_KEY, body, AES_IV)~
+    return poc.ReplaceHTTPPacketBody(req, codec.EncodeBase64(cipher))
+}
+
+// before display: decrypt the ciphertext response to plaintext (so the user sees plaintext in the Fuzzer and can judge a brute-force hit)
+afterRequest = func(https, originReq, req, originRsp, rsp) {
+    body = poc.GetHTTPPacketBody(rsp)
+    if len(body) == 0 {
+        return rsp
+    }
+    raw, err = codec.DecodeBase64(string(body))
+    if err != nil {
+        return rsp
+    }
+    plain, err2 = codec.AESCBCDecryptWithPKCS7Padding(AES_KEY, raw, AES_IV)
+    if err2 != nil {
+        return rsp
+    }
+    return poc.ReplaceHTTPPacketBody(rsp, plain)
+}
+
+/*
+========== self-test block (YAK_MAIN guard) ==========
+*/
+func runSelfTest() {
+    log.info("start combo aes-cbc plaintext roundtrip self test")
+
+    // the plaintext request you write in the Fuzzer
+    plainBody = `{"username":"admin","password":"123456"}`
+    plainReq = "POST /crypto/js/lib/aes/cbc HTTP/1.1\r\nHost: t.local\r\nContent-Type: application/json\r\n\r\n" + plainBody
+
+    // beforeRequest encrypts it for egress
+    encReq = beforeRequest(false, []byte(plainReq), []byte(plainReq))
+    encBody = string(poc.GetHTTPPacketBody(encReq))
+    log.info("encrypted out-bound body (base64): " + encBody)
+    assert encBody != plainBody, "body should be encrypted before out-bound"
+    // matches the real ciphertext published in article 183, proving the algorithm choice is right
+    assert encBody == "lvIsXDQECZuulFJf4FsG+MGESw+NHG0sp78Gz7uuFvYuABq/H4aHT7RDpNUoV5Yc", "ciphertext should match article 183"
+
+    // the server returns a ciphertext response -> afterRequest decrypts it to plaintext
+    rspPlain = `{"success":true,"role":"admin"}`
+    rspCipher = codec.EncodeBase64(codec.AESCBCEncryptWithPKCS7Padding(AES_KEY, rspPlain, AES_IV)~)
+    encRsp = "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\n" + rspCipher
+    decRsp = afterRequest(false, []byte(plainReq), encReq, []byte(encRsp), []byte(encRsp))
+    decBody = string(poc.GetHTTPPacketBody(decRsp))
+    log.info("decrypted response body: " + decBody)
+    assert decBody == rspPlain, "response should be decrypted to plaintext for the user to read"
+
+    log.info("combo aes-cbc plaintext roundtrip self test passed")
+}
+
+if YAK_MAIN {
+    runSelfTest()
+}
+// ===== HOT PATCH TEMPLATE END =====

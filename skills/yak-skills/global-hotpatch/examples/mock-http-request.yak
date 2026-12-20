@@ -1,0 +1,57 @@
+/*
+Example: [global] mockHTTPRequest - global kill-switch interception
+Keywords: global hot patch, GlobalHotPatch, mockHTTPRequest, kill-switch, blacklisted domains, local response substitution
+Scenario: globally intercept requests to blacklisted domains (real production or third-party paid APIs) and answer them with a local mock response, so nothing gets hurt by accident
+Reference: yak-project-public 024 Mock reshapes pollution-free client testing; 009 global hot patch
+
+Signature: mockHTTPRequest(isHttps, url, req, mockResponse)
+  - calling mockResponse(rspString) substitutes a local response and the request never egresses; not calling it lets the request out normally
+*/
+
+// ===== HOT PATCH TEMPLATE START =====
+BLOCKED_HOSTS = ["pay.real-bank.com", "api.charge.example.com", "prod-db.internal"]
+
+isBlocked = func(url) {
+    for h in BLOCKED_HOSTS {
+        if str.Contains(url, h) {
+            return true
+        }
+    }
+    return false
+}
+
+mockHTTPRequest = func(isHttps, url, req, mockResponse) {
+    if !isBlocked(url) {
+        return
+    }
+    body = json.dumps({"ok": false, "blocked_by": "global-hotpatch", "url": url}, json.withIndent(""))
+    log.warn("global kill-switch blocked: %s", url)
+    mockResponse("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nX-Yakit-Global-Blocked: 1\r\nContent-Length: " + sprintf("%d", len(body)) + "\r\n\r\n" + body)
+}
+
+/*
+========== self-test block (YAK_MAIN guard) ==========
+*/
+func runSelfTest() {
+    log.info("start global mock kill-switch self test")
+
+    captured = {"rsp": ""}
+    mockResponse = func(rsp) { captured["rsp"] = rsp }
+
+    blockedReq := []byte("POST /charge HTTP/1.1\r\nHost: pay.real-bank.com\r\n\r\n{}")
+    mockHTTPRequest(true, "https://pay.real-bank.com/charge", blockedReq, mockResponse)
+    assert captured["rsp"] != "", "blocked host should be mocked"
+    assert str.Contains(captured["rsp"], "X-Yakit-Global-Blocked: 1"), "should carry blocked marker"
+
+    captured["rsp"] = ""
+    safeReq := []byte("GET / HTTP/1.1\r\nHost: test.local\r\n\r\n")
+    mockHTTPRequest(false, "http://test.local/", safeReq, mockResponse)
+    assert captured["rsp"] == "", "non-blocked host should pass through"
+
+    log.info("global mock kill-switch self test passed")
+}
+
+if YAK_MAIN {
+    runSelfTest()
+}
+// ===== HOT PATCH TEMPLATE END =====

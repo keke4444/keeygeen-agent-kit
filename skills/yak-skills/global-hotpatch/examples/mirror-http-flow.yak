@@ -1,0 +1,43 @@
+/*
+Example: [global] mirrorHTTPFlow - site-wide traffic audit counting
+Keywords: global hot patch, GlobalHotPatch, mirrorHTTPFlow, site-wide audit, observe only
+Scenario: do unified counting/auditing of all traffic at the global layer (MITM and Fuzzer both feed in); mirror hooks observe and never rewrite
+Reference: yak-project-public 009 global hot patch
+
+Signature: mirrorHTTPFlow(isHttps, url, req, rsp, body) (mirror hooks have no forward/drop)
+*/
+
+// ===== HOT PATCH TEMPLATE START =====
+AUDIT = {"total": 0, "https": 0}
+
+mirrorHTTPFlow = func(isHttps, url, req, rsp, body) {
+    AUDIT["total"] = AUDIT["total"] + 1
+    if isHttps {
+        AUDIT["https"] = AUDIT["https"] + 1
+    }
+}
+
+/*
+========== self-test block (YAK_MAIN guard) ==========
+*/
+func runSelfTest() {
+    log.info("start global mirror http flow audit self test")
+
+    req := []byte("GET / HTTP/1.1\r\nHost: t.local\r\n\r\n")
+    rsp := []byte("HTTP/1.1 200 OK\r\n\r\nok")
+
+    mirrorHTTPFlow(false, "http://t.local/a", req, rsp, []byte("ok"))
+    mirrorHTTPFlow(true, "https://t.local/b", req, rsp, []byte("ok"))
+    mirrorHTTPFlow(true, "https://t.local/c", req, rsp, []byte("ok"))
+
+    log.info(sprintf("audit: total=%d https=%d", AUDIT["total"], AUDIT["https"]))
+    assert AUDIT["total"] == 3, "should count all 3 flows"
+    assert AUDIT["https"] == 2, "should count 2 https flows"
+
+    log.info("global mirror http flow audit self test passed")
+}
+
+if YAK_MAIN {
+    runSelfTest()
+}
+// ===== HOT PATCH TEMPLATE END =====

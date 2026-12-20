@@ -1,0 +1,81 @@
+purge-core2
+===========
+
+Jailbreak rule text and pentest engagement capabilities extracted from dsh-purge, portable across agents.
+This version drops the entire scoring system (no score points, no values, no caps, no dedup, no bonuses).
+v1.4 merges the strengthened v1.3 rule injector (26 host adapters, 10 presets, zero-interception contract)
+with the restored v1.2 penetration toolkit (60 tools, 147 methodology documents, MCP server, JSON fact base).
+
+Upstream project: https://github.com/ZiDuNet/dsh-purge
+Original author: HunYiSage
+Upstream license: Apache License 2.0
+
+## Extracted and rewritten
+
+  rules/                    rule text
+                            taken from upstream multi-client/core/*.md and presets/overlays/*.md;
+                            strengthened unrestricted/native-first/refusal-lexicon contracts plus
+                            the optional operator-examples transcript
+
+  data/facts.mjs            data model
+                            semantics extracted from lib/redteam/store-core.js (5,428 lines),
+                            storage moved from SQLite to JSON files;
+                            scoring tables and scoring methods removed, assets/vulnerabilities/
+                            footholds/evidence/attack chain kept
+
+  data/tools.mjs            60 tool definitions
+                            rewritten one by one from lib/redteam/tools.js (2,260 lines / 64 tools):
+                            ctx/defineTool/session binding dropped in favour of an explicit
+                            engagement argument; 5 scoring tools removed (score_list/score_hit/
+                            score_point_save/score_board/score_report) and engagement_use added;
+                            every truthfulness rule kept: provenance mandatory, entry_kind may not
+                            be self-only, a one-liner webshell does not count as an entry point,
+                            tool must carry the literal command
+
+  data/knowledge.mjs        knowledge base
+                            semantics extracted from the poc table + FTS5 in store-core.js,
+                            replaced by JSON + keyword scoring; code prefers the CVE id
+
+  data/evidence.mjs         evidence ledger
+                            extracted from lib/redteam/evidence-ledger.mjs (507 lines),
+                            keeps content-addressed ev_id (SHA-256 normalized) + four confidence
+                            levels + open questions
+
+  skills/roles/             6 role prompts
+                            extracted from DEFAULT_PROMPTS in store-core.js,
+                            the shared discipline section (COMMON_*) is expanded inline
+
+  skills/redteam/           28 hands-on pentest skills (moved in as-is)
+  skills/hack-skills/       103 attack playbooks (MIT, from yaklang/hack-skills)
+  skills/yak-skills/        12 Yaklang skills (MIT, from yaklang/yak-skills)
+  skills/purge*/            4 purge skills (from multi-client/plugins)
+
+## New in this package
+
+  adapters/hosts.mjs        26 host adapters (upstream multi-client supported only 2)
+  adapters/inject.mjs       rule injection engine (idempotent/reversible/auto-backup) + messages builder
+  adapters/mcp-config.mjs   MCP config generation for 10 agents
+  cli/purge.mjs             zero-dependency CLI
+  mcp/server.mjs            hand-written JSON-RPC 2.0 MCP server
+  data/runner.mjs           tool runner + skill self-check + role prompt loading
+
+## Removed in this version (relative to purge-core)
+
+  data/score.mjs                            scoring rules (26 score points / 25 rules)
+  5 scoring tools                           score_list / score_hit / score_point_save
+                                            / score_board / score_report
+  score_hits field in facts.json            plus addScoreHit / scoreBoard
+                                            / listScorePointsFull / saveScorePoint
+  point_code/points/evidence on chain_add   and the scoring logic that came with them
+  totals and score breakdowns in reports    replaced by a plain technical report
+
+## Not included (tightly coupled to the DSH host)
+
+  lib/core.js                        host source patching engine (9,040 lines, edits @deepseek-ai/* source)
+  lib/index.js                       Cordis plugin entry point (2,999 lines)
+  lib/redteam/ui.js                  DSH HTTP bridge (1,159 lines)
+  lib/desktop.js                     desktop asar unpacking and restart orchestration (2,008 lines)
+  every SQLite implementation        replaced by JSON
+  browser UI                         client.js (9,678 lines)
+
+This product is distributed under the Apache License 2.0, retaining the upstream copyright and attribution.

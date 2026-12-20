@@ -1,0 +1,36 @@
+/*
+Example: right-click codec plugin - Base64-encode the selected text
+Keywords: codec plugin, handle, right-click menu, allow-custom-context-menu-execute, Base64
+Scenario: select a span of text in the MITM/Fuzzer/History editor, right click -> plugin extensions -> this plugin, and get Base64 immediately
+Verify: yak codec-plugin --script codec-base64-wrap.yak --input "admin:123456"
+
+Enabling the right click: in the Yakit plugin editor set the plugin type to codec and switch on "use for packet right click"
+        (which adds the tag allow-custom-context-menu-execute to YakScript.Tags)
+Contract: a codec plugin only defines handle(input) returning a string; when run from the right click the engine passes the selection as input
+*/
+
+// the single codec plugin entry: handle(input) -> string
+// keyword: handle, codec.EncodeBase64
+handle = func(input) {
+    return codec.EncodeBase64(input)
+}
+
+/*
+========== self-test block (YAK_MAIN guard) ==========
+Runs when invoked directly with yak <file>; when loaded by Yakit only handle is registered
+*/
+func runSelfTest() {
+    log.info("start codec base64 wrap self test")
+
+    out = handle("admin:123456")
+    log.info("encoded: " + out)
+    assert out == "YWRtaW46MTIzNDU2", f"unexpected base64 output: ${out}"
+    // roundtrip: decoding should restore the original
+    assert string(codec.DecodeBase64(out)~) == "admin:123456", "base64 roundtrip should restore origin"
+
+    log.info("codec base64 wrap self test passed")
+}
+
+if YAK_MAIN {
+    runSelfTest()
+}

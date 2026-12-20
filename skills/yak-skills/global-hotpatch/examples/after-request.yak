@@ -1,0 +1,38 @@
+/*
+Example: [global] afterRequest - site-wide unified response audit marker
+Keywords: global hot patch, GlobalHotPatch, afterRequest, commit via return value, before response write-back
+Scenario: at the last moment before a response is written back, add a unified audit header site-wide (including the status code), committed with return
+Reference: yak-project-public 009 global hot patch
+
+Signature: afterRequest(isHttps, oreq, req, orsp, rsp) -> return rsp (committed through the return value, not forward)
+Global runs first, the module afterRequest runs afterwards
+*/
+
+// ===== HOT PATCH TEMPLATE START =====
+afterRequest = func(isHttps, oreq, req, orsp, rsp) {
+    code = poc.GetStatusCodeFromResponse(rsp)
+    return poc.ReplaceHTTPPacketHeader(rsp, "X-Yakit-Global-Audit", sprintf("status=%d", code))
+}
+
+/*
+========== self-test block (YAK_MAIN guard) ==========
+*/
+func runSelfTest() {
+    log.info("start global after request audit self test")
+
+    oreq := []byte("GET / HTTP/1.1\r\nHost: t.local\r\n\r\n")
+    rsp := []byte("HTTP/1.1 503 Service Unavailable\r\nContent-Length: 4\r\n\r\nbusy")
+
+    out = afterRequest(false, oreq, oreq, rsp, rsp)
+    audit = poc.GetHTTPPacketHeader(out, "X-Yakit-Global-Audit")
+    log.info("audit header: " + audit)
+    assert audit == "status=503", "audit header should capture status code"
+    assert string(poc.GetHTTPPacketBody(out)) == "busy", "body should remain intact"
+
+    log.info("global after request audit self test passed")
+}
+
+if YAK_MAIN {
+    runSelfTest()
+}
+// ===== HOT PATCH TEMPLATE END =====

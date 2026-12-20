@@ -1,0 +1,78 @@
+/*
+Example: right-click codec plugin (Web Fuzzer) - apply a "weird transform" to a text selection (per-character mixed encoding to bypass filters)
+Keywords: codec plugin, Web Fuzzer right click, selection transform, mixed encoding, WAF bypass, url/html/unicode encoding
+Scenario: in the Web Fuzzer request editor select a span (a parameter value payload, say), right click -> plugin extensions -> this plugin,
+          and it emits the selection character by character in mixed encodings (url %xx / html &#d; / unicode \uXXXX / raw, alternating),
+          producing a variant that is "semantically equivalent but strangely shaped", commonly used to probe/bypass simple keyword-based WAFs.
+Verify: yak codec-fuzzer-transform.yak                    # self-test the deterministic transform
+        yak codec-plugin --script codec-fuzzer-transform.yak --input "<script>alert(1)</script>"
+
+Contract: a codec plugin only needs handle(input); input = the currently selected text; the return value shows in the Codec result panel.
+Note: the encoding is chosen by character index modulo 4, so the output is **deterministic** (easy to self-test); use randn if you want it truly random.
+
+Cross links:
+  - codec contract / the two-level Web Fuzzer right-click menu: skills/yakit-rightclick-plugin/SKILL.md
+  - for encryption/decryption style right-click tools: skills/yakit-rightclick-plugin/examples/codec-base64-wrap.yak
+*/
+
+// pure function: encode a single byte into an equivalent form for the given mode
+// keyword: character encoding variants, url/html/unicode
+encodeByte = func(b /* int 0-255 */, mode) {
+    if mode == 0 {
+        return string([byte(b)])                 // raw
+    } else if mode == 1 {
+        return "%" + str.ToUpper(codec.EncodeToHex(string([byte(b)])))  // url: %XX
+    } else if mode == 2 {
+        return sprintf("&#%d;", b)               // html decimal entity
+    }
+    return sprintf("\\u%04x", b)                 // unicode: \uXXXX
+}
+
+// pure function: per-character mixed-encoding transform (deterministic: character i uses mode i%4)
+// keyword: selection-transform core, mixed encoding
+weirdTransform = func(input) {
+    raw = []byte(input)
+    parts = []
+    i = 0
+    for i < len(raw) {
+        parts = append(parts, encodeByte(int(raw[i]), i % 4))
+        i++
+    }
+    return str.Join(parts, "")
+}
+
+// the single codec right-click entry
+// keyword: handle, codec plugin entry
+handle = func(input) {
+    return weirdTransform(input)
+}
+
+/*
+========== self-test block (YAK_MAIN guard) ==========
+The transform is deterministic, so assert the output directly; also check the mixed encoding contains each form
+*/
+func runSelfTest() {
+    log.info("start codec-fuzzer-transform self test")
+
+    // "admin" -> a(raw) d(url %64) m(html &#109;) i(unicode \u0069) n(raw)
+    out = handle("admin")
+    log.info("admin -> %s", out)   // note: log.info is printf-style; content containing % must use a %s verb, not direct concatenation
+    assert out == `a%64&#109;\u0069n`, f"unexpected transform: ${out}"
+
+    // each form should appear in some sample
+    s = handle("AB")  // A(raw) B(url %42)
+    assert str.Contains(s, "A"), "first char raw"
+    assert str.Contains(s, "%42"), "second char url-encoded"
+
+    // empty input is safe
+    assert handle("") == "", "empty input -> empty output"
+
+    // url decoding recovers the url-encoded part (partial reversibility)
+    assert str.Contains(handle("ab"), "%62"), "b should be url-encoded as %62"
+
+    log.info("codec-fuzzer-transform self test passed")
+}
+
+if YAK_MAIN {
+    runSelfTest()
+}

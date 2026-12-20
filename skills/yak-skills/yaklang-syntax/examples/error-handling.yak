@@ -1,0 +1,79 @@
+/*
+Example: the three Yaklang error-handling tools (~ / if err / defer recover)
+Keywords: Yaklang error handling, tilde, WavyCall, panic, recover, defer, try-catch, die
+Scenario: Yaklang library functions generally return an error as the last value; knowing the three treatments is the basis for robust scripts
+Reference: yaklang-ai-training-materials basic-syntax cap6-2-error-handling
+
+Three equivalent forms:
+  ret, err = f(arg); if err != nil { panic(err) }   // check by hand
+  ret, err = f(arg); die(err)                        // die: panics only when err is non-nil
+  ret = f(arg)~                                       // ~ tilde: panics automatically
+*/
+
+// option one: an explicit if err != nil check (most explicit; lets you define the fallback)
+// keyword: if err, manual error handling, codec.DecodeBase64
+func testManualCheck() {
+    raw, err = codec.DecodeBase64("aGVsbG8=")  /* base64("hello") */
+    assert err == nil, "valid base64 should not error"
+    assert string(raw) == "hello", "decoded value"
+
+    _, err2 = codec.DecodeBase64("!!!not-base64!!!")
+    // invalid input should return an error; degrade here instead of crashing
+    if err2 != nil {
+        log.info("got expected error on invalid base64, degrade gracefully")
+    }
+    log.info("manual check ok")
+}
+
+// option two: the ~ tilde (WavyCall), panics on error, suits "an error should end things"
+// keyword: tilde, WavyCall, automatic panic
+func testWavy() {
+    plain = codec.DecodeBase64("eWFr")~  /* base64("yak") */
+    assert string(plain) == "yak", "wavy call returns value on success"
+    log.info("wavy call ok")
+}
+
+// option three: defer + recover to catch the crash and turn the panic into a controlled flow
+// keyword: defer, recover, panic, crash capture
+func safeDivide(a, b) {
+    // result is a map (reference type) filled safely by defer/recover in the inner function
+    // put the crash-prone logic in an inner run(), capture with recover inside run(),
+    // so the outer safeDivide can always reach `return result`
+    result = {"ok": false, "value": 0, "err": ""}
+    run = func() {
+        defer func {
+            e = recover()
+            if e != nil {
+                result["err"] = sprintf("%v", e)
+            }
+        }
+        result["value"] = a / b  /* triggers a runtime panic when b == 0 */
+        result["ok"] = true
+    }
+    run()
+    return result
+}
+
+func testRecover() {
+    good = safeDivide(10, 2)
+    assert good["ok"] && good["value"] == 5, "normal division should succeed"
+
+    bad = safeDivide(10, 0)
+    assert !bad["ok"], "divide by zero should be caught, not crash"
+    assert bad["err"] != "", "recover should capture the panic message"
+    log.info("caught panic: " + bad["err"])
+    log.info("recover ok")
+}
+
+func main() {
+    log.info("start yaklang error handling demo")
+    testManualCheck()
+    testWavy()
+    testRecover()
+    log.info("yaklang error handling self test passed")
+}
+
+// yak never calls func main() automatically, it must be called explicitly; the YAK_MAIN guard makes it run from the command line only
+if YAK_MAIN {
+    main()
+}

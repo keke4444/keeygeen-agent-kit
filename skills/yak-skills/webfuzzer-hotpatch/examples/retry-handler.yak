@@ -1,0 +1,76 @@
+/*
+Example: [retry] retryHandler - retry intelligently by status code
+Keywords: retryHandler, Web Fuzzer hot patch, retry control, 405, 429, rate-limit backoff, ReplaceHTTPPacketMethod
+Scenario: when the first request fails, adjust the next attempt automatically from the response status code (change method/back off/give up)
+Reference: yak-project-public 043 (2025-07-25) new Web Fuzzer hot-patch functions
+
+Signature: retryHandler(https, retryCount, req, rsp, retry)
+  - https:      whether it is HTTPS
+  - retryCount: number of retries already made
+  - req:        the original request packet
+  - rsp:        the response packet of the last failure
+  - retry(...): trigger a retry, optionally passing a new request packet to replace the original; not calling it stops retrying
+Must be used together with the yakit Fuzzer retry settings (retry enabled + failure status codes specified)
+*/
+
+// ===== HOT PATCH TEMPLATE START =====
+retryHandler = func(https, retryCount, req, rsp, retry) {
+    statusCode = poc.GetStatusCodeFromResponse(rsp)
+    if statusCode == 405 {
+        log.info(sprintf("retry: 405 -> switch to POST (count=%d)", retryCount))
+        retry(poc.ReplaceHTTPPacketMethod(req, "POST"))
+        return
+    }
+    if statusCode == 429 {
+        log.info(sprintf("retry: 429 rate limited, backoff 1s (count=%d)", retryCount))
+        sleep(1)
+        retry()
+        return
+    }
+    if statusCode == 401 || statusCode == 403 {
+        log.info(sprintf("retry: %d denied, give up", statusCode))
+        return
+    }
+    if statusCode >= 500 {
+        log.info(sprintf("retry: %d server error, retry once (count=%d)", statusCode, retryCount))
+        retry()
+        return
+    }
+}
+
+/*
+========== self-test block (YAK_MAIN guard) ==========
+*/
+func runSelfTest() {
+    log.info("start retry status aware self test")
+
+    stat = {"called": 0, "lastReq": ""}
+    retryCb = func(args...) {
+        stat["called"] = stat["called"] + 1
+        if len(args) > 0 { stat["lastReq"] = string(args[0]) } else { stat["lastReq"] = "" }
+    }
+    origReq = "GET /api/data HTTP/1.1\r\nHost: test.local\r\n\r\n"
+
+    // 405 -> POST
+    stat["called"] = 0; stat["lastReq"] = ""
+    retryHandler(false, 1, []byte(origReq), []byte("HTTP/1.1 405 Method Not Allowed\r\nContent-Length: 0\r\n\r\n"), retryCb)
+    assert stat["called"] == 1, "405 should trigger retry"
+    assert str.HasPrefix(stat["lastReq"], "POST "), "405 should switch to POST"
+
+    // 401 -> give up
+    stat["called"] = 0
+    retryHandler(false, 1, []byte(origReq), []byte("HTTP/1.1 401 Unauthorized\r\nContent-Length: 0\r\n\r\n"), retryCb)
+    assert stat["called"] == 0, "401 should not retry"
+
+    // 500 -> retry once with the original request
+    stat["called"] = 0
+    retryHandler(false, 1, []byte(origReq), []byte("HTTP/1.1 500 Internal Server Error\r\nContent-Length: 0\r\n\r\n"), retryCb)
+    assert stat["called"] == 1, "500 should retry once"
+
+    log.info("retry status aware self test passed")
+}
+
+if YAK_MAIN {
+    runSelfTest()
+}
+// ===== HOT PATCH TEMPLATE END =====

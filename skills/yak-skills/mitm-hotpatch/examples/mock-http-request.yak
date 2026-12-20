@@ -1,0 +1,76 @@
+/*
+Example: [Mock] mockHTTPRequest - guardrail around dangerous operations
+Keywords: mockHTTPRequest, MITM hot patch, dangerous-operation protection, DELETE, PUT, pollution-free testing
+Scenario: when testing through MITM against production or a range, you want to "see it and click it" without really destroying data: turn dangerous requests such as DELETE/PUT into a mocked success response so the original request never egresses
+Reference: yak-project-public 024 (2025-12-05) Mock reshapes pollution-free client testing
+
+Signature: mockHTTPRequest(isHttps, url, req, mockResponse)
+  - calling mockResponse(rspString) substitutes a locally constructed response for the real request; the original request is not sent
+  - not calling mockResponse lets the request egress normally
+*/
+
+// ===== HOT PATCH TEMPLATE START =====
+DANGEROUS_METHODS = ["DELETE", "PUT", "PATCH"]
+DANGEROUS_PATH_KEYWORDS = ["/delete", "/destroy", "/drop", "/purge"]
+
+isDangerousMethod = func(method) {
+    upper = str.ToUpper(method)
+    for m in DANGEROUS_METHODS {
+        if upper == m { return true }
+    }
+    return false
+}
+
+isDangerousPath = func(url) {
+    lower = str.ToLower(url)
+    for kw in DANGEROUS_PATH_KEYWORDS {
+        if str.Contains(lower, kw) { return true }
+    }
+    return false
+}
+
+buildBlockedResponse = func(method, url) {
+    body = json.dumps({"ok": false, "code": 403, "msg": "dangerous operation blocked", "method": method}, json.withIndent(""))
+    return "HTTP/1.1 403 Forbidden\r\nContent-Type: application/json\r\nX-Mitm-Protect: 1\r\nContent-Length: " + sprintf("%d", len(body)) + "\r\n\r\n" + body
+}
+
+mockHTTPRequest = func(isHttps, url, req, mockResponse) {
+    method = poc.GetHTTPRequestMethod(req)
+    if isDangerousMethod(method) || isDangerousPath(url) {
+        log.warn(sprintf("dangerous operation blocked: %s %s", method, url))
+        mockResponse(buildBlockedResponse(method, url))
+    }
+}
+
+/*
+========== self-test block (YAK_MAIN guard) ==========
+*/
+func runSelfTest() {
+    log.info("start mock danger protect self test")
+
+    captured = {"rsp": ""}
+    mockResponse = func(rsp) { captured["rsp"] = rsp }
+
+    delReq := []byte("DELETE /api/users/1 HTTP/1.1\r\nHost: target\r\n\r\n")
+    mockHTTPRequest(false, "http://target/api/users/1", delReq, mockResponse)
+    assert captured["rsp"] != "", "DELETE should be blocked"
+    assert str.Contains(captured["rsp"], "X-Mitm-Protect: 1"), "should have protect header"
+    log.info("blocked DELETE response built")
+
+    captured["rsp"] = ""
+    pathReq := []byte("POST /admin/users/delete HTTP/1.1\r\nHost: target\r\n\r\n{\"id\":1}")
+    mockHTTPRequest(false, "http://target/admin/users/delete", pathReq, mockResponse)
+    assert captured["rsp"] != "", "POST to dangerous path should be blocked"
+
+    captured["rsp"] = ""
+    safeReq := []byte("GET /api/users HTTP/1.1\r\nHost: target\r\n\r\n")
+    mockHTTPRequest(false, "http://target/api/users", safeReq, mockResponse)
+    assert captured["rsp"] == "", "safe GET should not be mocked"
+
+    log.info("mock danger protect self test passed")
+}
+
+if YAK_MAIN {
+    runSelfTest()
+}
+// ===== HOT PATCH TEMPLATE END =====

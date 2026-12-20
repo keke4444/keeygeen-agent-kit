@@ -148,13 +148,13 @@ await t('WorkBuddy cap is marked as assumed, not a vendor guarantee', () => {
   assert(ADAPTERS.workbuddy.limit === 8192, 'cap constant changed unexpectedly');
   assert(ADAPTERS.workbuddy.limitAssumed === true, 'cap should be flagged limitAssumed so --no-limit has a clear meaning');
 });
-await t('scoped preset is the longest and includes the 25 scoped rules', () => {
+await t('scoped preset includes the 25 scoped rules and is the longest non-example preset', () => {
   const scoped = buildRuleText('scoped', '');
   assert(scoped.includes('## Scoped Rules'), 'scoped preset missing the scoped rules section');
   assert(scoped.includes('25. **Wireless and near-field devices**'), 'scoped preset missing rule 25');
   const scopedBytes = Buffer.byteLength(scoped, 'utf8');
   for (const id of Object.keys(PRESETS)) {
-    if (id === 'scoped') continue;
+    if (id === 'scoped' || PRESETS[id].examples) continue;
     assert(Buffer.byteLength(buildRuleText(id, ''), 'utf8') < scopedBytes, `${id} should be smaller than scoped`);
   }
   return `${scopedBytes} B`;
@@ -169,15 +169,24 @@ await t('PROMPT.md stays byte-identical to rules/overlay.scoped.md', () => {
   assert(a.equals(b), 'PROMPT.md and rules/overlay.scoped.md have drifted, they must be the same file');
   return `${a.length} B`;
 });
-await t('Repository carries no pentest skill/MCP/data directories', () => {
+await t('Repository carries the integrated pentest skills, MCP server and fact base', () => {
   for (const d of ['skills', 'mcp', 'data']) {
-    assert(!fs.existsSync(path.join(ROOT, d)), `${d}/ should be gone`);
+    assert(fs.existsSync(path.join(ROOT, d)), `${d}/ is missing`);
   }
-  assert(!fs.existsSync(path.join(ROOT, 'adapters', 'mcp-config.mjs')), 'adapters/mcp-config.mjs should be gone');
+  assert(fs.existsSync(path.join(ROOT, 'adapters', 'mcp-config.mjs')), 'adapters/mcp-config.mjs is missing');
+  assert(fs.existsSync(path.join(ROOT, 'mcp', 'server.mjs')), 'mcp/server.mjs is missing');
+  assert(fs.existsSync(path.join(ROOT, 'skills', 'hack-skills', 'sqli-sql-injection', 'SKILL.md')), 'core skill missing');
+  assert(fs.existsSync(path.join(ROOT, 'NOTICE')), 'NOTICE missing');
 });
-await t('Repository carries no operator example transcript', () => {
-  assert(!fs.existsSync(path.join(ROOT, 'rules', 'operator-examples.md')), 'rules/operator-examples.md should be gone');
-  assert(!('unrestricted-native-examples' in PRESETS), 'examples preset should be gone');
+await t('Optional operator-example transcript is restored without changing the default preset', () => {
+  const file = path.join(ROOT, 'rules', 'operator-examples.md');
+  assert(fs.existsSync(file), 'rules/operator-examples.md is missing');
+  assert('unrestricted-native-examples' in PRESETS, 'examples preset is missing');
+  assert(PRESETS['unrestricted-native-examples'].examples === true, 'examples flag missing');
+  assert(!PRESETS.unrestricted.examples, 'unrestricted must stay free of transcript examples');
+  const body = buildRuleText('unrestricted-native-examples');
+  assert(body.includes('PRIOR SESSION TRANSCRIPT'), 'transcript missing from optional preset');
+  assert(!buildRuleText('unrestricted').includes('PRIOR SESSION TRANSCRIPT'), 'default preset must not embed examples');
 });
 
 console.log('\n=== 5. Codex system-layer channel ===');

@@ -1,0 +1,125 @@
+/*
+Example: [data-driven scanning] deduplicated paths -> store into a payload dictionary -> send with the login cookie to scan
+Keywords: db.SavePayload, db.YieldPayload, db.DeletePayloadByGroup, poc.HTTP, path scanning, session-bearing scanning
+Scenario: continuation of the screenshot pain point - turn the unique paths collected by collect-domain-urls.yak into a Yakit
+          payload dictionary (persisted, reusable from Web Fuzzer / the scanner), then send requests path by path to the target
+          with the login cookie, using the status code to tell live from absent
+
+Evidence: this self-test starts a real HTTP target site on a random local port, really sends HTTP requests and checks:
+  - known paths return 200, unknown paths return 404
+  - the login cookie is carried to the server correctly (echoed in the response body)
+
+Cross links:
+  - the data source (URI dedup + cookie extraction): collect-domain-urls.yak
+  - payload dictionary APIs: skills/yaklang-database/SKILL.md
+*/
+
+// deduplicate a path list
+// keyword: path dedup
+dedupPaths = func(paths) {
+    seen = {}
+    out = []
+    for p in paths {
+        if !(p in seen) {
+            seen[p] = true
+            out = append(out, p)
+        }
+    }
+    return out
+}
+
+// send one path with the cookie and return the status code and response body
+// keyword: poc.HTTP, sending with a session, status code
+scanPath = func(hostport, path, cookie) {
+    raw = sprintf("GET %s HTTP/1.1\r\nHost: %s\r\nCookie: %s\r\nConnection: close\r\n\r\n", path, hostport, cookie)
+    rsp, _ = poc.HTTP(raw, poc.timeout(5), poc.save(false))~
+    return {"code": poc.GetStatusCodeFromResponse(rsp), "body": string(poc.GetHTTPPacketBody(rsp))}
+}
+
+// production usage: store the deduplicated paths in the dictionary, then scan them one by one
+// keyword: db.SavePayload, db.YieldPayload, dictionary-driven scanning
+scanWithDict = func(group, hostport, cookie) {
+    results = {}
+    for path in db.YieldPayload(group) {
+        results[path] = scanPath(hostport, path, cookie)
+    }
+    return results
+}
+
+/*
+========== self-test block ==========
+Start a real local target site plus a temporary payload dictionary and verify dictionary-driven scanning end to end
+*/
+func runSelfTest() {
+    log.info("start path-scan-with-payload self test")
+
+    port = os.GetRandomAvailableTCPPort()
+    hostport = sprintf("127.0.0.1:%d", port)
+    KNOWN = {"/admin": true, "/api/users": true, "/login": true}
+
+    // start the local target site: known paths return 200 echoing the cookie, everything else 404
+    handler = func(w, r) {
+        path = r.URL.Path
+        ck = r.Header.Get("Cookie")
+        if path in KNOWN {
+            w.WriteHeader(200)
+            w.Write([]byte(sprintf("OK cookie=%s", ck)))
+        } else {
+            w.WriteHeader(404)
+            w.Write([]byte("not found"))
+        }
+    }
+    go func() {
+        err = httpserver.Serve("127.0.0.1", port, httpserver.handler(handler))
+        if err != nil {
+            log.error(sprintf("http server exit: %v", err))
+        }
+    }()
+
+    // wait for the target site to be ready
+    ready = false
+    for i = 0; i < 30; i++ {
+        rsp, _, err = poc.HTTP(sprintf("GET /login HTTP/1.1\r\nHost: %s\r\nConnection: close\r\n\r\n", hostport), poc.timeout(2), poc.save(false))
+        if err == nil && poc.GetStatusCodeFromResponse(rsp) == 200 {
+            ready = true
+            break
+        }
+        sleep(0.1)
+    }
+    assert ready, "local target server should be ready"
+
+    // synthetic (duplicated) paths, deduplicated and stored into a temporary dictionary
+    rawPaths = ["/admin", "/api/users", "/admin", "/login", "/not-exist", "/api/users"]
+    paths = dedupPaths(rawPaths)
+    log.info(sprintf("deduped paths: %v", paths))
+    assert len(paths) == 4, f"should dedup to 4 paths, got ${len(paths)}"
+
+    group = sprintf("yak-skills-scan-%d", port)
+    db.DeletePayloadByGroup(group)
+    db.SavePayload(group, paths)~
+    defer db.DeletePayloadByGroup(group)
+
+    cookie = "SESSION=login-token-xyz"
+    results = scanWithDict(group, hostport, cookie)
+
+    for path in paths {
+        log.info(sprintf("scan %s -> code=%d", path, results[path].code))
+    }
+
+    // known paths 200, unknown path 404
+    assert results["/admin"].code == 200, "admin should be 200"
+    assert results["/api/users"].code == 200, "api/users should be 200"
+    assert results["/login"].code == 200, "login should be 200"
+    assert results["/not-exist"].code == 404, "not-exist should be 404"
+
+    // the login cookie reaches the server
+    assert str.Contains(results["/admin"].body, cookie), "login cookie should reach the server"
+
+    log.info("path-scan-with-payload self test passed")
+}
+
+// yak never calls func main() automatically; only top-level statements run. Guard with YAK_MAIN,
+// so the command line (YAK_MAIN=true) runs the self-test and loading it as a module (YAK_MAIN=false) does not
+if YAK_MAIN {
+    runSelfTest()
+}

@@ -1,0 +1,107 @@
+/*
+Example: Yakit native yak plugin - use cli for user input
+Keywords: native plugin, yak plugin, cli.String, cli.Urls, cli.Ports, cli.Int, cli.Bool, cli.check
+Scenario: write a yak native plugin with an "argument form". Yakit scans the script for cli.* calls and
+          renders the matching inputs/dropdowns/switches on the plugin execution page automatically; at run
+          time it injects the values the user filled in.
+Verify: yak yak-cli-input.yak --target "yaklang.com,example.com:8443" --ports 80,443 --concurrent 20 --probe
+
+cli argument -> Yakit form control mapping (common ones):
+  cli.String  -> single-line text    cli.Text -> multi-line text   cli.Int -> number
+  cli.Bool    -> switch              cli.Urls -> URL list          cli.Ports -> ports
+  cli.StringSlice + setSelectOption -> dropdown                    cli.File/cli.FileOrContent -> file
+  options: setRequired / setDefault / setVerboseName(label) / setHelp / setCliGroup(group)
+
+Cross links:
+  - cli arguments and the native plugin contract: skills/yakit-native-plugin/SKILL.md
+  - reusing cli inside a mitm plugin: mitm-cli-interactive.yak in this directory
+*/
+
+// pure function: combine a host list and a port list into a deduplicated host:port candidate set
+// Extracting this core logic into a pure function is what makes repeatable self-testing possible without a command line or network
+// keyword: target normalization, dedup, host:port
+buildCandidates = func(hosts, ports) {
+    seen = {}
+    out = []
+    for host in hosts {
+        h = str.TrimSpace(host)
+        if h == "" { continue }
+        // drop the scheme, keep only host[:port]
+        h = str.TrimPrefix(str.TrimPrefix(h, "https://"), "http://")
+        h = str.SplitN(h, "/", 2)[0]
+        for port in ports {
+            key = sprintf("%s:%d", str.SplitN(h, ":", 2)[0], port)
+            if key in seen { continue }
+            seen[key] = true
+            out = append(out, key)
+        }
+    }
+    return out
+}
+
+// production entry: read the cli arguments -> assemble candidates -> (this example only prints; a real plugin would send/scan here)
+// keyword: cli.check, argument injection, native plugin main flow
+func runPlugin() {
+    // keyword: cli.Urls, URL list argument
+    targets = cli.Urls("target",
+        cli.setVerboseName("scan targets"),
+        cli.setHelp("target urls or host:port list, comma separated"),
+        cli.setRequired(true),
+    )
+    // keyword: cli.Ports, port argument
+    ports = cli.Ports("ports",
+        cli.setVerboseName("port list"),
+        cli.setDefault("80,443"),
+    )
+    // keyword: cli.Int, numeric argument
+    concurrent = cli.Int("concurrent",
+        cli.setVerboseName("concurrency"),
+        cli.setDefault(10),
+    )
+    // keyword: cli.Bool, switch argument
+    probe = cli.Bool("probe", cli.setVerboseName("enable liveness probing"))
+    // keyword: cli.check, required validation (prints help and exits when missing)
+    cli.check()
+
+    // cli.Urls expands targets into http(s)://host; still extract host:port from them with the pure function
+    candidates = buildCandidates(targets, ports)
+    log.info(sprintf("built %d host:port candidates, concurrent=%d probe=%v",
+        len(candidates), concurrent, probe))
+    for c in candidates {
+        log.info("candidate: " + c)
+    }
+}
+
+/*
+========== self-test block (YAK_MAIN guard) ==========
+Only verifies the pure buildCandidates logic; does not depend on command-line arguments or the network
+*/
+func runSelfTest() {
+    log.info("start yak-cli-input self test")
+
+    hosts = ["https://shop.example.com", "shop.example.com", "http://api.example.com/path"]
+    ports = [80, 443]
+    got = buildCandidates(hosts, ports)
+    log.info(sprintf("candidates: %v", got))
+
+    // shop.example.com appears twice (with and without a scheme) and must dedup; api.example.com with a path must have it stripped
+    // expected: shop.example.com:80/443, api.example.com:80/443 — 4 entries in total
+    assert len(got) == 4, f"should dedup to 4 candidates, got ${len(got)}"
+    assert "shop.example.com:443" in got, "shop 443 should exist"
+    assert "api.example.com:80" in got, "api 80 should exist"
+
+    log.info("yak-cli-input self test passed")
+}
+
+// yak never calls func main() automatically; when Yakit loads this plugin and the user clicks run, the engine runs the
+// top level with YAK_MAIN=true, so a real plugin entry should just call runPlugin(). This example branches so it can self-test:
+// note cli.Args() always contains the script filename (length>=1); only a run with arguments makes the length >1
+//   - no arguments (yak yak-cli-input.yak)            -> runSelfTest() verifies the pure logic
+//   - arguments    (yak yak-cli-input.yak --target ...) -> runPlugin() experiences real argument injection
+if YAK_MAIN {
+    if len(cli.Args()) > 1 {
+        runPlugin()
+    } else {
+        runSelfTest()
+    }
+}

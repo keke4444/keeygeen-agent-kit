@@ -1,0 +1,58 @@
+/*
+Example: right-click codec plugin - decode a JWT in one click (header + payload)
+Keywords: codec plugin, handle, right-click menu, JWT, Base64Url, pentest staple
+Scenario: capture a JWT, select it, right click -> plugin extensions -> this plugin, and see the header and payload plaintext JSON directly
+Verify: yak codec-plugin --script codec-jwt-decode.yak --input "eyJ...header.eyJ...payload.sig"
+
+Contract: handle(input) returns a string, which is what the right-click shows in "Codec results"
+*/
+
+// decode one JWT segment (base64url); return it unchanged on failure so handle never throws
+// keyword: codec.DecodeBase64Url, fault tolerance
+decodeSegment = func(seg) {
+    raw, err = codec.DecodeBase64Url(seg)
+    if err != nil {
+        return "<decode failed: " + seg + ">"
+    }
+    return string(raw)
+}
+
+// codec plugin entry
+// keyword: handle, splitting the three JWT parts
+handle = func(input) {
+    token = str.TrimSpace(input)
+    parts = str.Split(token, ".")
+    if len(parts) < 2 {
+        return "not a valid JWT (expect at least header.payload)"
+    }
+    header = decodeSegment(parts[0])
+    payload = decodeSegment(parts[1])
+    return sprintf("[header]\n%s\n\n[payload]\n%s", header, payload)
+}
+
+/*
+========== self-test block (YAK_MAIN guard) ==========
+*/
+func runSelfTest() {
+    log.info("start codec jwt decode self test")
+
+    // build a JWT: header={"alg":"HS256","typ":"JWT"} payload={"sub":"1","name":"admin"}
+    header = codec.EncodeBase64Url(`{"alg":"HS256","typ":"JWT"}`)
+    payload = codec.EncodeBase64Url(`{"sub":"1","name":"admin"}`)
+    jwt = header + "." + payload + ".fakesignature"
+
+    out = handle(jwt)
+    log.info("decoded jwt:\n" + out)
+    assert str.Contains(out, `"alg":"HS256"`), "header should be decoded"
+    assert str.Contains(out, `"name":"admin"`), "payload should be decoded"
+
+    // non-JWT input gets a friendly message
+    bad = handle("just-a-string")
+    assert str.Contains(bad, "not a valid JWT"), "invalid jwt should be reported"
+
+    log.info("codec jwt decode self test passed")
+}
+
+if YAK_MAIN {
+    runSelfTest()
+}

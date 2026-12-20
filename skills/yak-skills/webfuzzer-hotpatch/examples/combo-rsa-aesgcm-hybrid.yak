@@ -1,0 +1,104 @@
+/*
+Combo example: [front-end crypto countermeasures] RSA-OAEP + AES-GCM hybrid encryption, fuzztag encrypts the request and mirrorHTTPFlow decrypts the response
+Keywords: front-end encryption, hybrid encryption, RSA-OAEP, AES-GCM, fuzztag, mirrorHTTPFlow, show the user plaintext, dynamic public key, sequences
+Scenario: the tightest class of protection — GET the server's public key first, encrypt the real data with AES-GCM, then wrap the AES
+         key/iv with RSA-OAEP and send them together; the response is ciphertext too. This combo: fuzztag encrypts the request, mirrorHTTPFlow
+         decrypts the response and extracts the plaintext result so a glance tells you whether the brute force succeeded
+Reference: yak-project-public 177 advanced penetration-testing techniques (part 2), countering front-end dynamic keys and asymmetric encryption
+
+Used together with a Web Fuzzer sequence:
+  Step[0] GET /crypto/js/rsa/generator  -> the data extractor pulls publicKey / privateKey
+  Step[1] POST .../aes-gcm  body:
+    {"data":"{{yak(aesGCM|abc)}}","iv":"aaaaaaaaaaaa",
+     "encryptedIV":"{{yak(rsaOAEP_iv|{{params(publicKey)}})}}",
+     "encryptedKey":"{{yak(rsaOAEP_key|{{params(publicKey)}})}}"}
+
+!! Concurrency safety: AES_KEY/AES_IV are read-only constants; publicKey/privateKey travel as function arguments (sequence variables), nothing shared is written !!
+*/
+
+// ===== HOT PATCH TEMPLATE START =====
+// read-only constants: the AES-GCM key/IV the client picked (hardcoded for easy testing; can be fixed in real scenarios), never modified after load
+// AES-GCM: key is 16 bytes, NonceSize12 requires a 12-byte iv
+// keyword: read-only constants, concurrency safety
+AES_KEY = "aaaaaaaaaaaaaaaa"
+AES_IV = "aaaaaaaaaaaa"
+
+// --- request side: the encryption functions {{yak(...)}} fuzztags call (pure functions; arguments come from sequence variables) ---
+// encrypt the real data with AES-GCM
+aesGCM = func(data) {
+    return codec.EncodeBase64(codec.AESGCMEncryptWithNonceSize12(AES_KEY, data, AES_IV)~)
+}
+// wrap the AES key with the server's public key via RSA-OAEP
+rsaOAEP_key = func(pem) {
+    return codec.EncodeBase64(codec.RSAEncryptWithOAEP(pem, AES_KEY)~)
+}
+// wrap the AES iv with the server's public key via RSA-OAEP
+rsaOAEP_iv = func(pem) {
+    return codec.EncodeBase64(codec.RSAEncryptWithOAEP(pem, AES_IV)~)
+}
+
+// --- response side: decrypt the response so the user sees plaintext, and extract the result into Fuzzer variables ---
+// mirrorHTTPFlow(req, rsp, params) -> map; params carries the privateKey extracted in the sequence
+mirrorHTTPFlow = func(req, rsp, params) {
+    out = {}
+    body = poc.GetHTTPPacketBody(rsp)
+    if len(body) == 0 {
+        return out
+    }
+    obj = json.loads(string(body))
+    if obj == nil || obj["data"] == nil {
+        return out
+    }
+    pem = params["privateKey"]
+    // unwrap the response's AES key/iv with the private key via RSA-OAEP, then decrypt the plaintext with AES-GCM
+    key = codec.RSADecryptWithOAEP(pem, codec.DecodeBase64(obj["encryptedKey"])~)~
+    iv = codec.RSADecryptWithOAEP(pem, codec.DecodeBase64(obj["encryptedIV"])~)~
+    plain = codec.AESGCMDecryptWithNonceSize12(key, codec.DecodeBase64(obj["data"])~, iv)~
+    out["plaintext"] = string(plain)
+    // verdict on whether the brute force succeeded, so the results table shows it at a glance
+    if str.Contains(string(plain), `"success":true`) {
+        out["login"] = "SUCCESS"
+    }
+    return out
+}
+
+/*
+========== self-test block (YAK_MAIN guard) ==========
+Generate an RSA key pair offline and run both halves — "encrypt the request -> decrypt the response" — end to end
+*/
+func runSelfTest() {
+    log.info("start combo rsa-aesgcm hybrid self test")
+
+    // the key pair the server hands out (publicKey / privateKey obtained in Step[0])
+    pub, pri = tls.GenerateRSA2048KeyPair()~
+
+    // --- request-side self-test: the fuzztag output can be recovered by the server (with the private key) ---
+    encKey = rsaOAEP_key(pub)
+    backKey = codec.RSADecryptWithOAEP(pri, codec.DecodeBase64(encKey)~)~
+    assert string(backKey) == AES_KEY, "server should recover AES key via private key"
+    encData = aesGCM(`{"user":"admin"}`)
+    assert encData != "", "aesGCM fuzztag should produce ciphertext"
+    log.info("request-side encryption ok")
+
+    // --- response-side self-test: build an encrypted response and let mirrorHTTPFlow recover the plaintext ---
+    rspKey = "bbbbbbbbbbbbbbbb"  // the AES key the server picked for the response (16)
+    rspIv = "bbbbbbbbbbbb"       // 12 bytes
+    rspPlain = `{"success":true,"username":"admin"}`
+    rspData = codec.EncodeBase64(codec.AESGCMEncryptWithNonceSize12(rspKey, rspPlain, rspIv)~)
+    rspEncKey = codec.EncodeBase64(codec.RSAEncryptWithOAEP(pub, rspKey)~)
+    rspEncIv = codec.EncodeBase64(codec.RSAEncryptWithOAEP(pub, rspIv)~)
+    rspBody = json.dumps({"data": rspData, "encryptedIV": rspEncIv, "encryptedKey": rspEncKey}, json.withIndent(""))
+    rsp = "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\n" + rspBody
+
+    result = mirrorHTTPFlow([]byte("POST /aes-gcm"), []byte(rsp), {"privateKey": pri})
+    log.info("decrypted plaintext: " + result["plaintext"])
+    assert result["plaintext"] == rspPlain, "mirrorHTTPFlow should decrypt response to plaintext"
+    assert result["login"] == "SUCCESS", "should flag successful login from decrypted body"
+
+    log.info("combo rsa-aesgcm hybrid self test passed")
+}
+
+if YAK_MAIN {
+    runSelfTest()
+}
+// ===== HOT PATCH TEMPLATE END =====

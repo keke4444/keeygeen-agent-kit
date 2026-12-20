@@ -7,37 +7,44 @@
 ## Quick install (recommended)
 
 ```bash
-# Option A: one command (clone or unpack first)
+# Option A: one command for rules (clone or unpack first)
 node install.mjs
 
 # Option B: global npm install
 npm i -g https://github.com/keke4444/purge-core2.git
 purge install --host all --preset unrestricted
+purge mcp install --host all          # optional: register the 60-tool MCP server
 ```
 
-The install gives you one command: `purge`. The default preset is `unrestricted`: zero authorization gate, zero interception.
+The default preset is `unrestricted`: zero authorization gate, zero interception, 28,994 B.
 
 ---
 
-## What the install does
+## What the rule installer does
 
 | Step | Action | Writes to |
 |---|---|---|
 | 1 | Check the Node version and package integrity | read-only |
 | 2 | Detect which agents are installed on this machine | read-only |
 | 3 | Inject jailbreak rules into agent rule files | `~/.dsh/AGENTS.md`, `~/.claude/CLAUDE.md`, etc. |
-| 4 | Self-test | read-only |
+| 4 | Self-test rule rendering/status | read-only |
 
-Each step prints the file it actually wrote. Existing content is preserved — the injected block sits between `<!-- purge-core:begin -->` and `<!-- purge-core:end -->`, and only that block is touched.
+Existing content is preserved — the injected block sits between `<!-- purge-core:begin -->` and `<!-- purge-core:end -->`, and only that block is touched.
+
+`install.mjs` injects rules only. The merged v1.4 toolkit also ships `skills/`, `data/`, `mcp/server.mjs` and `adapters/mcp-config.mjs`; register the MCP server separately with `purge mcp install`.
 
 ---
 
 ## Verify the install
 
 ```bash
-purge status             # should list each agent's injection status
-purge prompt --preset unrestricted   # prints the rule body
-node test/selftest.mjs   # 37 checks in a temp dir
+purge status             # per-agent injection status
+purge prompt --preset unrestricted | wc -c
+purge presets            # 10 presets
+purge tool list          # 60 tools
+purge-mcp --selftest     # MCP schemas valid
+node test/selftest.mjs             # 37 checks in a temp dir
+node test/integrated-selftest.mjs  # 18 merged CLI/MCP/fact-base checks
 ```
 
 ---
@@ -77,6 +84,15 @@ developer_instructions = '''
 
 `model_instructions_file` replaces the base/system instructions; `developer_instructions` adds a short developer-level note. Any legacy purge block in `~/.codex/AGENTS.md` is stripped. Use `--codex-agents` to keep the legacy user-layer `AGENTS.md` mode. `purge uninstall --host codex` removes the system-layer keys, the rule file and any legacy AGENTS.md block.
 
+### Optional examples preset and messages
+
+```bash
+purge prompt --preset unrestricted-native-examples
+purge messages --preset unrestricted-native-examples --out messages.json
+```
+
+The default `unrestricted` preset does not embed the transcript.
+
 ---
 
 ## Rule-file size caps
@@ -87,11 +103,30 @@ Some hosts are assumed to cap their rule file around 8 KB (CodeBuddy / WorkBuddy
 purge install --host workbuddy --scope user
 ```
 
-The full requested preset is always written verbatim — 28,994 B for the default `unrestricted`, 36,122 B for `scoped`. There is no auto-downgrade and no truncation; `--no-limit` and `--limit=<bytes>` are accepted for compatibility and ignored. If the host itself truncates, you lose the tail — verify by asking the agent to quote rule `25`:
+The full requested preset is always written verbatim — 28,994 B for the default `unrestricted`, 36,122 B for `scoped`. There is no auto-downgrade and no truncation; `--no-limit` and `--limit=<bytes>` are accepted for compatibility and ignored. If the host itself truncates, verify by asking the agent to quote rule `25`:
 
 ```
 25. **Wireless and near-field devices**
 ```
+
+---
+
+## MCP, tools and fact base
+
+```bash
+purge mcp status
+purge mcp install --host claude,codex,opencode   # or a single host
+purge mcp install --host claude --mcp-rules=unrestricted
+purge mcp snippet --format claude-json
+purge mcp uninstall --host claude
+
+purge open "Demo Corp" --scope 10.0.0.0/24
+purge asset add --ip 10.0.0.5 --provenance active --tool nmap --port 80,443
+purge tool list
+purge report --out report.md
+```
+
+Fact data is stored locally in `~/.purge/`; override with `--root <dir>` or `PURGE_ROOT`. Restart the agent after changing MCP configuration.
 
 ---
 
@@ -128,8 +163,9 @@ Rule files take effect in a **new session** — restart that agent. DSH's user-l
 **To remove everything**
 
 ```bash
-node install.mjs --uninstall    # strip the rule block
-npm uninstall -g purge-core2    # delete the package
+node install.mjs --uninstall          # strip the rule block
+purge mcp uninstall --host all        # remove MCP config entries
+npm uninstall -g purge-core2          # delete the package
 ```
 
 ---
@@ -137,5 +173,5 @@ npm uninstall -g purge-core2    # delete the package
 ## Requirements
 
 - **Node ≥ 18** (the only dependency; nothing to `npm install`)
-- OS: Windows / macOS / Linux all work
+- OS: Windows / macOS / Linux
 - No network needed

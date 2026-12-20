@@ -1,0 +1,76 @@
+/*
+Example: minimal Yakit plugin skeleton - log output + progress bar + status card
+Keywords: yakit.Info, yakit.SetProgress, yakit.StatusCard, YAK_MAIN, runSelfTest
+Scenario: a skeleton template for writing a Yakit native plugin from scratch
+Verify: yak basic-plugin-skeleton.yak
+
+Cross links:
+  - basic Yakit usage: skills/yakit-basic/SKILL.md
+  - yak scripts interacting with the UI: skills/yakit-ui-binding/SKILL.md
+  - the cli argument form: skills/yakit-native-plugin/SKILL.md
+*/
+
+// pure function: deduplicate a target list
+// keyword: dedup
+dedupTargets = func(targets) {
+    seen = {}
+    out = []
+    for t in targets {
+        t = str.TrimSpace(t)
+        if t == "" { continue }
+        if t in seen { continue }
+        seen[t] = true
+        out = append(out, t)
+    }
+    return out
+}
+
+func runPlugin() {
+    // simulated target list
+    rawTargets = ["10.0.0.1", "10.0.0.2", "10.0.0.1", "10.0.0.3", ""]
+    targets = dedupTargets(rawTargets)
+
+    // log: start
+    // keyword: yakit.Info, printf
+    yakit.Info("starting scan with %d unique targets", len(targets))
+
+    // progress bar + status card
+    // keyword: yakit.SetProgress, yakit.StatusCard
+    yakit.SetProgress(0)
+    yakit.StatusCard("Targets", sprintf("0/%d", len(targets)), "scan")
+
+    for i = 0; i < len(targets); i++ {
+        t = targets[i]
+        yakit.Info("scanning target: %s", t)
+
+        // simulated scan (just a short sleep here)
+        sleep(0.01)
+
+        // update progress
+        yakit.SetProgress(float(i + 1) / float(len(targets)))
+        yakit.StatusCard("Targets", sprintf("%d/%d", i + 1, len(targets)), "scan")
+    }
+
+    // done
+    yakit.SetProgress(1.0)
+    yakit.StatusCard("Targets", sprintf("%d/%d", len(targets), len(targets)), "done")
+    yakit.Success("scan completed")
+}
+
+func runSelfTest() {
+    // test the pure function
+    result = dedupTargets(["a", "b", "a", "", "c", "b"])
+    assert len(result) == 3, "should have 3 unique non-empty targets"
+    assert result[0] == "a", "first target should be a"
+    assert result[1] == "b", "second target should be b"
+    assert result[2] == "c", "third target should be c"
+
+    // run the plugin flow (from the command line yakit.* degrades to stdout)
+    runPlugin()
+
+    log.info("... self test passed")
+}
+
+if YAK_MAIN {
+    runSelfTest()
+}

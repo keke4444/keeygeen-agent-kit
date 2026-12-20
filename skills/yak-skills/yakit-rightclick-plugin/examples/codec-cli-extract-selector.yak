@@ -1,0 +1,194 @@
+/*
+Example: right-click codec plugin + cli arguments (variant) - let the user choose "what to extract" in a form
+Keywords: codec plugin, cli arguments, History right click, dropdown selection, cli.StringSlice, setSelectOption, db.SavePayload, db.YieldPayload
+Scenario: on top of codec-history-extract-paths, add an "extract" dropdown so the user picks Path / parameter names / Cookie themselves.
+          A codec plugin supports cli arguments too: when enabling the History right-click, Yakit pops the argument form (a dropdown in
+          this case) for the user to choose, then passes the flow id in as input.
+Verify: yak codec-cli-extract-selector.yak                          # self-test the three extraction modes
+        yak codec-cli-extract-selector.yak --real 1 --mode param    # real store: extract parameter names
+        yak codec-cli-extract-selector.yak --real 1 --mode cookie --save-dict
+
+Contract points (verified):
+  - a History right-click codec plugin supports both input (=flow id) and cli arguments (params):
+    the yakit front end's onOpenFuzzerModal carries text=flow id and params (the script's cli definitions) together;
+    when params exist the argument form appears first, and handle(input) runs after the user fills it in.
+  - cli.StringSlice + setSelectOption + setMultipleSelect(false) => a single-select dropdown.
+
+db "Yield" APIs involved:
+  - db.QueryHTTPFlowsByID / db.QueryHTTPFlowsByKeyword  (channels; yakit.YieldHTTPFlows underneath)
+  - db.SavePayload / db.YieldPayload                    (settle the extracted result into a reusable dictionary)
+
+Cross links:
+  - the basic version without cli: codec-history-extract-paths.yak in this directory
+  - the cli argument system: skills/yakit-native-plugin/SKILL.md
+*/
+
+// ---- top-level cli: extraction dropdown + whether to store a dictionary (Yakit renders the argument form from this) ----
+// keyword: cli.StringSlice, setSelectOption, single-select dropdown
+MODE_SEL = cli.StringSlice("mode",
+    cli.setVerboseName("what to extract"),
+    cli.setSelectOption("extract Path", "path"),
+    cli.setSelectOption("extract param names", "param"),
+    cli.setSelectOption("extract Cookie", "cookie"),
+    cli.setMultipleSelect(false),
+    cli.setDefault("path"),
+)
+// keyword: cli.Bool, whether to store the result as a payload dictionary
+SAVE_DICT = cli.Bool("save-dict", cli.setVerboseName("store result as dictionary"))
+cli.check()
+
+MODE = "path"
+if len(MODE_SEL) > 0 { MODE = MODE_SEL[0] }
+
+// ---- pure functions (self-testable) ----
+// keyword: flow id parsing
+parseIds = func(input) {
+    ids = []
+    for part in str.Split(input, ",") {
+        p = str.TrimSpace(part)
+        if p == "" { continue }
+        n, err = atoi(p)
+        if err != nil { continue }
+        if n > 0 { ids = append(ids, int64(n)) }
+    }
+    return ids
+}
+
+// keyword: host extraction
+hostOf = func(rawURL) {
+    rest = str.TrimPrefix(str.TrimPrefix(rawURL, "https://"), "http://")
+    return str.SplitN(rest, "/", 2)[0]
+}
+
+// keyword: path normalization (query stripped)
+pathOf = func(rawURL) {
+    rest = str.TrimPrefix(str.TrimPrefix(rawURL, "https://"), "http://")
+    idx = str.Index(rest, "/")
+    if idx < 0 { return "/" }
+    return str.SplitN(rest[idx:], "?", 2)[0]
+}
+
+// keyword: extract by mode, deduplicated; mode in {path, param, cookie}
+// pairs: [{url, req([]byte)}]
+extractByMode = func(pairs, mode) {
+    seen = {}
+    out = []
+    push = func(v) {
+        if v == "" { return }
+        if v in seen { return }
+        seen[v] = true
+        out = append(out, v)
+    }
+    for p in pairs {
+        if mode == "path" {
+            push(pathOf(p.url))
+        } else if mode == "param" {
+            for name in poc.GetAllHTTPPacketQueryParams(p.req) { push(name) }
+        } else if mode == "cookie" {
+            push(poc.GetHTTPPacketHeader(p.req, "Cookie"))
+        }
+    }
+    return out
+}
+
+// ---- production entry ----
+// keyword: handle, codec plugin entry, flow id + cli mode
+handle = func(input) {
+    ids = parseIds(input)
+    if len(ids) == 0 { return "no valid flow id in input: " + input }
+
+    // flow id -> host (deduplicated)
+    hostSeen = {}
+    hosts = []
+    for flow in db.QueryHTTPFlowsByID(ids...) {
+        h = hostOf(flow.Url)
+        if h != "" && !(h in hostSeen) { hostSeen[h] = true; hosts = append(hosts, h) }
+    }
+    if len(hosts) == 0 { return "no flow found for ids: " + input }
+
+    // per host, pull the traffic and extract by the user's chosen mode, with a progress bar
+    all = []
+    total = len(hosts)
+    done = 0
+    for host in hosts {
+        yakit.SetProgress(float(done) / float(total))
+        pairs = []
+        for f in db.QueryHTTPFlowsByKeyword(host) {
+            req = codec.StrconvUnquote(f.Request)~
+            pairs = append(pairs, {"url": f.Url, "req": []byte(req)})
+        }
+        for v in extractByMode(pairs, MODE) { all = append(all, v) }
+        done++
+    }
+    yakit.SetProgress(1.0)
+
+    // optional: store as a payload dictionary (persisted, reusable from Web Fuzzer/scanner)
+    if SAVE_DICT && len(all) > 0 {
+        group = sprintf("extract-%s", MODE)
+        db.SavePayload(group, all)~
+        log.info("saved %d items into payload group: %s", len(all), group)
+    }
+
+    return sprintf("mode=%s, host=%d, items=%d\n%s", MODE, len(hosts), len(all), str.Join(all, "\n"))
+}
+
+/*
+========== self-test block (YAK_MAIN guard) ==========
+By default it verifies the pure logic of the three extractByMode modes plus a payload dictionary roundtrip; --real <id> runs the real chain
+*/
+func runSelfTest() {
+    log.info("start codec-cli-extract-selector self test")
+
+    mkReq = func(target, cookie) {
+        base = "GET " + target + " HTTP/1.1\r\nHost: shop.example.com\r\n"
+        if cookie != "" { base += "Cookie: " + cookie + "\r\n" }
+        return []byte(base + "\r\n")
+    }
+    pairs = [
+        {"url": "https://shop.example.com/api/order/list?page=1", "req": mkReq("/api/order/list?page=1", "SESSION=abc")},
+        {"url": "https://shop.example.com/api/order/list?page=2", "req": mkReq("/api/order/list?page=2", "SESSION=abc")},
+        {"url": "https://shop.example.com/api/user/profile?id=7", "req": mkReq("/api/user/profile?id=7", "")},
+    ]
+
+    // path: order/list deduplicates -> 2
+    paths = extractByMode(pairs, "path")
+    assert len(paths) == 2, f"path mode -> 2, got ${len(paths)}"
+    // param: page + id
+    params = extractByMode(pairs, "param")
+    assert "page" in params && "id" in params, "param mode collects page & id"
+    // cookie: deduplicated -> 1
+    cookies = extractByMode(pairs, "cookie")
+    assert len(cookies) == 1 && cookies[0] == "SESSION=abc", "cookie mode dedup -> SESSION=abc"
+
+    // payload dictionary roundtrip: SavePayload -> YieldPayload
+    grp = "selftest-extract-" + str.RandStr(6)
+    db.SavePayload(grp, paths)~
+    back = []
+    for p in db.YieldPayload(grp) { back = append(back, p) }
+    log.info(sprintf("payload roundtrip: %v", back))
+    assert len(back) == 2, f"yield should return 2 payloads, got ${len(back)}"
+    db.DeletePayloadByGroup(grp)   // clean up so the profile store is not polluted
+
+    log.info("codec-cli-extract-selector self test passed")
+}
+
+func runReal() {
+    args = cli.Args()
+    id = "1"
+    n = len(args)
+    i = 0
+    for i < n {
+        if args[i] == "--real" && i+1 < n { id = args[i+1] }
+        i++
+    }
+    log.info("run real handle: id=%s mode=%s save-dict=%v", id, MODE, SAVE_DICT)
+    log.info("result:\n" + handle(id))
+}
+
+if YAK_MAIN {
+    if "--real" in cli.Args() {
+        runReal()
+    } else {
+        runSelfTest()
+    }
+}

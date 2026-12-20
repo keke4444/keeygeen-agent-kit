@@ -1,0 +1,52 @@
+/*
+Example: [Web Fuzzer] mockHTTPRequest - offline mocked responses for target-less integration testing
+Keywords: mockHTTPRequest, Web Fuzzer hot patch, mock response, offline integration, local response substitution
+Scenario: when the target endpoint is not live or unreachable, use mockHTTPRequest to return a constructed response for a given path,
+         so the Fuzzer flow (payload rendering/retry/failure verdicts) can be integrated and tested without a real service
+Reference: yak-project-public 024 Mock reshapes pollution-free client testing; 043 hot-patch functions
+
+Signature: mockHTTPRequest(https, url, req, mockResponse)
+  - calling mockResponse(rsp) substitutes a local response for the real request; not calling it lets the request egress normally
+*/
+
+// ===== HOT PATCH TEMPLATE START =====
+MOCK_PATH = "/api/not-ready-yet"
+
+mockHTTPRequest = func(https, url, req, mockResponse) {
+    if !str.Contains(url, MOCK_PATH) {
+        return
+    }
+    seq = poc.GetHTTPPacketBody(req)
+    body = json.dumps({"ok": true, "echo": string(seq), "mocked": true}, json.withIndent(""))
+    log.info("mock response served for: %s", url)
+    mockResponse("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nX-Mocked: 1\r\nContent-Length: " + sprintf("%d", len(body)) + "\r\n\r\n" + body)
+}
+
+/*
+========== self-test block (YAK_MAIN guard) ==========
+*/
+func runSelfTest() {
+    log.info("start webfuzzer mock http request self test")
+
+    captured = {"rsp": ""}
+    mockResponse = func(rsp) { captured["rsp"] = rsp }
+
+    req := []byte("POST /api/not-ready-yet HTTP/1.1\r\nHost: t.local\r\n\r\nping")
+    mockHTTPRequest(false, "http://t.local/api/not-ready-yet", req, mockResponse)
+    assert captured["rsp"] != "", "target path should be mocked"
+    assert str.Contains(captured["rsp"], "X-Mocked: 1"), "mock response should carry marker"
+    assert str.Contains(captured["rsp"], "\"echo\":\"ping\""), "mock should echo request body"
+    log.info("mocked: " + captured["rsp"])
+
+    captured["rsp"] = ""
+    other := []byte("GET /api/ready HTTP/1.1\r\nHost: t.local\r\n\r\n")
+    mockHTTPRequest(false, "http://t.local/api/ready", other, mockResponse)
+    assert captured["rsp"] == "", "non-target path should pass through"
+
+    log.info("webfuzzer mock http request self test passed")
+}
+
+if YAK_MAIN {
+    runSelfTest()
+}
+// ===== HOT PATCH TEMPLATE END =====

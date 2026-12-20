@@ -1,0 +1,61 @@
+/*
+Example: [mirror] mirrorFilteredHTTPFlow - filtered traffic only
+Keywords: mirrorFilteredHTTPFlow, MITM hot patch, filtered traffic, observe only, noise filtering
+Scenario: unlike mirrorHTTPFlow it receives only the traffic that "passes the MITM filter rules" (static assets and other noise already removed),
+         which suits focused passive analysis of business APIs and cuts static-asset interference
+Reference: yak-project-public 031 (2025-10-17) full walkthrough of the MITM hot patch, mirror family
+
+Signature: mirrorFilteredHTTPFlow(isHttps, url, req, rsp, body)
+  - the engine layer has already filtered by its rules, so everything reaching this hook is traffic "worth attention"
+  - still the mirror family: observe only, never rewrite
+*/
+
+// ===== HOT PATCH TEMPLATE START =====
+// count the distribution of response content types among filtered traffic
+// keyword: poc.GetHTTPPacketHeader, Content-Type statistics
+TYPE_STATS = make(map[string]int)
+
+bumpType = func(rsp) {
+    ct = str.ToLower(poc.GetHTTPPacketHeader(rsp, "Content-Type"))
+    if ct == "" {
+        ct = "unknown"
+    }
+    // keep only the main type (application/json; charset=utf-8 -> application/json)
+    ct = str.TrimSpace(str.SplitN(ct, ";", 2)[0])
+    cur = TYPE_STATS[ct]
+    if cur == nil {
+        cur = 0
+    }
+    TYPE_STATS[ct] = cur + 1
+}
+
+mirrorFilteredHTTPFlow = func(isHttps, url, req, rsp, body) {
+    bumpType(rsp)
+    log.info("filtered flow: %s [%s]", url, poc.GetHTTPPacketHeader(rsp, "Content-Type"))
+}
+
+/*
+========== self-test block (YAK_MAIN guard) ==========
+*/
+func runSelfTest() {
+    log.info("start mirror filtered http flow self test")
+
+    req := []byte("GET / HTTP/1.1\r\nHost: target.local\r\n\r\n")
+    jsonRsp := []byte("HTTP/1.1 200 OK\r\nContent-Type: application/json; charset=utf-8\r\n\r\n{}")
+    htmlRsp := []byte("HTTP/1.1 200 OK\r\nContent-Type: text/html\r\n\r\n<html>")
+
+    mirrorFilteredHTTPFlow(false, "http://target.local/api/a", req, jsonRsp, []byte("{}"))
+    mirrorFilteredHTTPFlow(false, "http://target.local/api/b", req, jsonRsp, []byte("{}"))
+    mirrorFilteredHTTPFlow(false, "http://target.local/page", req, htmlRsp, []byte("<html>"))
+
+    log.info(sprintf("type stats: %v", TYPE_STATS))
+    assert TYPE_STATS["application/json"] == 2, "should count 2 json flows"
+    assert TYPE_STATS["text/html"] == 1, "should count 1 html flow"
+
+    log.info("mirror filtered http flow self test passed")
+}
+
+if YAK_MAIN {
+    runSelfTest()
+}
+// ===== HOT PATCH TEMPLATE END =====

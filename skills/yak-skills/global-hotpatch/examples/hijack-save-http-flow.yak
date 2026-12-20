@@ -1,0 +1,80 @@
+/*
+Example: [global] colour all site traffic by status code + tag it
+Keywords: global hot patch, GlobalHotPatch, hijackSaveHTTPFlow, traffic colouring, AddTag, status code, site-wide classification
+Scenario: colour traffic uniformly at record time by response status code (5xx red / 401-403 orange / 3xx yellow), so abnormal traffic is easy to spot in History
+Reference: yak-project-public 030 (2025-10-24) Yakit hot-patch practical techniques; 009 global hot patch
+
+Note: hijackSaveHTTPFlow is a hook shared by global and modules, and global runs first
+*/
+
+// ===== HOT PATCH TEMPLATE START =====
+applyColor = func(flow, color) {
+    if color == "Red" { flow.Red() }
+    if color == "Orange" { flow.Orange() }
+    if color == "Yellow" { flow.Yellow() }
+}
+
+colorByStatus = func(flow) {
+    rsp = codec.StrconvUnquote(flow.Response)~
+    code = poc.GetStatusCodeFromResponse(rsp)
+    if code >= 500 {
+        flow.AddTag("server-error")
+        applyColor(flow, "Red")
+    } else if code == 401 || code == 403 {
+        flow.AddTag("auth-denied")
+        applyColor(flow, "Orange")
+    } else if code >= 300 && code < 400 {
+        flow.AddTag("redirect")
+        applyColor(flow, "Yellow")
+    }
+}
+
+hijackSaveHTTPFlow = func(flow, modify, drop) {
+    colorByStatus(flow)
+    modify(flow)
+}
+
+/*
+========== self-test block (YAK_MAIN guard) ==========
+*/
+func makeFlow(rsp, tags, colors) {
+    flow = make(map[string]any)
+    flow["Response"] = codec.StrconvQuote(rsp)
+    flow["AddTag"] = func(t...) { for one in t { tags["v"] = append(tags["v"], one) } }
+    flow["Red"] = func() { colors["v"] = append(colors["v"], "Red") }
+    flow["Orange"] = func() { colors["v"] = append(colors["v"], "Orange") }
+    flow["Yellow"] = func() { colors["v"] = append(colors["v"], "Yellow") }
+    return flow
+}
+
+func runSelfTest() {
+    log.info("start global flow coloring self test")
+
+    // 500 -> red + server-error
+    tags = {"v": []}; colors = {"v": []}
+    saved = []
+    modify = func(f) { saved = append(saved, f) }
+    drop = func() { log.error("should not drop") }
+    hijackSaveHTTPFlow(makeFlow("HTTP/1.1 500 Internal Server Error\r\n\r\n", tags, colors), modify, drop)
+    assert "server-error" in tags["v"], "500 should be tagged server-error"
+    assert "Red" in colors["v"], "500 should be colored red"
+
+    // 403 -> orange + auth-denied
+    tags = {"v": []}; colors = {"v": []}
+    hijackSaveHTTPFlow(makeFlow("HTTP/1.1 403 Forbidden\r\n\r\n", tags, colors), modify, drop)
+    assert "auth-denied" in tags["v"], "403 should be tagged auth-denied"
+    assert "Orange" in colors["v"], "403 should be colored orange"
+
+    // 200 -> no colouring
+    tags = {"v": []}; colors = {"v": []}
+    hijackSaveHTTPFlow(makeFlow("HTTP/1.1 200 OK\r\n\r\nok", tags, colors), modify, drop)
+    assert len(colors["v"]) == 0, "200 should not be colored"
+
+    assert len(saved) == 3, "modify should be called for every flow"
+    log.info("global flow coloring self test passed")
+}
+
+if YAK_MAIN {
+    runSelfTest()
+}
+// ===== HOT PATCH TEMPLATE END =====

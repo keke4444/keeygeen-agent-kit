@@ -1,0 +1,62 @@
+/*
+Example: [mirror] mirrorHTTPFlow - passive scanning of all traffic
+Keywords: mirrorHTTPFlow, MITM hot patch, mirrored traffic, passive scanning, sensitive information, observe only
+Scenario: passively analyse every request/response passing through MITM (sensitive-information leaks/statistics); mirror hooks can only observe, never rewrite
+Reference: yak-project-public 031 (2025-10-17) full walkthrough of the MITM hot patch, mirror family
+
+Signature: mirrorHTTPFlow(isHttps, url, req, rsp, body)
+  - fires for every complete request/response pair (all traffic); the most used passive-observation entry
+  - mirror hooks (all starting with `mirror`) have no forward/drop, cannot modify the communication, and only do side-channel analysis
+*/
+
+// ===== HOT PATCH TEMPLATE START =====
+// passively scan response bodies for common sensitive-information leaks
+// keyword: re.FindAll, sensitive-information regexes, passive scanning
+LEAK_RULES = [
+    {"name": "private-key", "re": `-----BEGIN (RSA |EC |OPENSSH )?PRIVATE KEY-----`},
+    {"name": "aws-akid", "re": `AKIA[0-9A-Z]{16}`},
+    {"name": "jwt", "re": `eyJ[A-Za-z0-9_\-]+\.eyJ[A-Za-z0-9_\-]+\.[A-Za-z0-9_\-]+`},
+]
+
+FINDINGS = []
+
+scanLeak = func(url, body) {
+    text = string(body)
+    for rule in LEAK_RULES {
+        if len(re.FindAll(text, rule.re)) > 0 {
+            FINDINGS = append(FINDINGS, {"url": url, "type": rule.name})
+            log.warn("passive leak found: %s @ %s", rule.name, url)
+        }
+    }
+}
+
+mirrorHTTPFlow = func(isHttps, url, req, rsp, body) {
+    scanLeak(url, body)
+}
+
+/*
+========== self-test block (YAK_MAIN guard) ==========
+*/
+func runSelfTest() {
+    log.info("start mirror http flow passive scan self test")
+
+    req := []byte("GET /config HTTP/1.1\r\nHost: target.local\r\n\r\n")
+
+    leakBody = "token=eyJhbGciOiJIUzI1NiJ.eyJzdWIiOjEyMyJ.abcDEF_123 key=AKIAIOSFODNN7EXAMPLE"
+    rsp := []byte("HTTP/1.1 200 OK\r\n\r\n" + leakBody)
+    mirrorHTTPFlow(false, "http://target.local/config", req, rsp, []byte(leakBody))
+
+    cleanBody = "{\"status\":\"ok\"}"
+    rsp2 := []byte("HTTP/1.1 200 OK\r\n\r\n" + cleanBody)
+    mirrorHTTPFlow(false, "http://target.local/health", req, rsp2, []byte(cleanBody))
+
+    log.info(sprintf("findings: %v", FINDINGS))
+    assert len(FINDINGS) == 2, "should find jwt and aws akid in leak body, none in clean body"
+
+    log.info("mirror http flow passive scan self test passed")
+}
+
+if YAK_MAIN {
+    runSelfTest()
+}
+// ===== HOT PATCH TEMPLATE END =====

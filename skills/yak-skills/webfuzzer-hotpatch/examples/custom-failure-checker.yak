@@ -1,0 +1,50 @@
+/*
+Example: [response] customFailureChecker - business-layer failure verdict
+Keywords: customFailureChecker, Web Fuzzer hot patch, business failure, brute-force filtering, fake 200 OK
+Scenario: during authentication brute force the server returns 200 OK for every failure and the real failure text hides in the body; use keyword matching to mark "protocol success, business failure" requests as failures
+Reference: yak-project-public 043 (2025-07-25) new Web Fuzzer hot-patch functions
+
+Signature: customFailureChecker(https, req, rsp, fail)
+  - calling fail("reason string") marks that request as failed; not calling it counts as success
+*/
+
+// ===== HOT PATCH TEMPLATE START =====
+ERROR_KEYWORDS = ["wrong password", "Login Failed", "Invalid credentials", "user does not exist", "username or password is not exists"]
+
+customFailureChecker = func(https, req, rsp, fail) {
+    body = string(poc.GetHTTPPacketBody(rsp))
+    if str.StringContainsAnyOfSubString(body, ERROR_KEYWORDS) {
+        fail("business failure: login error keyword matched")
+    }
+}
+
+/*
+========== self-test block (YAK_MAIN guard) ==========
+*/
+func runSelfTest() {
+    log.info("start custom failure checker self test")
+
+    captured = {"reason": "", "failed": false}
+    fail = func(reason) { captured["reason"] = reason; captured["failed"] = true }
+
+    req := []byte("POST /login HTTP/1.1\r\nHost: t.local\r\n\r\nuser=a&pass=b")
+
+    // fake success: 200 but the body contains a failure keyword
+    failRsp := []byte("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\n{\"msg\":\"Invalid credentials\"}")
+    customFailureChecker(false, req, failRsp, fail)
+    assert captured["failed"], "200 with error keyword should be marked failed"
+    log.info("marked failed, reason: " + captured["reason"])
+
+    // real success: no failure keyword
+    captured["failed"] = false; captured["reason"] = ""
+    okRsp := []byte("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\n{\"token\":\"abc\",\"msg\":\"welcome\"}")
+    customFailureChecker(false, req, okRsp, fail)
+    assert !captured["failed"], "real success should not be marked failed"
+
+    log.info("custom failure checker self test passed")
+}
+
+if YAK_MAIN {
+    runSelfTest()
+}
+// ===== HOT PATCH TEMPLATE END =====

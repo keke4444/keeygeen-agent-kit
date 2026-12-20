@@ -1,0 +1,56 @@
+/*
+Example: [mirror] mirrorNewWebsite - new domain discovery
+Keywords: mirrorNewWebsite, MITM hot patch, new domain, asset discovery, once per domain, observe only
+Scenario: fires once per new domain; the entry point for collecting an asset inventory automatically / triggering subdomain enumeration / port scanning
+Reference: yak-project-public 031 (2025-10-17) full walkthrough of the MITM hot patch, mirror family
+
+Signature: mirrorNewWebsite(isHttps, url, req, rsp, body)
+  - the engine deduplicates by "scheme + host", so each new site is called back once
+  - mirror family: observe only, never rewrite
+*/
+
+// ===== HOT PATCH TEMPLATE START =====
+// collect the new sites discovered; in real use this is where subdomain/synscan follow-ups are triggered
+// keyword: new site collection, host extraction
+NEW_SITES = []
+
+extractHost = func(url) {
+    rest = str.TrimPrefix(str.TrimPrefix(url, "https://"), "http://")
+    return str.SplitN(rest, "/", 2)[0]
+}
+
+mirrorNewWebsite = func(isHttps, url, req, rsp, body) {
+    host = extractHost(url)
+    scheme = "http"
+    if isHttps {
+        scheme = "https"
+    }
+    NEW_SITES = append(NEW_SITES, sprintf("%s://%s", scheme, host))
+    log.info("discover new website: %s://%s", scheme, host)
+}
+
+/*
+========== self-test block (YAK_MAIN guard) ==========
+Note: the yakit engine deduplicates by domain before calling back; the self-test models the "once per new domain" contract directly
+*/
+func runSelfTest() {
+    log.info("start mirror new website self test")
+
+    req := []byte("GET / HTTP/1.1\r\nHost: a.target.local\r\n\r\n")
+    rsp := []byte("HTTP/1.1 200 OK\r\n\r\nok")
+
+    mirrorNewWebsite(false, "http://a.target.local/", req, rsp, []byte("ok"))
+    mirrorNewWebsite(true, "https://b.target.local/login", req, rsp, []byte("ok"))
+
+    log.info(sprintf("new sites: %v", NEW_SITES))
+    assert len(NEW_SITES) == 2, "should record 2 new sites"
+    assert NEW_SITES[0] == "http://a.target.local", "first site host+scheme should match"
+    assert NEW_SITES[1] == "https://b.target.local", "second site host+scheme should match"
+
+    log.info("mirror new website self test passed")
+}
+
+if YAK_MAIN {
+    runSelfTest()
+}
+// ===== HOT PATCH TEMPLATE END =====

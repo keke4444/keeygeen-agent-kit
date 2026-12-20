@@ -1,0 +1,35 @@
+/*
+Example: right-click codec plugin - unescape Unicode escapes (\uXXXX -> CJK text)
+Keywords: codec plugin, handle, right-click menu, Unicode, escape decoding, JSON responses
+Scenario: CJK text in a response has been turned into \u4e2d\u6587; select it, right click -> plugin extensions -> this plugin, and decode it to readable text in one step
+Verify: yak codec-plugin --script codec-unicode-unescape.yak --input '\u4e2d\u6587abc'
+
+Contract: handle(input) -> string
+*/
+
+// codec plugin entry: turn \uXXXX back into the corresponding characters
+// keyword: handle, codec.UnicodeDecode
+handle = func(input) {
+    return codec.UnicodeDecode(input)
+}
+
+/*
+========== self-test block (YAK_MAIN guard) ==========
+*/
+func runSelfTest() {
+    log.info("start codec unicode unescape self test")
+
+    escaped = `\u4e2d\u6587abc`
+    out = handle(escaped)
+    log.info("unescaped: " + out)
+    assert out == "\u4e2d\u6587abc", f"unexpected unicode decode output: ${out}"
+
+    // ordinary strings are unaffected
+    assert handle("plain text") == "plain text", "plain text should remain unchanged"
+
+    log.info("codec unicode unescape self test passed")
+}
+
+if YAK_MAIN {
+    runSelfTest()
+}

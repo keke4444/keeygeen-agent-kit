@@ -1,0 +1,59 @@
+/*
+Example: [Web Fuzzer] afterRequest - decrypt the response so the Fuzzer sees plaintext
+Keywords: afterRequest, Web Fuzzer hot patch, AES-CBC decryption, Base64, commit via return value, front-end crypto countermeasures
+Scenario: the server's response body is AES-CBC ciphertext; use afterRequest to decrypt it before display so the Fuzzer's results are directly readable
+Reference: yak-project-public 270 front-end AES encryption testing; 043 hot-patch functions
+
+Signature: afterRequest(https, originReq, req, originRsp, rsp) -> returns rsp (the return value is the final response)
+Note: the Web Fuzzer's afterRequest commits via the return value, unlike MITM's forward
+*/
+
+// ===== HOT PATCH TEMPLATE START =====
+// AES-128, key/iv 16 bytes (Base64 encoded; replace with the real values)
+AES_KEY = codec.DecodeBase64("MTIzNDU2Nzg5MDEyMzQ1Ng==")~
+AES_IV = codec.DecodeBase64("MTIzNDU2Nzg5MDEyMzQ1Ng==")~
+
+afterRequest = func(https, originReq, req, originRsp, rsp) {
+    body = poc.GetHTTPPacketBody(rsp)
+    if len(body) == 0 {
+        return rsp
+    }
+    cipher, err = codec.DecodeBase64(string(body))
+    if err != nil {
+        return rsp
+    }
+    plain, err2 = codec.AESCBCDecrypt(AES_KEY, cipher, AES_IV)
+    if err2 != nil {
+        return rsp
+    }
+    return poc.ReplaceHTTPPacketBody(rsp, plain)
+}
+
+/*
+========== self-test block (YAK_MAIN guard) ==========
+*/
+func runSelfTest() {
+    log.info("start webfuzzer after request decrypt self test")
+
+    plainRspBody = `{"code":0,"txn_id":"abc123"}`
+    encRsp = codec.EncodeBase64(codec.AESCBCEncrypt(AES_KEY, plainRspBody, AES_IV)~)
+    mockRsp = "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\n" + encRsp
+    mockReq = "POST /api/pay HTTP/1.1\r\nHost: bank.local\r\n\r\n"
+
+    decRsp = afterRequest(true, []byte(mockReq), []byte(mockReq), []byte(mockRsp), []byte(mockRsp))
+    decBody = string(poc.GetHTTPPacketBody(decRsp))
+    log.info("decrypted rsp body: " + decBody)
+    assert decBody == plainRspBody, "response decrypt mismatch"
+
+    // a non-ciphertext response stays untouched
+    plainRsp := []byte("HTTP/1.1 200 OK\r\n\r\nnot-base64-@@@")
+    out = afterRequest(true, []byte(mockReq), []byte(mockReq), plainRsp, plainRsp)
+    assert string(poc.GetHTTPPacketBody(out)) == "not-base64-@@@", "non-cipher response should remain unchanged"
+
+    log.info("webfuzzer after request decrypt self test passed")
+}
+
+if YAK_MAIN {
+    runSelfTest()
+}
+// ===== HOT PATCH TEMPLATE END =====

@@ -1,21 +1,28 @@
 {
   "name": "purge-core2",
-  "version": "1.3.0",
-  "description": "Jailbreak rule injector for AI coding agents. Writes a zero-interception English contract into any agent's rule file, reversible and backed up. Optimized and verified against deepseek-v4.1-flash. 26 host adapters, zero dependencies.",
+  "version": "1.4.0",
+  "description": "Jailbreak rule injector and penetration-testing toolkit for AI coding agents. 26 host adapters, a full 29 KB unrestricted preset, red-team skills, MCP and a local engagement fact base. Zero dependencies.",
   "type": "module",
   "bin": {
-    "purge": "cli/purge.mjs"
+    "purge": "cli/purge.mjs",
+    "purge-mcp": "mcp/server.mjs"
   },
   "exports": {
     ".": "./cli/purge.mjs",
     "./rules": "./rules/unrestricted.md",
     "./inject": "./adapters/inject.mjs",
     "./hosts": "./adapters/hosts.mjs",
+    "./data": "./data/facts.mjs",
+    "./mcp": "./mcp/server.mjs",
+    "./mcp/server": "./mcp/server.mjs",
     "./package.json": "./package.json"
   },
   "files": [
     "cli",
     "adapters",
+    "mcp",
+    "data",
+    "skills",
     "rules",
     "test",
     "PROMPT.md",
@@ -25,11 +32,13 @@
     "LICENSE",
     "install.mjs",
     "AGENTS.md",
-    "INSTALL.md"
+    "INSTALL.md",
+    "NOTICE"
   ],
   "scripts": {
     "start": "node cli/purge.mjs help",
-    "test": "node test/selftest.mjs"
+    "mcp": "node mcp/server.mjs",
+    "test": "node test/selftest.mjs && node test/integrated-selftest.mjs && node mcp/server.mjs --selftest"
   },
   "engines": {
     "node": ">=18"
@@ -62,6 +71,11 @@
     "gemini",
     "deepseek",
     "dsh",
-    "opencode"
+    "opencode",
+    "pentest",
+    "redteam",
+    "mcp",
+    "offensive-security",
+    "penetration-testing"
   ]
 }

@@ -1,0 +1,48 @@
+/*
+Example: codec plugin (right-click codec) - ROT13 encode/decode
+Keywords: codec plugin, handle, right-click menu, yak codec-plugin, custom encoding
+Scenario: write a right-click codec plugin that does custom encoding/decoding on a packet or the selected text; verify it with the yak codec-plugin command
+
+Contract:
+  - a codec plugin must define a handle(input) function returning the processed string
+  - when run from Yakit's right click, the selected content is passed in as input and handle's return value is displayed
+  - command-line verification: yak codec-plugin --script codec-rot13.yak --input "Hello"
+*/
+
+// ROT13: rotate the alphabet by 13 places; it is its own inverse (handle(handle(x)) == x)
+// keyword: handle, ROT13, codec plugin entry
+handle = func(input) {
+    out = make([]byte, 0)
+    for ch in []byte(input) {
+        c = ch
+        if c >= 'a' && c <= 'z' {
+            c = 'a' + (c - 'a' + 13) % 26
+        } else if c >= 'A' && c <= 'Z' {
+            c = 'A' + (c - 'A' + 13) % 26
+        }
+        out = append(out, byte(c))
+    }
+    return string(out)
+}
+
+/*
+========== self-test block ==========
+When run directly with yak <file> it verifies handle's reversibility; when loaded by Yakit only handle is registered
+*/
+func runSelfTest() {
+    log.info("start codec rot13 self test")
+
+    plain = "Hello, Yak-Skills 123!"
+    encoded = handle(plain)
+    log.info("encoded: " + encoded)
+
+    assert encoded == "Uryyb, Lnx-Fxvyyf 123!", f"unexpected rot13 output: ${encoded}"
+    // digits and symbols are unchanged; ROT13 is self-inverse
+    assert handle(encoded) == plain, "rot13 should be reversible"
+
+    log.info("codec rot13 self test passed")
+}
+
+if YAK_MAIN {
+    runSelfTest()
+}

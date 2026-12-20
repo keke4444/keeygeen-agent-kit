@@ -1,0 +1,65 @@
+/*
+Example: [response hijack] hijackHTTPResponse - rewrite from the response alone
+Keywords: hijackHTTPResponse, MITM hot patch, response rewrite, security response headers, forward, drop
+Scenario: when no request context is needed and the job is only to add/clean headers or mask the body uniformly, use the simplified version without req
+Reference: yak-project-public 031 (2025-10-17) full walkthrough of the MITM hot patch, request/response hijack family
+
+Signature: hijackHTTPResponse(isHttps, url, rsp, forward, drop)
+  - only rsp is available (no req); release the rewritten response with forward(rsp)
+  - when request context is needed, switch to hijackHTTPResponseEx(isHttps, url, req, rsp, forward, drop)
+  - in one script only one of hijackHTTPResponse and hijackHTTPResponseEx takes effect; Ex wins
+*/
+
+// ===== HOT PATCH TEMPLATE START =====
+// add missing security response headers and mask the Server header that leaks the version
+// keyword: poc.GetHTTPPacketHeader, poc.ReplaceHTTPPacketHeader
+SECURITY_HEADERS = [
+    ["X-Frame-Options", "DENY"],
+    ["X-Content-Type-Options", "nosniff"],
+]
+
+hardenResponse = func(rsp) {
+    out = rsp
+    for pair in SECURITY_HEADERS {
+        if poc.GetHTTPPacketHeader(out, pair[0]) == "" {
+            out = poc.ReplaceHTTPPacketHeader(out, pair[0], pair[1])
+        }
+    }
+    // strip the exact version, keeping only the product name
+    server = poc.GetHTTPPacketHeader(out, "Server")
+    if server != "" && str.Contains(server, "/") {
+        out = poc.ReplaceHTTPPacketHeader(out, "Server", str.SplitN(server, "/", 2)[0])
+    }
+    return out
+}
+
+hijackHTTPResponse = func(isHttps, url, rsp, forward, drop) {
+    forward(hardenResponse(rsp))
+}
+
+/*
+========== self-test block (YAK_MAIN guard) ==========
+*/
+func runSelfTest() {
+    log.info("start hijack response harden self test")
+
+    rsp := []byte("HTTP/1.1 200 OK\r\nServer: nginx/1.18.0\r\nContent-Type: text/html\r\n\r\n<html></html>")
+
+    captured = {"rsp": []byte("")}
+    forward = func(b) { captured["rsp"] = b }
+    drop = func() { log.error("should not drop") }
+
+    hijackHTTPResponse(false, "http://target/", rsp, forward, drop)
+    out = captured["rsp"]
+    assert poc.GetHTTPPacketHeader(out, "X-Frame-Options") == "DENY", "X-Frame-Options should be added"
+    assert poc.GetHTTPPacketHeader(out, "X-Content-Type-Options") == "nosniff", "nosniff should be added"
+    assert poc.GetHTTPPacketHeader(out, "Server") == "nginx", "server version should be stripped"
+    log.info("hardened server header: " + poc.GetHTTPPacketHeader(out, "Server"))
+
+    log.info("hijack response harden self test passed")
+}
+
+if YAK_MAIN {
+    runSelfTest()
+}
+// ===== HOT PATCH TEMPLATE END =====

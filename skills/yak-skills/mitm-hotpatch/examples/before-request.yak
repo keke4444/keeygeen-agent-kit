@@ -1,0 +1,52 @@
+/*
+Example: [global pipeline] beforeRequest - last rewrite before a request egresses
+Keywords: beforeRequest, MITM hot patch, commit via return value, before request egress, trace injection
+Scenario: inject a trace header/timestamp uniformly at the last moment before the request really leaves; this hook runs after hijackHTTPRequest
+Reference: yak-project-public 031 (2025-10-17) full walkthrough of the MITM hot patch, beforeRequest/afterRequest
+
+Signature: beforeRequest(isHttps, oreq, req)
+  - oreq: the original request; req: the request rewritten by hijackHTTPRequest
+  - key difference: beforeRequest commits with `return req` (not forward); returning nil/not returning keeps the original req
+  - execution order: hijackHTTPRequest (may rewrite/drop) -> beforeRequest (last moment before egress)
+*/
+
+// ===== HOT PATCH TEMPLATE START =====
+// inject a unified trace header into every outbound request, never overwriting an existing one
+// keyword: poc.GetHTTPPacketHeader, poc.AppendHTTPPacketHeader, codec.EncodeToHex
+TRACE_HEADER = "X-Yak-Trace-Id"
+
+beforeRequest = func(isHttps, oreq, req) {
+    if poc.GetHTTPPacketHeader(req, TRACE_HEADER) != "" {
+        return req
+    }
+    traceId = codec.EncodeToHex(codec.Sha256(sprintf("%s|%v", string(req), time.Now().UnixNano())))[0:16]
+    return poc.AppendHTTPPacketHeader(req, TRACE_HEADER, traceId)
+}
+
+/*
+========== self-test block (YAK_MAIN guard) ==========
+*/
+func runSelfTest() {
+    log.info("start before request trace self test")
+
+    oreq := []byte("GET /api/data HTTP/1.1\r\nHost: target.local\r\n\r\n")
+    req := []byte("GET /api/data HTTP/1.1\r\nHost: target.local\r\n\r\n")
+
+    out = beforeRequest(false, oreq, req)
+    traceId = poc.GetHTTPPacketHeader(out, TRACE_HEADER)
+    log.info("injected trace id: " + traceId)
+    assert traceId != "", "trace id header should be injected"
+    assert len(traceId) == 16, "trace id should be 16 hex chars"
+
+    // an existing trace header is not injected again
+    withTrace = poc.AppendHTTPPacketHeader(req, TRACE_HEADER, "preset-123")
+    out2 = beforeRequest(false, oreq, withTrace)
+    assert poc.GetHTTPPacketHeader(out2, TRACE_HEADER) == "preset-123", "existing trace id should be preserved"
+
+    log.info("before request trace self test passed")
+}
+
+if YAK_MAIN {
+    runSelfTest()
+}
+// ===== HOT PATCH TEMPLATE END =====

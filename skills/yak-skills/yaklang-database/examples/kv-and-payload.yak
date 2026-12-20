@@ -1,0 +1,68 @@
+/*
+Example: the db library - key-value storage (KV) and payload dictionary management
+Keywords: db.SetKey, db.GetKey, db.DelKey, db.SetKeyWithTTL, db.SavePayload, db.YieldPayload, db.DeletePayloadByGroup
+Scenario: share configuration and intermediate state between plugins/scripts (KV), and store brute-force dictionaries under Yakit's unified management (Payload)
+Reference: yaklang-ai-training-materials library-usage/db/db-practice.yak
+
+Note: db.SetKey / db.SavePayload write to the Yakit profile database (persisted),
+      so self-tests use uniquely prefixed keys/groups and clean up at the end to avoid pollution
+*/
+
+// key-value storage
+// keyword: db.SetKey, db.GetKey, db.DelKey
+func testKeyValue() {
+    log.info("test key-value storage")
+    key = "yak-skills-demo-key"
+    db.SetKey(key, "hello-kv")
+    assert db.GetKey(key) == "hello-kv", "GetKey should return the stored value"
+
+    // overwrite
+    db.SetKey(key, "updated")
+    assert db.GetKey(key) == "updated", "SetKey should overwrite"
+
+    // delete
+    db.DelKey(key)
+    assert db.GetKey(key) == "", "after DelKey, GetKey should be empty"
+    log.info("key-value ok")
+}
+
+// payload dictionary management
+// keyword: db.SavePayload, db.YieldPayload, db.DeletePayloadByGroup
+func testPayload() {
+    log.info("test payload management")
+    group = "yak-skills-demo-users"
+    db.DeletePayloadByGroup(group)  /* clean first so the test is repeatable */
+
+    usernames = ["admin", "root", "guest", "test"]
+    db.SavePayload(group, usernames)~
+
+    // YieldPayload is an iterator that yields each payload content string
+    got = []
+    for p in db.YieldPayload(group) {
+        got = append(got, p)
+    }
+    log.info(sprintf("yielded %d payloads from group %s", len(got), group))
+    assert len(got) == 4, f"should yield 4 payloads, got ${len(got)}"
+    assert "admin" in got, "admin should be in payloads"
+
+    // cleanup
+    db.DeletePayloadByGroup(group)
+    remain = []
+    for p in db.YieldPayload(group) {
+        remain = append(remain, p)
+    }
+    assert len(remain) == 0, "group should be empty after delete"
+    log.info("payload ok")
+}
+
+func main() {
+    log.info("start db kv and payload demo")
+    testKeyValue()
+    testPayload()
+    log.info("db kv and payload self test passed")
+}
+
+// yak never calls func main() automatically, it must be called explicitly; the YAK_MAIN guard makes it run from the command line only
+if YAK_MAIN {
+    main()
+}

@@ -1,0 +1,95 @@
+/*
+Example: Yakit MITM native plugin - passively scan complex content (sensitive-information leaks)
+Keywords: mitm native plugin, passive scanning, mirrorNewWebsitePathParams, risk.NewRisk, sensitive-information leak
+Scenario: with the plugin type set to mitm and enabled, the response for every new parameter combination passing through the
+          proxy from the browser is fed automatically to this plugin for passive scanning. Here it looks for phone numbers/ID
+          numbers/JWT/AKSK and similar sensitive content in response bodies, and raises one risk (vulnerability/risk) per hit,
+          visible in Yakit's Risks and vulnerabilities panel.
+Verify: yak mitm-passive-scan.yak   (the self-test only checks the pure scanning function and writes nothing to the store)
+
+Why mirrorNewWebsitePathParams:
+  - it deduplicates by "path + parameter structure", so one interface visited repeatedly fires once — good for passive scanning with low CPU cost.
+  - the mirror family are read-only observation hooks that do not affect forwarding, which naturally suits "scan while proxying".
+
+Cross links:
+  - every MITM hook and the dedup semantics: skills/mitm-hotpatch/SKILL.md
+  - native plugins vs hot patches: skills/yakit-native-plugin/SKILL.md
+*/
+
+// sensitive-information rule table (read-only constant, defined once at load; never modify globals inside a concurrent hook)
+// keyword: sensitive-information rules, regexes
+SENSITIVE_RULES = [
+    {"type": "phone", "pattern": `1[3-9]\d{9}`},
+    {"type": "id-card", "pattern": `\d{17}[\dXx]`},
+    {"type": "jwt", "pattern": `eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{6,}`},
+    {"type": "aksk", "pattern": `AKIA[0-9A-Z]{16}`},
+]
+
+// pure function: scan a piece of text and return the [{type, value}] hits
+// keyword: passive-scan core, re.FindAll
+scanSensitive = func(content) {
+    findings = []
+    for rule in SENSITIVE_RULES {
+        for hit in re.FindAll(content, rule.pattern) {
+            findings = append(findings, {"type": rule.type, "value": hit})
+        }
+    }
+    return findings
+}
+
+// MITM passive-scan hook: fires once per response of a new parameter combination
+// keyword: mirrorNewWebsitePathParams, passive-scan entry
+mirrorNewWebsitePathParams = func(isHttps, url, req, rsp, body) {
+    // body is the response body; req could be scanned too
+    findings = scanSensitive(string(body))
+    for f in findings {
+        // a hit raises one risk; in real operation it is written to the Yakit risk panel
+        // keyword: risk.NewRisk, recording risks
+        risk.NewRisk(url,
+            risk.title(sprintf("sensitive info leak: %s", f.type)),
+            risk.type("info-leak"),
+            risk.severity("low"),
+            risk.payload(f.value),
+            risk.description("passively detected sensitive content in response body"),
+        )
+        log.info(sprintf("found %s in %s", f.type, url))
+    }
+}
+
+/*
+========== self-test block (YAK_MAIN guard) ==========
+Only verifies the pure scanSensitive logic and does not call risk (so the self-test writes nothing to the store)
+*/
+func runSelfTest() {
+    log.info("start mitm-passive-scan self test")
+
+    sample = `{
+        "user":"alice",
+        "mobile":"13800138000",
+        "idNo":"11010119900307123X",
+        "token":"eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.dozjgNryP4J3jVmNHl0w5N",
+        "ak":"AKIAIOSFODNN7EXAMPLE",
+        "note":"normal text no secret"
+    }`
+
+    findings = scanSensitive(sample)
+    types = []
+    for f in findings {
+        types = append(types, f.type)
+        log.info(sprintf("hit %s = %s", f.type, f.value))
+    }
+
+    assert "phone" in types, "should detect phone"
+    assert "id-card" in types, "should detect id-card"
+    assert "jwt" in types, "should detect jwt"
+    assert "aksk" in types, "should detect aksk"
+
+    // clean content yields no hit
+    assert len(scanSensitive("just a plain sentence")) == 0, "clean text should yield no finding"
+
+    log.info("mitm-passive-scan self test passed")
+}
+
+if YAK_MAIN {
+    runSelfTest()
+}

@@ -1,0 +1,42 @@
+/*
+Example: [global] mirrorNewWebsite - site-wide asset inventory
+Keywords: global hot patch, GlobalHotPatch, mirrorNewWebsite, asset discovery, once per domain, observe only
+Scenario: globally collect every new domain passing through MITM/Fuzzer into a unified asset inventory (each new site is called back once)
+Reference: yak-project-public 009 global hot patch
+
+Signature: mirrorNewWebsite(isHttps, url, req, rsp, body) (mirror hooks have no forward/drop)
+*/
+
+// ===== HOT PATCH TEMPLATE START =====
+ASSETS = []
+
+mirrorNewWebsite = func(isHttps, url, req, rsp, body) {
+    rest = str.TrimPrefix(str.TrimPrefix(url, "https://"), "http://")
+    host = str.SplitN(rest, "/", 2)[0]
+    ASSETS = append(ASSETS, host)
+    log.info("global asset discovered: %s", host)
+}
+
+/*
+========== self-test block (YAK_MAIN guard) ==========
+*/
+func runSelfTest() {
+    log.info("start global mirror new website self test")
+
+    req := []byte("GET / HTTP/1.1\r\nHost: x\r\n\r\n")
+    rsp := []byte("HTTP/1.1 200 OK\r\n\r\nok")
+
+    mirrorNewWebsite(false, "http://a.corp.local/", req, rsp, []byte("ok"))
+    mirrorNewWebsite(true, "https://b.corp.local/login", req, rsp, []byte("ok"))
+
+    log.info(sprintf("assets: %v", ASSETS))
+    assert len(ASSETS) == 2, "should collect 2 assets"
+    assert ASSETS[0] == "a.corp.local", "first asset host should match"
+
+    log.info("global mirror new website self test passed")
+}
+
+if YAK_MAIN {
+    runSelfTest()
+}
+// ===== HOT PATCH TEMPLATE END =====

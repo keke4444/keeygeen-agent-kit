@@ -1,0 +1,48 @@
+/*
+Example: [global pipeline] afterRequest - last rewrite before a response is written back
+Keywords: afterRequest, MITM hot patch, commit via return value, before response write-back, debug marker
+Scenario: stamp a debug marker/add headers uniformly at the last moment before the response is written back to the client; this hook runs after the hijack response
+Reference: yak-project-public 031 (2025-10-17) full walkthrough of the MITM hot patch, beforeRequest/afterRequest
+
+Signature: afterRequest(isHttps, oreq, req, orsp, rsp)
+  - orsp: the original response; rsp: the response rewritten by hijackHTTPResponse(Ex)
+  - key difference: afterRequest commits with `return rsp` (not forward); returning nil/not returning keeps the original rsp
+  - execution order: hijackHTTPResponseEx (may rewrite/drop) -> afterRequest (last moment before write-back)
+*/
+
+// ===== HOT PATCH TEMPLATE START =====
+// stamp a debug header on every response passing through MITM so the client can confirm the hot patch was hit
+// keyword: poc.ReplaceHTTPPacketHeader, poc.GetStatusCodeFromResponse
+DEBUG_HEADER = "X-Yak-Mitm"
+
+afterRequest = func(isHttps, oreq, req, orsp, rsp) {
+    code = poc.GetStatusCodeFromResponse(rsp)
+    return poc.ReplaceHTTPPacketHeader(rsp, DEBUG_HEADER, sprintf("hit; status=%d", code))
+}
+
+/*
+========== self-test block (YAK_MAIN guard) ==========
+*/
+func runSelfTest() {
+    log.info("start after request mark self test")
+
+    oreq := []byte("GET / HTTP/1.1\r\nHost: target.local\r\n\r\n")
+    req := oreq
+    orsp := []byte("HTTP/1.1 404 Not Found\r\nContent-Type: text/html\r\nContent-Length: 2\r\n\r\nno")
+    rsp := orsp
+
+    out = afterRequest(false, oreq, req, orsp, rsp)
+    mark = poc.GetHTTPPacketHeader(out, DEBUG_HEADER)
+    log.info("debug mark: " + mark)
+    assert str.Contains(mark, "hit"), "debug header should be added"
+    assert str.Contains(mark, "status=404"), "status code should be captured"
+    // the body must not be damaged
+    assert string(poc.GetHTTPPacketBody(out)) == "no", "response body should remain intact"
+
+    log.info("after request mark self test passed")
+}
+
+if YAK_MAIN {
+    runSelfTest()
+}
+// ===== HOT PATCH TEMPLATE END =====

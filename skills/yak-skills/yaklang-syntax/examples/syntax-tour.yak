@@ -1,0 +1,141 @@
+/*
+Example: Yaklang syntax tour (variables/control flow/functions/collections/strings)
+Keywords: Yaklang syntax, variables, slices, map, for, if, functions, arrow function, closure, f-string, string templates
+Scenario: a quick refresher on the core Yaklang DSL syntax; every block asserts itself
+Reference: yaklang-ai-training-materials basic-syntax (cap3 variables / cap4 control flow / cap5 functions)
+*/
+
+// variables and basic types
+// keyword: variable declaration, int, string, bool, float
+func testVarsAndTypes() {
+    a = 10
+    b = 3
+    name = "yaklang"
+    ok = true
+    pi = 3.14
+    assert a + b == 13, "int add"
+    assert a / b == 3, "int division truncates"
+    assert a % b == 1, "modulo"
+    assert name + "-dsl" == "yaklang-dsl", "string concat"
+    assert ok && (pi > 3.0), "bool and float compare"
+    log.info("vars and types ok")
+}
+
+// slices (dynamic arrays)
+// keyword: slice, append, index, slice expression, len
+func testSlices() {
+    nums = [1, 2, 3]
+    nums = append(nums, 4, 5)
+    assert len(nums) == 5, "append grows slice"
+    assert nums[0] == 1, "index access"
+    assert nums[len(nums)-1] == 5, "last element"
+    sub = nums[1:3]
+    assert len(sub) == 2 && sub[0] == 2, "slice expression [1:3]"
+    log.info("slices ok")
+}
+
+// maps (dictionaries)
+// keyword: map, key-value, in operator, delete
+func testMaps() {
+    m = {"host": "example.com", "port": 443}
+    assert m["port"] == 443, "map value access"
+    assert "host" in m, "in operator checks key"
+    m["scheme"] = "https"
+    assert len(m) == 3, "map insert"
+    delete(m, "port")
+    assert !("port" in m), "delete removes key"
+    log.info("maps ok")
+}
+
+// control flow: if / for / for-range
+// keyword: if-else, for loop, for-in, accumulation
+func testControlFlow() {
+    sum = 0
+    for i := 0; i < 5; i++ {
+        sum += i
+    }
+    assert sum == 10, "classic for loop 0+1+2+3+4"
+
+    total = 0
+    for v in [10, 20, 30] {
+        total += v
+    }
+    assert total == 60, "for-range over slice (single var = value)"
+
+    grade = func(score) {
+        if score >= 90 {
+            return "A"
+        } else if score >= 60 {
+            return "B"
+        }
+        return "C"
+    }
+    assert grade(95) == "A" && grade(70) == "B" && grade(30) == "C", "if-else chain"
+    log.info("control flow ok")
+}
+
+// functions: multiple returns / arrow functions / closures / variadics
+// keyword: func, multiple return values, arrow function, closure, variadic
+func testFunctions() {
+    addsub = func(a, b) {
+        return a + b, a - b
+    }
+    s, d = addsub(7, 3)
+    assert s == 10 && d == 4, "multiple return values"
+
+    twice = (x) => { return x * 2 }
+    assert twice(21) == 42, "arrow function"
+
+    // closure: a counter
+    makeCounter = func() {
+        n = 0
+        return func() {
+            n++
+            return n
+        }
+    }
+    counter = makeCounter()
+    counter(); counter()
+    assert counter() == 3, "closure keeps state"
+
+    sumAll = func(args...) {
+        t = 0
+        for v in args {
+            t += v
+        }
+        return t
+    }
+    assert sumAll(1, 2, 3, 4) == 10, "variadic function"
+    log.info("functions ok")
+}
+
+// string templates (f-string) and the str library
+// keyword: f-string, string interpolation, str.Split, str.Contains, sprintf
+func testStrings() {
+    user = "admin"
+    port = 8080
+    line = f"user=${user} port=${port}"
+    assert line == "user=admin port=8080", "f-string interpolation"
+
+    parts = str.Split("a,b,c", ",")
+    assert len(parts) == 3 && parts[1] == "b", "str.Split"
+    assert str.Contains("hello world", "world"), "str.Contains"
+    assert sprintf("%d-%s", 7, "x") == "7-x", "sprintf"
+    log.info("strings ok")
+}
+
+func main() {
+    log.info("start yaklang syntax tour")
+    testVarsAndTypes()
+    testSlices()
+    testMaps()
+    testControlFlow()
+    testFunctions()
+    testStrings()
+    log.info("yaklang syntax tour self test passed")
+}
+
+// yak never calls func main() automatically, it must be called explicitly; the YAK_MAIN guard makes it run from the command line only
+if YAK_MAIN {
+    main()
+}

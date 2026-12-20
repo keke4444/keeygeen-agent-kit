@@ -1,0 +1,105 @@
+/*
+Example: [data extraction] pull traffic from History by domain -> deduplicate URIs -> extract the login cookie
+Keywords: db.QueryHTTPFlowsByKeyword, History database, URI dedup, cookie extraction, login session
+Scenario: the screenshot pain point - a user has accumulated a lot of traffic for one site in History and wants to pull every
+          unique path under that domain in one go, then obtain the login cookie, to prepare for later path scanning / fuzzing
+
+Data-source notes:
+  - db.QueryHTTPFlowsByKeyword(domain) returns a *HTTPFlow iterator
+  - flow.Url     is the full URL string
+  - flow.Request is a string after codec.StrconvQuote; Unquote it to get the raw request bytes
+  - extract the cookie from the raw request headers with poc.GetHTTPPacketHeader(req, "Cookie")
+
+Cross links:
+  - dictionary/send scanning: path-scan-with-payload.yak in this directory
+  - database APIs: skills/yaklang-database/SKILL.md
+*/
+
+// normalize the URI: drop the scheme and query, and use it as the dedup key
+// keyword: URI dedup, path normalization
+normalizeURI = func(rawURL) {
+    rest = str.TrimPrefix(str.TrimPrefix(rawURL, "https://"), "http://")
+    rest = str.SplitN(rest, "?", 2)[0]
+    return rest
+}
+
+// take the host out of the URL (after the scheme, up to the first /)
+// keyword: host extraction
+hostOf = func(rawURL) {
+    rest = str.TrimPrefix(str.TrimPrefix(rawURL, "https://"), "http://")
+    return str.SplitN(rest, "/", 2)[0]
+}
+
+// core: merge a list of (url, raw request bytes) into a unique URI set plus each host's login cookie
+// keyword: dedup, cookie extraction, login-session collection
+analyzePairs = func(pairs) {
+    seen = {}
+    uris = []
+    cookies = {}
+    for p in pairs {
+        key = normalizeURI(p.url)
+        if !(key in seen) {
+            seen[key] = true
+            uris = append(uris, key)
+        }
+        ck = poc.GetHTTPPacketHeader(p.req, "Cookie")
+        if ck != "" {
+            cookies[hostOf(p.url)] = ck
+        }
+    }
+    return {"uris": uris, "cookies": cookies}
+}
+
+// production usage: pull data from History by domain inside a Yakit plugin / yak script
+// keyword: db.QueryHTTPFlowsByKeyword, pulling from History
+collectFromHistory = func(domain) {
+    pairs = []
+    for flow in db.QueryHTTPFlowsByKeyword(domain) {
+        req = codec.StrconvUnquote(flow.Request)~
+        pairs = append(pairs, {"url": flow.Url, "req": []byte(req)})
+    }
+    return analyzePairs(pairs)
+}
+
+/*
+========== self-test block ==========
+Verify the dedup and cookie-extraction logic with a synthetic (url, request) list; does not depend on real History data
+*/
+func runSelfTest() {
+    log.info("start collect-domain-urls self test")
+
+    mkReq = func(cookie) {
+        base = "GET / HTTP/1.1\r\nHost: shop.example.com\r\n"
+        if cookie != "" {
+            base += "Cookie: " + cookie + "\r\n"
+        }
+        return []byte(base + "\r\n")
+    }
+
+    pairs = [
+        {"url": "https://shop.example.com/api/order/list?page=1", "req": mkReq("SESSION=abc123")},
+        {"url": "https://shop.example.com/api/order/list?page=2", "req": mkReq("SESSION=abc123")},
+        {"url": "https://shop.example.com/api/user/profile", "req": mkReq("SESSION=abc123")},
+        {"url": "https://shop.example.com/api/user/profile", "req": mkReq("")},
+        {"url": "http://shop.example.com/static/app.js", "req": mkReq("")},
+    ]
+
+    result = analyzePairs(pairs)
+    log.info(sprintf("unique uris: %v", result.uris))
+    log.info(sprintf("cookies: %v", result.cookies))
+
+    // /api/order/list?page=1 and ?page=2 normalize to the same thing -> 1 entry
+    // /api/user/profile appears twice -> 1 entry; /static/app.js -> 1 entry; 3 in total
+    assert len(result.uris) == 3, f"should dedup to 3 uris, got ${len(result.uris)}"
+    assert "shop.example.com/api/order/list" in result.uris, "order list uri should be collected"
+    assert "shop.example.com/api/user/profile" in result.uris, "profile uri should be collected"
+    assert result.cookies["shop.example.com"] == "SESSION=abc123", "login cookie should be extracted"
+
+    log.info("collect-domain-urls self test passed")
+}
+
+// yak never calls func main() automatically; only top-level statements run. Guard with YAK_MAIN,
+// so the command line (YAK_MAIN=true) runs the self-test and loading it as a module (YAK_MAIN=false) does not
+if YAK_MAIN {
+    runSelfTest()
+}

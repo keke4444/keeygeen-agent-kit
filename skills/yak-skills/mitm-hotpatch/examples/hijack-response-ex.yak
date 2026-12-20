@@ -1,0 +1,76 @@
+/*
+Example: [response hijack] hijackHTTPResponseEx - remove blocking JS
+Keywords: hijackHTTPResponseEx, MITM hot patch, response rewrite, alert suppression, location.href, debug interception
+Scenario: a back-office page's JS fires alert("unauthorized") and then location.href-redirects to the login page; rewrite that JS into something harmless so the debug page stays
+Reference: yak-project-public 031 (2025-10-17) full walkthrough of the MITM hot patch, scenario two
+
+Signature: hijackHTTPResponseEx(isHttps, url, req, rsp, forward, drop)
+  - gets both the request and the response; release the rewritten response with forward(rsp)
+  - hijackHTTPResponse(isHttps, url, rsp, forward, drop) is the simplified version without req
+*/
+
+// ===== HOT PATCH TEMPLATE START =====
+JS_REPLACEMENTS = [
+    ["alert(", "console.log('ALERT_BYPASSED',"],
+    ["location.href", "window.__bypassed_href"],
+    ["location.replace(", "console.log('REPLACE_BYPASSED',"],
+]
+
+// rewrite only js / html responses
+// keyword: poc.GetHTTPPacketHeader, Content-Type check
+needRewrite = func(rsp) {
+    lower = str.ToLower(poc.GetHTTPPacketHeader(rsp, "Content-Type"))
+    return str.Contains(lower, "javascript") || str.Contains(lower, "html")
+}
+
+stripBlockingJS = func(rsp) {
+    if !needRewrite(rsp) {
+        return rsp
+    }
+    body = string(poc.GetHTTPPacketBody(rsp))
+    if body == "" {
+        return rsp
+    }
+    for pair in JS_REPLACEMENTS {
+        body = str.ReplaceAll(body, pair[0], pair[1])
+    }
+    return poc.ReplaceHTTPPacketBody(rsp, body)
+}
+
+hijackHTTPResponseEx = func(isHttps, url, req, rsp, forward, drop) {
+    forward(stripBlockingJS(rsp))
+}
+
+/*
+========== self-test block (YAK_MAIN guard) ==========
+*/
+func runSelfTest() {
+    log.info("start hijack response strip js self test")
+
+    jsBody = `function init(){ alert("admin only"); location.href = "/login"; }`
+    jsRsp := []byte("HTTP/1.1 200 OK\r\nContent-Type: application/javascript\r\n\r\n" + jsBody)
+
+    captured = {"rsp": []byte("")}
+    forward = func(b) { captured["rsp"] = b }
+    drop = func() { log.error("should not drop") }
+
+    hijackHTTPResponseEx(false, "http://target/app.js", []byte("GET /app.js"), jsRsp, forward, drop)
+    newBody = string(poc.GetHTTPPacketBody(captured["rsp"]))
+    log.info("rewritten js: " + newBody)
+    assert !str.Contains(newBody, "alert("), "alert should be replaced"
+    assert str.Contains(newBody, "ALERT_BYPASSED"), "should contain bypass marker"
+    assert str.Contains(newBody, "__bypassed_href"), "location.href should be replaced"
+
+    // non js/html responses stay untouched
+    jsonBody = `{"alert(":1,"location.href":"x"}`
+    jsonRsp := []byte("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\n" + jsonBody)
+    hijackHTTPResponseEx(false, "http://target/api", []byte("GET /api"), jsonRsp, forward, drop)
+    assert string(poc.GetHTTPPacketBody(captured["rsp"])) == jsonBody, "json response should not be rewritten"
+
+    log.info("hijack response strip js self test passed")
+}
+
+if YAK_MAIN {
+    runSelfTest()
+}
+// ===== HOT PATCH TEMPLATE END =====

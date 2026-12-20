@@ -1,0 +1,65 @@
+/*
+Example: [signature] beforeRequest - inject timestamp + nonce + HMAC signature
+Keywords: beforeRequest, Web Fuzzer hot patch, API signing, HMAC-SHA256, timestamp, nonce, tamper protection
+Scenario: the API requires every request to carry X-Timestamp / X-Nonce / X-Sign, otherwise it answers 4xx; compute and inject them with the hot patch before sending so the Fuzzer can fuzz business parameters normally
+Reference: yak-project-public 009 (2026-03-18) the global hot patch takes over the signing flow automatically; 043 hot-patch functions
+
+Signing rule (demo): sign = hex of HMAC-SHA256(SECRET, method + "\n" + path + "\n" + timestamp + "\n" + nonce)
+*/
+
+// ===== HOT PATCH TEMPLATE START =====
+SIGN_SECRET = "demo-app-secret"
+
+// extract the path from the request line (query stripped)
+// keyword: poc.GetHTTPRequestPath
+getPath = func(req) {
+    p = poc.GetHTTPRequestPath(req)
+    return str.SplitN(p, "?", 2)[0]
+}
+
+computeSign = func(method, path, ts, nonce) {
+    raw = method + "\n" + path + "\n" + ts + "\n" + nonce
+    return codec.EncodeToHex(codec.HmacSha256(SIGN_SECRET, raw))
+}
+
+beforeRequest = func(https, originReq, req) {
+    method = poc.GetHTTPRequestMethod(req)
+    path = getPath(req)
+    ts = sprintf("%d", time.Now().Unix())
+    nonce = codec.Md5(sprintf("%d", time.Now().UnixNano()))[:16]
+    sign = computeSign(method, path, ts, nonce)
+    req = poc.ReplaceHTTPPacketHeader(req, "X-Timestamp", ts)
+    req = poc.ReplaceHTTPPacketHeader(req, "X-Nonce", nonce)
+    req = poc.ReplaceHTTPPacketHeader(req, "X-Sign", sign)
+    return req
+}
+
+/*
+========== self-test block (YAK_MAIN guard) ==========
+*/
+func runSelfTest() {
+    log.info("start sign hmac before request self test")
+
+    mockReq = "GET /api/user/info?id=1 HTTP/1.1\r\nHost: api.local\r\n\r\n"
+    signed = beforeRequest(true, []byte(mockReq), []byte(mockReq))
+
+    ts = poc.GetHTTPPacketHeader(signed, "X-Timestamp")
+    nonce = poc.GetHTTPPacketHeader(signed, "X-Nonce")
+    sign = poc.GetHTTPPacketHeader(signed, "X-Sign")
+    log.info(sprintf("ts=%s nonce=%s sign=%s", ts, nonce, sign))
+
+    assert ts != "", "X-Timestamp should be injected"
+    assert nonce != "", "X-Nonce should be injected"
+    assert sign != "", "X-Sign should be injected"
+
+    // recompute the signature independently and confirm it matches the injected value (path without query)
+    expect = computeSign("GET", "/api/user/info", ts, nonce)
+    assert sign == expect, "sign should be reproducible and match"
+
+    log.info("sign hmac before request self test passed")
+}
+
+if YAK_MAIN {
+    runSelfTest()
+}
+// ===== HOT PATCH TEMPLATE END =====

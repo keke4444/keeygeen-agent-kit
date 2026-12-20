@@ -1,0 +1,150 @@
+/*
+Example: a full tour of yakit.* UI output
+Keywords: yakit.Info, yakit.Warn, yakit.Error, yakit.Success, yakit.SetProgress, yakit.StatusCard,
+        yakit.EnableTable, yakit.TableData, yakit.NewTable, yakit.NewBarGraph, yakit.Markdown, yakit.Output
+Scenario: when run inside Yakit, show logs/progress bars/status cards/dynamic tables/static tables/bar charts/Markdown reports
+Verify: yak ui-output-tour.yak
+  when run from the command line, yakit.* goes through VirtualYakitClient and the output degrades to stdout logs
+
+Cross links:
+  - the yakit.* library functions and the UI interaction mechanism: skills/yakit-ui-binding/SKILL.md
+  - basic Yakit usage and the UI areas: skills/yakit-basic/SKILL.md
+*/
+
+// pure function: aggregate simulated scan results into port counts per host
+// keyword: aggregation, statistics
+aggregateByHost = func(results) {
+    m = {}
+    for r in results {
+        h = r[0]
+        if h in m {
+            m[h] = m[h] + 1
+        } else {
+            m[h] = 1
+        }
+    }
+    return m
+}
+
+// pure function: aggregate simulated scan results into counts per port
+// keyword: aggregation, statistics
+aggregateByPort = func(results) {
+    m = {}
+    for r in results {
+        p = r[1]
+        if p in m {
+            m[p] = m[p] + 1
+        } else {
+            m[p] = 1
+        }
+    }
+    return m
+}
+
+func runPlugin() {
+    // simulated scan results
+    results = [
+        ["10.0.0.1", "80", "http"],
+        ["10.0.0.1", "443", "https"],
+        ["10.0.0.1", "22", "ssh"],
+        ["10.0.0.2", "80", "http"],
+        ["10.0.0.2", "3306", "mysql"],
+        ["10.0.0.3", "443", "https"],
+        ["10.0.0.3", "8080", "http-proxy"],
+        ["10.0.0.3", "6379", "redis"],
+    ]
+
+    // 1. log output
+    // keyword: yakit.Info, printf format
+    yakit.Info("starting scan with %d targets", len(results))
+
+    // 2. progress bar + status card
+    // keyword: yakit.SetProgress, yakit.StatusCard
+    yakit.SetProgress(0)
+    yakit.StatusCard("Progress", "0/8", "scan")
+
+    // 3. dynamic table: declare first, then write row by row
+    // keyword: yakit.EnableTable, yakit.TableData
+    yakit.EnableTable("Port Scan Result", ["host", "port", "service"])
+
+    for i = 0; i < len(results); i++ {
+        r = results[i]
+        // write a dynamic table row
+        yakit.TableData("Port Scan Result", {
+            "host": r[0],
+            "port": r[1],
+            "service": r[2],
+        })
+        // update the progress bar and card
+        yakit.SetProgress(float(i + 1) / float(len(results)))
+        yakit.StatusCard("Progress", sprintf("%d/%d", i + 1, len(results)), "scan")
+        yakit.Info("scanned %s:%s -> %s", r[0], r[1], r[2])
+        sleep(0.02)
+    }
+    yakit.SetProgress(1.0)
+    yakit.StatusCard("Progress", "8/8", "done")
+
+    // 4. static table: collect first, then emit once
+    // keyword: yakit.NewTable, table.Append, yakit.Output
+    table = yakit.NewTable("Host", "Port", "Service")
+    for r in results {
+        table.Append(r[0], r[1], r[2])
+    }
+    yakit.Output(table)
+
+    // 5. bar chart: port distribution
+    // keyword: yakit.NewBarGraph, graph.Add, yakit.Output
+    portCount = aggregateByPort(results)
+    graph = yakit.NewBarGraph("port distribution")
+    for port, count in portCount {
+        graph.Add(port, count)
+    }
+    yakit.Output(graph)
+
+    // 6. pie chart: host distribution
+    // keyword: yakit.NewPieGraph, graph.Add, yakit.Output
+    hostCount = aggregateByHost(results)
+    pie = yakit.NewPieGraph("host distribution")
+    for host, count in hostCount {
+        pie.Add(host, count)
+    }
+    yakit.Output(pie)
+
+    // 7. Markdown report
+    // keyword: yakit.Markdown
+    report = sprintf("# Scan Report\n\n## Overview\n- hosts: %d\n- open ports: %d\n\n## Port Distribution\n| port | count |\n|------|-------|\n", len(hostCount), len(results))
+    for port, count in portCount {
+        report = report + sprintf("| %s | %d |\n", port, count)
+    }
+    yakit.Markdown(report)
+
+    // 8. success notice
+    // keyword: yakit.Success
+    yakit.Success(sprintf("scan completed: %d hosts, %d open ports", len(hostCount), len(results)))
+}
+
+func runSelfTest() {
+    // verify the pure functions
+    results = [
+        ["10.0.0.1", "80", "http"],
+        ["10.0.0.1", "443", "https"],
+        ["10.0.0.2", "22", "ssh"],
+    ]
+    hostMap = aggregateByHost(results)
+    assert hostMap["10.0.0.1"] == 2, "host 10.0.0.1 should have 2 ports"
+    assert hostMap["10.0.0.2"] == 1, "host 10.0.0.2 should have 1 port"
+
+    portMap = aggregateByPort(results)
+    assert portMap["80"] == 1, "port 80 should appear once"
+    assert portMap["443"] == 1, "port 443 should appear once"
+    assert portMap["22"] == 1, "port 22 should appear once"
+
+    // run the whole plugin flow (from the command line yakit.* degrades to stdout)
+    runPlugin()
+
+    log.info("... self test passed")
+}
+
+if YAK_MAIN {
+    runSelfTest()
+}

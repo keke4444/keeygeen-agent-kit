@@ -1,0 +1,40 @@
+/*
+Example: [global] hijackHTTPRequest - stamp a global marker on every outbound request
+Keywords: global hot patch, GlobalHotPatch, hijackHTTPRequest, global marker, forward, execution order
+Scenario: one configuration shared by MITM and every Fuzzer tab; global hooks run before module hooks, which suits unified tagging/canarying
+Reference: yak-project-public 009 global hot patch; the default yakit global hot-patch template
+
+Global and MITM share the same hook set and signatures (see mitm-hotpatch); the only differences are that global runs first and applies across MITM+Fuzzer
+Signature: hijackHTTPRequest(isHttps, url, req, forward, drop)
+*/
+
+// ===== HOT PATCH TEMPLATE START =====
+GLOBAL_HEADER = "X-Yakit-Global-HotPatch"
+
+hijackHTTPRequest = func(isHttps, url, req, forward, drop) {
+    // proves the global hook hit every request; module hooks can still modify it afterwards
+    forward(poc.ReplaceHTTPPacketHeader(req, GLOBAL_HEADER, "1"))
+}
+
+/*
+========== self-test block (YAK_MAIN guard) ==========
+*/
+func runSelfTest() {
+    log.info("start global hijack request mark self test")
+
+    captured = {"req": []byte("")}
+    forward = func(b) { captured["req"] = b }
+    drop = func() { log.error("should not drop") }
+
+    req := []byte("GET /any HTTP/1.1\r\nHost: target.local\r\n\r\n")
+    hijackHTTPRequest(false, "http://target.local/any", req, forward, drop)
+    assert poc.GetHTTPPacketHeader(captured["req"], GLOBAL_HEADER) == "1", "every request should carry global marker"
+    log.info("global marker injected on request")
+
+    log.info("global hijack request mark self test passed")
+}
+
+if YAK_MAIN {
+    runSelfTest()
+}
+// ===== HOT PATCH TEMPLATE END =====

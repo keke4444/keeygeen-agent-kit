@@ -1,0 +1,193 @@
+/*
+Example: right-click codec plugin (History single/multi select) - look up packets by flow id and extract every path and parameter name for that host
+Keywords: codec plugin, History right click, flow id, db.QueryHTTPFlowsByID, db.QueryHTTPFlowsByKeyword, yakit.SetProgress, progress bar
+Scenario: select one (or several) records in History, right click -> plugin extensions -> this plugin. What Yakit passes in is not text
+          but the flow id of that record (for multi-select, several ids joined by commas). The plugin looks the packets up from that,
+          gets the host, then aggregates every unique path and query parameter name that host has in History, with a progress bar.
+Verify: yak codec-history-extract-paths.yak              # self-test the pure logic (does not depend on real History)
+        yak codec-history-extract-paths.yak --real 5     # optional: run against the traffic with id=5 in the real store
+
+Key contract (from the yakit front end, verified):
+  - single-row right-click codec plugin in History: input passed to handle = the row's flow Id (a string, e.g. "1287")
+  - multi-select right-click codec plugin: input = several ids joined with commas (e.g. "1287,1290,1305")
+  - see yakit: components/HTTPFlowTable/useHTTPFlowTableContextMenu.tsx
+    (single select text=`${rowData.Id}`, multi select text=selectedRowKeys.join(','))
+
+db "Yield" channel APIs involved:
+  - db.QueryHTTPFlowsByID(ids...)      returns a *HTTPFlow channel (yakit.YieldHTTPFlows underneath)
+  - db.QueryHTTPFlowsByKeyword(host)   returns a *HTTPFlow channel (yakit.YieldHTTPFlows underneath)
+
+Cross links:
+  - codec plugin contract / right-click enablement: skills/yakit-rightclick-plugin/SKILL.md
+  - history data extraction and scanning: skills/yakit-data-extract-plugin/SKILL.md
+*/
+
+// pure function: parse the flow id list out of input (single id or comma separated)
+// keyword: flow id parsing
+parseIds = func(input) {
+    ids = []
+    for part in str.Split(input, ",") {
+        p = str.TrimSpace(part)
+        if p == "" { continue }
+        n, err = atoi(p)
+        if err != nil { continue }
+        if n > 0 { ids = append(ids, int64(n)) }
+    }
+    return ids
+}
+
+// pure function: take the host out of a url (after the scheme, up to the first /)
+// keyword: host extraction
+hostOf = func(rawURL) {
+    rest = str.TrimPrefix(str.TrimPrefix(rawURL, "https://"), "http://")
+    return str.SplitN(rest, "/", 2)[0]
+}
+
+// pure function: take the normalized path out of a url (drop scheme/host/query)
+// keyword: path normalization
+pathOf = func(rawURL) {
+    rest = str.TrimPrefix(str.TrimPrefix(rawURL, "https://"), "http://")
+    idx = str.IndexByte(rest, '/')
+    if idx < 0 { return "/" }
+    p = rest[idx:]
+    return str.SplitN(p, "?", 2)[0]
+}
+
+// pure function: extract unique paths and unique query parameter names from a list of (url, raw request bytes)
+// keyword: extraction core, path dedup, parameter-name dedup, poc.GetAllHTTPPacketQueryParams
+extractPathsAndParams = func(pairs) {
+    pathSeen = {}
+    paths = []
+    paramSeen = {}
+    params = []
+    for p in pairs {
+        path = pathOf(p.url)
+        if !(path in pathSeen) {
+            pathSeen[path] = true
+            paths = append(paths, path)
+        }
+        // take the query parameter names from the raw request (more reliable); p.req is []byte
+        for name in poc.GetAllHTTPPacketQueryParams(p.req) {
+            if !(name in paramSeen) {
+                paramSeen[name] = true
+                params = append(params, name)
+            }
+        }
+    }
+    return {"paths": paths, "params": params}
+}
+
+// pure function: format the result as readable text (for display in the right-click panel)
+// keyword: result formatting
+formatResult = func(host, ext) {
+    lines = [sprintf("# host: %s", host)]
+    lines = append(lines, sprintf("## paths (%d)", len(ext.paths)))
+    for path in ext.paths { lines = append(lines, path) }
+    lines = append(lines, sprintf("## query params (%d)", len(ext.params)))
+    for name in ext.params { lines = append(lines, name) }
+    return str.Join(lines, "\n")
+}
+
+// production entry: the single codec right-click contract handle(input)
+// keyword: handle, codec plugin entry, flow id -> packet -> extraction
+handle = func(input) {
+    ids = parseIds(input)
+    if len(ids) == 0 { return "no valid flow id in input: " + input }
+
+    // 1) look the packets up by flow id and collect the hosts involved (deduplicated)
+    hostSeen = {}
+    hosts = []
+    for flow in db.QueryHTTPFlowsByID(ids...) {
+        h = hostOf(flow.Url)
+        if h != "" && !(h in hostSeen) {
+            hostSeen[h] = true
+            hosts = append(hosts, h)
+        }
+    }
+    if len(hosts) == 0 { return "no flow found for ids: " + input }
+
+    // 2) per host, pull all of that host's traffic from History and extract paths/params, with a progress bar
+    // note: for a slice, yak's `for i, v in arr` yields (element, nil), not (index, element);
+    //       maintain a `done` counter yourself when an index is needed
+    out = []
+    total = len(hosts)
+    done = 0
+    for host in hosts {
+        // keyword: yakit.SetProgress, progress bar
+        yakit.SetProgress(float(done) / float(total))
+
+        pairs = []
+        for f in db.QueryHTTPFlowsByKeyword(host) {
+            // flow.Request is a strconv-quoted string; restore it to the raw bytes
+            req = codec.StrconvUnquote(f.Request)~
+            pairs = append(pairs, {"url": f.Url, "req": []byte(req)})
+        }
+        ext = extractPathsAndParams(pairs)
+        out = append(out, formatResult(host, ext))
+        done++
+    }
+    yakit.SetProgress(1.0)   // done
+    return str.Join(out, "\n\n")
+}
+
+/*
+========== self-test block (YAK_MAIN guard) ==========
+By default it verifies the pure extraction logic with synthetic (url, request) data and does not depend on real History;
+with --real <id> it runs the real handle instead (demonstrating the full flow id -> packet -> extraction chain)
+*/
+func runSelfTest() {
+    log.info("start codec-history-extract-paths self test")
+
+    // parseIds: single and comma separated
+    assert len(parseIds("1287")) == 1, "single id"
+    assert len(parseIds("1287,1290, 1305")) == 3, "multiple ids comma separated"
+    assert len(parseIds("")) == 0, "empty input -> no id"
+
+    // host / path extraction
+    assert hostOf("https://shop.example.com/api/x?a=1") == "shop.example.com", "hostOf"
+    assert pathOf("https://shop.example.com/api/order/list?page=2") == "/api/order/list", "pathOf strips query"
+
+    // extractPathsAndParams: dedup
+    mkReq = func(target) { return []byte("GET " + target + " HTTP/1.1\r\nHost: shop.example.com\r\n\r\n") }
+    pairs = [
+        {"url": "https://shop.example.com/api/order/list?page=1", "req": mkReq("/api/order/list?page=1")},
+        {"url": "https://shop.example.com/api/order/list?page=2", "req": mkReq("/api/order/list?page=2")},
+        {"url": "https://shop.example.com/api/user/profile?id=7", "req": mkReq("/api/user/profile?id=7")},
+    ]
+    ext = extractPathsAndParams(pairs)
+    log.info(sprintf("paths=%v params=%v", ext.paths, ext.params))
+    assert len(ext.paths) == 2, f"order/list dedup -> 2 paths, got ${len(ext.paths)}"
+    assert "page" in ext.params, "should collect query param page"
+    assert "id" in ext.params, "should collect query param id"
+
+    // formatResult contains the key information
+    txt = formatResult("shop.example.com", ext)
+    assert str.Contains(txt, "shop.example.com"), "result should contain host"
+    assert str.Contains(txt, "/api/user/profile"), "result should list path"
+
+    log.info("codec-history-extract-paths self test passed")
+}
+
+// --real <id>: demonstrate handle against real store data (flow id -> packet -> extraction)
+func runReal() {
+    id = ""
+    args = cli.Args()
+    n = len(args)
+    idx = 0
+    for idx < n {
+        if args[idx] == "--real" && idx+1 < n { id = args[idx+1] }
+        idx++
+    }
+    if id == "" { id = "1" }
+    log.info("run real handle with flow id = " + id)
+    result = handle(id)
+    log.info("result:\n" + result)
+}
+
+if YAK_MAIN {
+    if "--real" in cli.Args() {
+        runReal()
+    } else {
+        runSelfTest()
+    }
+}

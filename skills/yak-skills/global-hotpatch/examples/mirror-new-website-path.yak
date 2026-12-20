@@ -1,0 +1,45 @@
+/*
+Example: [global] mirrorNewWebsitePath - site-wide path inventory
+Keywords: global hot patch, GlobalHotPatch, mirrorNewWebsitePath, path discovery, once per domain+path, observe only
+Scenario: globally collect every new path into a unified site directory structure (each path under a domain is called back once)
+Reference: yak-project-public 009 global hot patch
+
+Signature: mirrorNewWebsitePath(isHttps, url, req, rsp, body) (mirror hooks have no forward/drop)
+*/
+
+// ===== HOT PATCH TEMPLATE START =====
+PATHS = make(map[string]bool)
+
+mirrorNewWebsitePath = func(isHttps, url, req, rsp, body) {
+    rest = str.TrimPrefix(str.TrimPrefix(url, "https://"), "http://")
+    key = str.SplitN(rest, "?", 2)[0]
+    if PATHS[key] {
+        return
+    }
+    PATHS[key] = true
+    log.info("global new path: %s", key)
+}
+
+/*
+========== self-test block (YAK_MAIN guard) ==========
+*/
+func runSelfTest() {
+    log.info("start global mirror new website path self test")
+
+    req := []byte("GET / HTTP/1.1\r\nHost: x\r\n\r\n")
+    rsp := []byte("HTTP/1.1 200 OK\r\n\r\nok")
+
+    mirrorNewWebsitePath(false, "http://corp.local/admin", req, rsp, []byte("ok"))
+    mirrorNewWebsitePath(false, "http://corp.local/api/users?id=1", req, rsp, []byte("ok"))
+    mirrorNewWebsitePath(false, "http://corp.local/api/users?id=2", req, rsp, []byte("ok"))
+
+    log.info(sprintf("path count: %d", len(PATHS)))
+    assert len(PATHS) == 2, "query-only differences should not add new paths"
+
+    log.info("global mirror new website path self test passed")
+}
+
+if YAK_MAIN {
+    runSelfTest()
+}
+// ===== HOT PATCH TEMPLATE END =====

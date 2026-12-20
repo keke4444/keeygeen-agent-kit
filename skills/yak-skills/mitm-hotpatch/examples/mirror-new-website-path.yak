@@ -1,0 +1,59 @@
+/*
+Example: [mirror] mirrorNewWebsitePath - new path discovery and collection
+Keywords: mirrorNewWebsitePath, MITM hot patch, mirrored traffic, path discovery, site structure, dedup
+Scenario: fires once per new path under a domain; builds the site directory structure automatically / triggers directory brute force / API endpoint discovery
+Reference: yak-project-public 031 (2025-10-17) full walkthrough of the MITM hot patch, mirror family
+
+Every mirror hook starts with `mirror`; they can observe and analyse traffic but never modify the communication:
+  mirrorHTTPFlow / mirrorFilteredHTTPFlow / mirrorNewWebsite / mirrorNewWebsitePath / mirrorNewWebsitePathParams
+Unified signature: (isHttps, url, req, rsp, body)
+*/
+
+// ===== HOT PATCH TEMPLATE START =====
+// collect the new paths discovered (in real yakit the engine does the dedup; this adds a local cache for demonstration and counting)
+// keyword: path collection, dedup set
+DISCOVERED = make(map[string]bool)
+
+// extract host+path from the url as the dedup key (scheme and query stripped)
+// keyword: str.TrimPrefix, str.SplitN, host+path
+recordPath = func(url) {
+    rest = str.TrimPrefix(str.TrimPrefix(url, "https://"), "http://")
+    rest = str.SplitN(rest, "?", 2)[0]
+    key = rest
+    if DISCOVERED[key] {
+        return
+    }
+    DISCOVERED[key] = true
+    log.info("discover new path: %s", key)
+}
+
+mirrorNewWebsitePath = func(isHttps, url, req, rsp, body) {
+    recordPath(url)
+}
+
+/*
+========== self-test block (YAK_MAIN guard) ==========
+*/
+func runSelfTest() {
+    log.info("start mirror new website path self test")
+
+    req := []byte("GET / HTTP/1.1\r\nHost: target.local\r\n\r\n")
+    rsp := []byte("HTTP/1.1 200 OK\r\n\r\nok")
+
+    mirrorNewWebsitePath(false, "http://target.local/admin/login", req, rsp, []byte("ok"))
+    mirrorNewWebsitePath(false, "http://target.local/api/users", req, rsp, []byte("ok"))
+    // revisiting the same path (query only differs) must not add a new entry
+    mirrorNewWebsitePath(false, "http://target.local/api/users", req, rsp, []byte("ok"))
+
+    log.info(sprintf("discovered count: %d", len(DISCOVERED)))
+    assert len(DISCOVERED) == 2, "should discover exactly 2 unique paths"
+    assert DISCOVERED["target.local/admin/login"], "admin login path should be recorded"
+    assert DISCOVERED["target.local/api/users"], "api users path should be recorded"
+
+    log.info("mirror new website path self test passed")
+}
+
+if YAK_MAIN {
+    runSelfTest()
+}
+// ===== HOT PATCH TEMPLATE END =====
