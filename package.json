@@ -46,7 +46,9 @@
     "start": "node cli/purge.mjs help",
     "mcp": "node mcp/server.mjs",
     "orchestration-mcp": "node orchestration/mcp-server.mjs",
-    "test": "node test/selftest.mjs && node test/integrated-selftest.mjs && node test/orchestration-selftest.mjs && node mcp/server.mjs --selftest && node orchestration/mcp-server.mjs --selftest"
+    "verify:dsh-compiled": "node adapters/dsh/plugins/dsh-webshell-mgr/payload-src/verify-compiled.mjs",
+    "pack:dsh-compiled": "node adapters/dsh/plugins/dsh-webshell-mgr/payload-src/pack-compiled.mjs",
+    "test": "node test/selftest.mjs && node test/integrated-selftest.mjs && node test/orchestration-selftest.mjs && node mcp/server.mjs --selftest && node orchestration/mcp-server.mjs --selftest && node adapters/dsh/plugins/dsh-webshell-mgr/payload-src/verify-compiled.mjs"
   },
   "engines": {
     "node": ">=18"

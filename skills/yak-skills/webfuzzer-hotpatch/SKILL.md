@@ -170,7 +170,7 @@ if YAK_MAIN {
 ## 9. Verification
 
 ```bash
-cd /Users/v1ll4n/Projects/yaklang
+cd /path/to/yaklang
 go run common/yak/cmd/yak.go skills/webfuzzer-hotpatch/examples/before-request.yak
 
 # Same execution path as Yakit gRPC (MutateHookCaller); verify the {{yak(...)}} fuzztag:

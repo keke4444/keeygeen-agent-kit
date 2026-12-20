@@ -169,7 +169,7 @@ if YAK_MAIN {
 ## 5. Verification
 
 ```bash
-cd /Users/v1ll4n/Projects/yaklang
+cd /path/to/yaklang
 # self-test (defaults/pure logic)
 yak skills/yakit-native-plugin/examples/yak-cli-input.yak
 # feel real argument injection

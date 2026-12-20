@@ -8,10 +8,12 @@ import sys
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from keeygeen_workbench.native import environment
 
+HOME = Path.home()
+KEEYGEEN_HOME = Path(os.environ.get("KEEYGEEN_HOME", HOME / "keeygcn"))
 PYTHONS = {
-    "keeygeen": "/home/kali/keeygcn/.venv/bin/python",
-    "pentestgpt": "/home/kali/PentestGPT/pentestgpt_agent/.venv/bin/python",
-    "pentestagent": "/home/kali/pentestagent/venv/bin/python",
+    "keeygeen": os.environ.get("KEEYGEEN_PYTHON", str(KEEYGEEN_HOME / ".venv/bin/python")),
+    "pentestgpt": os.environ.get("PENTESTGPT_PYTHON", str(HOME / "PentestGPT/pentestgpt_agent/.venv/bin/python")),
+    "pentestagent": os.environ.get("PENTESTAGENT_PYTHON", str(HOME / "pentestagent/venv/bin/python")),
 }
 def main():
     if sys.argv[1:] == ["--export-settings"]:

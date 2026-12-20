@@ -14,6 +14,8 @@
  *   child result / parent message / rework notice are delivered as inbox events.
  */
 import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
 import { OrchestrationStore } from './store.mjs';
 import {
   ACTIVE_STATUSES, OPEN_STATUSES, COMPLETED_STATUSES, TERMINAL_STATUSES,
@@ -28,6 +30,49 @@ function fail(code, message, extra = {}) {
 }
 
 function clone(v) { return JSON.parse(JSON.stringify(v)); }
+
+function verifyArtifact(artifact, cwd) {
+  const claimed = String(artifact.sha256 || '').toLowerCase();
+  const absolutePath = path.resolve(cwd || process.cwd(), artifact.path);
+  const result = { ...artifact, path: absolutePath, submittedBy: 'child', verifiedByOrchestrator: false };
+  if (!/^[a-f0-9]{64}$/.test(claimed)) return { ...result, verification: 'missing_or_invalid_hash' };
+  let fd;
+  try {
+    fd = fs.openSync(absolutePath, 'r');
+    const before = fs.fstatSync(fd);
+    if (!before.isFile()) return { ...result, verification: 'not_a_regular_file' };
+    const hash = crypto.createHash('sha256');
+    const buffer = Buffer.allocUnsafe(64 * 1024);
+    let bytes;
+    while ((bytes = fs.readSync(fd, buffer, 0, buffer.length, null)) > 0) hash.update(buffer.subarray(0, bytes));
+    const after = fs.fstatSync(fd);
+    if (before.size !== after.size || before.mtimeMs !== after.mtimeMs || before.ino !== after.ino || before.dev !== after.dev) {
+      return { ...result, actualSha256: hash.digest('hex'), verification: 'file_changed_during_hash' };
+    }
+    const actualSha256 = hash.digest('hex');
+    const verified = actualSha256 === claimed;
+    return { ...result, actualSha256, verification: verified ? 'verified' : 'hash_mismatch', verifiedByOrchestrator: verified };
+  } catch (error) {
+    return { ...result, verification: error?.code === 'ENOENT' ? 'file_missing' : 'read_error', verificationError: String(error?.code || error?.message || 'read error') };
+  } finally {
+    if (fd !== undefined) { try { fs.closeSync(fd); } catch { /* already closed */ } }
+  }
+}
+
+function validatePlatformReceipt(receipt) {
+  if (!receipt || typeof receipt !== 'object' || Array.isArray(receipt) || receipt.parseError) {
+    return { valid: false, reason: 'receipt must be a JSON object' };
+  }
+  const hasOutcome = typeof receipt.correct === 'boolean'
+    || (typeof receipt.status === 'string' && receipt.status.trim().length > 0);
+  const hasPlatform = typeof receipt.platform === 'string' && receipt.platform.trim().length > 0;
+  const hasReceiptId = typeof receipt.receiptId === 'string' || typeof receipt.id === 'string';
+  const scoreValid = receipt.score === undefined || (typeof receipt.score === 'number' && Number.isFinite(receipt.score));
+  if ((!hasOutcome && !hasPlatform) || !scoreValid || (receipt.timestamp !== undefined && !Number.isFinite(Date.parse(receipt.timestamp)))) {
+    return { valid: false, reason: 'receipt needs a platform or outcome, with valid optional score/timestamp fields' };
+  }
+  return { valid: true, reason: '', receiptId: hasReceiptId ? String(receipt.receiptId || receipt.id) : null };
+}
 
 function getTeam(state, idOrTaskId) {
   if (state.teams[idOrTaskId]) return state.teams[idOrTaskId];
@@ -317,17 +362,28 @@ export class TeamRuntime {
       for (const ref of signals.evidenceRefs) {
         if (!dedupeEvidence.some((x) => x.ref === ref)) dedupeEvidence.push({ ref });
       }
-      const verifiedArtifacts = dedupeArtifacts.filter((a) => a.sha256 && /^[a-f0-9]{64}$/.test(a.sha256));
-      const hasEvidence = dedupeEvidence.length > 0 || verifiedArtifacts.length > 0 || signals.negatives.length > 0 || signals.platform.length > 0;
+      const checkedArtifacts = dedupeArtifacts.map((artifact) => verifyArtifact(artifact, task.cwd));
+      const verifiedArtifacts = checkedArtifacts.filter((artifact) => artifact.verifiedByOrchestrator === true);
+      const childEvidence = dedupeEvidence.map((item) => ({ ...item, submittedBy: 'child', verifiedByOrchestrator: false }));
+      const platformReceipts = signals.platform.map((receipt) => ({
+        receipt,
+        submittedBy: 'child',
+        verification: validatePlatformReceipt(receipt),
+        verifiedByOrchestrator: false,
+      }));
+      const verified = verifiedArtifacts.length > 0;
       const result = {
         summary,
         kind: signals.negatives.length > 0 && dedupeEvidence.length === 0 ? 'negative' : 'result',
-        artifacts: dedupeArtifacts,
-        evidence: dedupeEvidence,
-        signals,
+        artifacts: checkedArtifacts,
+        verifiedArtifacts,
+        evidence: childEvidence,
+        signals: { ...signals, platformReceipts },
         outputGuard: guard,
-        verified: input.verified === false ? false : hasEvidence,
-        verificationNote: hasEvidence ? 'Child supplied reproducible artifacts/evidence/negative branches' : 'No evidence attached; acceptance will remain unverified',
+        verified,
+        verificationNote: verified
+          ? 'Orchestrator recomputed SHA-256 for at least one existing artifact and matched the child claim'
+          : 'Child claims were recorded but not independently verified; attach an existing artifact with a matching SHA-256',
         submittedBy: workerId || task.workerId,
         submittedAt: at,
       };
@@ -476,17 +532,18 @@ export class TeamRuntime {
       }
       const at = nowIso(this.now());
       const root = getTask(state, team.rootId);
+      const verified = tasks.some((task) => task.status === 'verified_success' || task.status === 'verified_negative');
       root.result = {
-        summary, evidence, verified: evidence.length > 0, finalized: true,
+        summary, evidence: evidence.map((item) => ({ ...item, submittedBy: 'coordinator', verifiedByOrchestrator: false })), verified, finalized: true,
         unresolvedForced: unresolved.map((t) => t.id), submittedAt: at,
       };
-      root.status = evidence.length > 0 ? 'verified_success' : 'accepted';
+      root.status = verified ? 'verified_success' : 'accepted';
       root.endedAt = at;
       root.updatedAt = at;
       root.history.push({ at, action: 'team.finalized', force, unresolvedForced: unresolved.length });
       team.status = 'finalized';
       team.summary = summary;
-      team.evidence = evidence;
+      team.evidence = root.result.evidence;
       team.finalizedAt = at;
       team.updatedAt = at;
       this._event(state, 'team.finalized', team.rootId, { teamId: team.id, summary, evidence, force }, team.rootId);

@@ -496,6 +496,22 @@ await t('CLI install injects rule files into real host system-prompt bridges', a
   const dOpts = { sections: {}, contextFiles: [], appendSystemPrompt: '' };
   await piHandler({ type: 'before_agent_start', systemPromptOptions: dOpts }, { cwd: piProject });
   eq((dOpts.sections.purge_core.match(/<!-- purge-core:begin -->/g) || []).length, 1, 'Pi extension duplicated identical project/global rule');
+  // Unmanaged text outside markers stays in its original context and is never promoted into purge_core.
+  const piMixedProject = path.join(TMP, 'pi-mixed-project');
+  fs.mkdirSync(piMixedProject, { recursive: true });
+  const piMixedRule = path.join(piMixedProject, 'AGENTS.md');
+  const mixedText = 'USER PREFACE must stay in project context\n<!-- purge-core:begin -->\nmanaged mixed rule\n<!-- purge-core:end -->\nUSER SUFFIX must stay in project context\n';
+  fs.writeFileSync(piMixedRule, mixedText, 'utf8');
+  const mixedAppend = `USER APPEND BEFORE\n<!-- purge-core:begin -->\nmanaged append block\n<!-- purge-core:end -->\nUSER APPEND AFTER`;
+  const mOpts = { sections: {}, contextFiles: [{ path: piMixedRule, content: mixedText }], appendSystemPrompt: mixedAppend };
+  await piHandler({ type: 'before_agent_start', systemPromptOptions: mOpts }, { cwd: piMixedProject });
+  eq(mOpts.contextFiles.length, 1, 'mixed project context file was dropped');
+  assert(mOpts.contextFiles[0].content.includes('USER PREFACE') && mOpts.contextFiles[0].content.includes('USER SUFFIX'), 'unmanaged project context content lost');
+  assert(!mOpts.contextFiles[0].content.includes('<!-- purge-core:begin -->') && !mOpts.contextFiles[0].content.includes('managed mixed rule'), 'managed block remained duplicated in project context');
+  assert(mOpts.sections.purge_core.includes('managed mixed rule'), 'mixed project managed block not injected');
+  assert(!mOpts.sections.purge_core.includes('USER PREFACE') && !mOpts.sections.purge_core.includes('USER SUFFIX'), 'unmanaged content leaked into purge_core');
+  assert(mOpts.appendSystemPrompt.includes('USER APPEND BEFORE') && mOpts.appendSystemPrompt.includes('USER APPEND AFTER'), 'unmanaged append text lost');
+  assert(!mOpts.appendSystemPrompt.includes('<!-- purge-core:begin -->') && !mOpts.appendSystemPrompt.includes('managed append block'), 'managed append block was not stripped');
 
   // Hermes: SOUL.md is loaded as identity slot #1 in the system prompt.
   assert(fs.readFileSync(path.join(sysHome, '.hermes', 'SOUL.md'), 'utf8').includes('<!-- purge-core:begin -->'), 'Hermes SOUL.md missing');

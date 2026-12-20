@@ -262,7 +262,7 @@ def({
 // ══════════════════════════════════════ Foothold
 def({
   name: 'credential_add', domain: 'Foothold', title: 'Record credential',
-  description: 'Record a credential. Write the plaintext password into secret, and state source (weak credentials/injection dump/config leak/credential reuse/default credentials). A credential alone is not a hijacked account — only a successful login tested in a browser counts.',
+  description: 'Record a credential. Write the plaintext password into secret, and state source (weak credentials/injection dump/config leak/credential reuse/default credentials). Secrets are encrypted at rest and masked in list responses. A credential alone is not a hijacked account — only a successful login tested in a browser counts.',
   params: {
     engagement: { type: 'string', desc: 'Engagement id (omitted = active engagement)' },
     host: { type: 'string', required: true, desc: 'Host' },
@@ -280,7 +280,7 @@ def({
 
 def({
   name: 'credential_list', domain: 'Foothold', title: 'List credentials',
-  description: 'List collected credentials (including plaintext) for credential reuse and lateral movement.',
+  description: 'List collected credentials with secrets masked (stored encrypted at rest) for credential reuse and lateral movement.',
   params: { engagement: { type: 'string', desc: 'Engagement id (omitted = active engagement)' } },
   run: ({ store, engagement }) => ({ ok: true, ...store.listCredentials(engagement) }),
 });
@@ -311,7 +311,7 @@ def({
 
 def({
   name: 'webshell_add', domain: 'Foothold', title: 'Register WebShell',
-  description: 'Register a live WebShell. Upload a Behinder (behinder) or Godzilla (godzilla) encrypted webshell — one-liners, custom webshells, and memory-resident webshells cannot be connected to by the user, which means no entry point. After registering, run one real connection test with the matching client.',
+  description: 'Register a live WebShell. Upload a Behinder (behinder) or Godzilla (godzilla) encrypted webshell — one-liners, custom webshells, and memory-resident webshells cannot be connected to by the user, which means no entry point. The connection key is encrypted at rest and masked in list responses. After registering, run one real connection test with the matching client.',
   params: {
     engagement: { type: 'string', desc: 'Engagement id (omitted = active engagement)' },
     url: { type: 'string', required: true, desc: 'WebShell URL' },
@@ -326,7 +326,7 @@ def({
 
 def({
   name: 'webshell_list', domain: 'Foothold', title: 'List WebShells',
-  description: 'List registered WebShells (including online status and last check time).',
+  description: 'List registered WebShells with connection keys masked (including online status and last check time).',
   params: { engagement: { type: 'string', desc: 'Engagement id (omitted = active engagement)' } },
   run: ({ store, engagement }) => ({ ok: true, ...store.listWebshells(engagement) }),
 });

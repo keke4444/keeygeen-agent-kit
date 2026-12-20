@@ -22,6 +22,10 @@
 		"@deepseek-ai/dsh-tools": "*"
 	},
 	"license": "MIT",
+	"scripts": {
+		"verify:compiled": "node payload-src/verify-compiled.mjs",
+		"pack:compiled": "node payload-src/pack-compiled.mjs"
+	},
 	"author": "SeaOf0",
 	"repository": {
 		"type": "git",

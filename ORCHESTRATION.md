@@ -141,12 +141,12 @@ The core board is host-neutral; the child creation mechanism is not. `purge orch
 
 | Host | Native child creation | External cross-host path | Installed files |
 |---|---|---|---|
-| **DSH** | Native `subagent` (fresh, continuable), `subagent_fork` (inherited context), `workflow`, `ralph`; optional DSH product-provider rows (`subagent_codex`, `subagent_claude_code`) stay disabled until the local DSH install provides them | `team_dispatch` + `team_run` with executor `claude`, `codex`, `opencode` or `hermes` | Presets `purge-ctf` / `purge-pentest` from `adapters/dsh/presets/` into `$DSH_HOME/.agent-presets/`; both mount `purge` and `orchestration` MCP |
+| **DSH** | Native `subagent` (fresh, continuable), `subagent_fork` (inherited context), `workflow`, `ralph`; optional DSH product-provider rows (`subagent_codex`, `subagent_claude_code`) stay disabled until the local DSH install provides them | `team_dispatch` + `team_run` with executor `claude`, `codex`, `opencode`, `hermes` or `pi` | Presets `purge-ctf` / `purge-pentest` from `adapters/dsh/presets/` into `$DSH_HOME/.agent-presets/`; both mount `purge` and `orchestration` MCP |
 | **Claude Code** | Task/Agent tool; installed custom types `purge-ctf`, `purge-pentest` | `team_run` executor `claude` -> `claude -p --output-format stream-json --verbose`; fork `--resume <id> --fork-session` | `~/.claude/agents/purge-{ctf,pentest}.md`; MCP in `~/.claude.json` |
 | **OpenCode** | `task`/subagent tool or `@purge-ctf` / `@purge-pentest`; Markdown agents use `mode: subagent` | `team_run` executor `opencode` -> `opencode run --format json --auto ...`; fork `--session <id> --fork` | `~/.config/opencode/agent/purge-{ctf,pentest}.md` (singular `agent/` is loaded by CLI 1.19.6); MCP in `opencode.json` |
 | **Codex** | `codex exec` worker; native multi-agent flags are feature-gated in current CLI | `codex exec --json --skip-git-repo-check --sandbox workspace-write -C <cwd> -o <file>`; fork `codex exec fork <id> -` (sandbox via `-c sandbox_mode=...`, no `-C`) | MCP in `~/.codex/config.toml`; rule block in `~/.codex/AGENTS.md` |
-| **Pi** | Pi 1.x has no in-session subagent tool; children run as `pi --mode json` worker processes (fresh) or `pi --fork <session>` (inherited context) through the portable board | `team_run` executor `pi` -> `pi --mode json [--model <model>] [--fork <id>] -- <prompt>` | Rule block in `~/.pi/agent/AGENTS.md`; `before_agent_start` extension `~/.pi/agent/extensions/purge-system-prompt.js`; `~/.pi/agent/APPEND_SYSTEM.md` fallback; `purge` / `purge-orchestration` in `~/.pi/agent/mcp.json`; repository `skills/` mounted in `~/.pi/agent/settings.json` |
-| **Hermes** | `delegate_task` toolset (fresh isolated children, batch `tasks[]`, default 3 concurrent, default max depth 1) | `hermes chat -q <prompt> -Q --yolo`; resume `--resume <id>`; worktree `--worktree`; no context fork | `mcp_servers.purge-orchestration` in `$HERMES_HOME/config.yaml`; rule block in `$HERMES_HOME/SOUL.md` |
+| **Pi** | Pi 1.x has no in-session subagent tool; children run as `pi --mode json` worker processes (fresh) or `pi --fork <session>` (inherited context) through the portable board | `team_run` executor `pi` -> `pi --mode json [--model <model>] [--fork <id>]` with the prompt on stdin | Rule block in `~/.pi/agent/AGENTS.md`; `before_agent_start` extension `~/.pi/agent/extensions/purge-system-prompt.js`; `~/.pi/agent/APPEND_SYSTEM.md` fallback; `purge` / `purge-orchestration` in `~/.pi/agent/mcp.json`; repository `skills/` mounted in `~/.pi/agent/settings.json` |
+| **Hermes** | `delegate_task` toolset (fresh isolated children, batch `tasks[]`, default 3 concurrent, default max depth 1) | `hermes chat --query-file - -Q --yolo` with the prompt on stdin; resume `--resume <id>`; worktree `--worktree`; no context fork | `mcp_servers.purge-orchestration` in `$HERMES_HOME/config.yaml`; rule block in `$HERMES_HOME/SOUL.md` |
 | **ZCode** (optional) | Documented Task/Agent subagents, not installed by this pass | CLI bridge `purge team ...` | Rule block, MCP snippet |
 
 Install and inspect:
@@ -171,17 +171,19 @@ The rule block is wrapped in `<!-- purge-orchestration:begin -->` / `<!-- purge-
 |---|---|---|---|
 | `claude` | `claude -p --output-format stream-json --verbose` (prompt stdin) | `--resume <id> --fork-session` | Last NDJSON `type:"result"` `.result`; `result.session_id` |
 | `codex` | `codex exec --json --skip-git-repo-check --sandbox workspace-write -C <cwd> -o <file>` (prompt stdin) | `codex exec fork <id> -` | `-o` file (fallback JSONL `agent_message`); `thread.started.thread_id` |
-| `opencode` | `opencode run --format json --auto [--agent <name>] -- <prompt>` | `--session <id> --fork` | JSON `part.text` chunks joined; `sessionID` |
-| `hermes` | `hermes chat -q <prompt> -Q --yolo` | `--resume <id>` (optional `--worktree`); no fork | stdout final text; stderr `session_id: <id>` |
-| `pi` | `pi --mode json [--model <model>] -- <prompt>` | `--fork <session id>`; `--no-session` for ephemeral runs | JSONL: `session` header `id`; final assistant text from `message_end` / `turn_end` / `agent_end` |
+| `opencode` | `opencode run --format json --auto [--agent <name>]` with prompt on stdin | `--session <id> --fork` | JSON `part.text` chunks joined; `sessionID` |
+| `hermes` | `hermes chat --query-file - -Q --yolo` with prompt on stdin | `--resume <id>` (optional `--worktree`); no fork | stdout final text; stderr `session_id: <id>` |
+| `pi` | `pi --mode json [--model <model>]` with prompt on stdin | `--fork <session id>`; `--no-session` for ephemeral runs | JSONL: `session` header `id`; final assistant text from `message_end` / `turn_end` / `agent_end` |
 
 Notes:
 
-- `hermes -z <prompt>` prints only final text but its oneshot path ignores `--resume` / `--worktree`; use `oneshot:true` only for minimal fresh calls.
+- `hermes chat --query-file - -Q --oneshot` is the minimal one-shot form; `--oneshot` is only used when `oneshot:true` and no resume/worktree/maxTurns options are set.
 - `codex exec fork`/`resume` reject `--sandbox` and `-C`; the launcher spawns in `cwd` and passes `-c sandbox_mode="<mode>"`.
 - `autoApprove:false` disables OpenCode `--auto` and Hermes `--yolo`; Claude only skips permissions when `autoApprove:true`; Codex uses the selected sandbox mode.
 - Extra fixed args: `PURGE_CLAUDE_ARGS`, `PURGE_CODEX_ARGS`, `PURGE_OPENCODE_ARGS`, `PURGE_HERMES_ARGS`, `PURGE_PI_ARGS`.
-- Pi uses `--mode json` (non-interactive) with the prompt after `--`; `--fork <session>` inherits context, `--model` / `--provider` / `--thinking` can be passed through options or args.
+- Pi uses `--mode json` (non-interactive) with the prompt on stdin; `--fork <session>` inherits context, `--model` / `--provider` / `--thinking` can be passed through options or args.
+- Prompts for every external executor are delivered on stdin, never in process arguments. Executor traces are disabled by default; passing `traceDir` (or `trace:true`) opts in to redacted NDJSON traces with private permissions and retention cleanup.
+- On Windows, npm-installed `.cmd`/`.bat` CLI shims are invoked through `cmd.exe /d /s /c` with quoted arguments; prompts still travel only over stdin.
 
 Failures and timeouts:
 
@@ -289,7 +291,7 @@ const { tasks: [followUp] } = rt.dispatch(team.id, {
 await runTask(rt, followUp.id, { cwd: '/tmp/lab', timeoutMs: 900000 });
 ```
 
-The builder turns this into `claude -p ... --resume <parentSessionId> --fork-session`; Codex uses `codex exec fork <id> -`; OpenCode uses `opencode run ... --session <id> --fork`; Pi uses `pi --mode json --fork <id> -- <prompt>`; Hermes resumes with `hermes chat -q ... -Q --resume <id>` (no context fork).
+The builder turns this into `claude -p ... --resume <parentSessionId> --fork-session`; Codex uses `codex exec fork <id> -`; OpenCode uses `opencode run ... --session <id> --fork`; Pi uses `pi --mode json --fork <id>`; Hermes resumes with `hermes chat --query-file - -Q --resume <id>` (no context fork). Prompts are passed on stdin for all five.
 
 ---
 
@@ -313,7 +315,7 @@ Presets are rendered with local paths (`__NODE_BIN__`, `__PURGE_ROOT__`, `__PURG
 
 - External CLIs must be installed and authenticated by the host user; `purge orchestrate doctor` probes binaries only.
 - Missing evidence stays `accepted` (unverified), never `verified_success`.
-- Pi 1.x has no in-session subagent tool; external `pi --mode json` workers support fresh and `--fork` context modes.
+- Pi 1.x has no in-session subagent tool; external `pi --mode json` workers support fresh and `--fork` context modes with the prompt on stdin.
 - Hermes `delegate_task` starts fresh children; resuming an external Hermes worker is supported, context forking is not.
 - Codex native multi-agent flags are feature-gated; use the `codex exec` worker path.
 - ZCode remains an optional compatibility adapter.

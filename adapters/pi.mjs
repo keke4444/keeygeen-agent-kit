@@ -58,11 +58,60 @@ export function piSettingsFile({ agentDir } = {}) {
   return path.join(piAgentDir(agentDir), 'settings.json');
 }
 
-export function piExtensionFile({ agentDir } = {}) {
-  return path.join(piAgentDir(agentDir), 'extensions', 'purge-system-prompt.js');
+export function piExtensionFile({ scope = 'user', dir, agentDir } = {}) {
+  return scope === 'project'
+    ? path.join(path.resolve(dir || process.cwd()), '.pi', 'extensions', 'purge-system-prompt.js')
+    : path.join(piAgentDir(agentDir), 'extensions', 'purge-system-prompt.js');
 }
 
 const PI_EXTENSION_MARKER = 'purge-core Pi system prompt bridge (managed)';
+const PI_ORCH_BEGIN = '<!-- purge-orchestration:begin -->';
+const PI_ORCH_END = '<!-- purge-orchestration:end -->';
+
+function extensionOwnersFile(extensionFile) {
+  return `${extensionFile}.owners.json`;
+}
+
+function readExtensionOwners(extensionFile) {
+  try {
+    const data = JSON.parse(fs.readFileSync(extensionOwnersFile(extensionFile), 'utf8'));
+    const owners = Array.isArray(data.owners) ? data.owners.filter((x) => typeof x === 'string') : [];
+    return { exists: true, owners: [...new Set(owners)] };
+  } catch {
+    return { exists: false, owners: [] };
+  }
+}
+
+function writeExtensionOwners(extensionFile, owners) {
+  const file = extensionOwnersFile(extensionFile);
+  const list = [...new Set(owners)].sort();
+  if (!list.length) {
+    try { fs.unlinkSync(file); } catch { /* ignore */ }
+    return;
+  }
+  atomicWrite(file, JSON.stringify({ version: 1, owners: list }, null, 2) + '\n');
+}
+
+function piRuleFiles({ scope = 'user', dir, agentDir } = {}) {
+  const files = [path.join(piAgentDir(agentDir), 'AGENTS.md')];
+  if (scope === 'project') files.unshift(path.join(path.resolve(dir || process.cwd()), 'AGENTS.md'));
+  return [...new Set(files)];
+}
+
+function detectInstalledOwners({ scope, dir, agentDir, appendFile }) {
+  const owners = [];
+  const rulesPresent = readTextSafe(appendFile).includes(MARK_BEGIN)
+    || piRuleFiles({ scope, dir, agentDir }).some((file) => readTextSafe(file).includes(MARK_BEGIN));
+  if (rulesPresent) owners.push('rules');
+  if (piRuleFiles({ scope, dir, agentDir }).some((file) => readTextSafe(file).includes(PI_ORCH_BEGIN))) {
+    owners.push('orchestration');
+  }
+  return owners;
+}
+
+function readTextSafe(file) {
+  try { return fs.readFileSync(file, 'utf8'); } catch { return ''; }
+}
 
 /**
  * Pi extension source. It is standalone ESM/JS (only node builtins) because
@@ -85,7 +134,11 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const EXTENSION_DIR = path.dirname(fileURLToPath(import.meta.url));
-const AGENT_DIR = path.resolve(EXTENSION_DIR, "..");
+const LOCAL_AGENT_DIR = path.resolve(EXTENSION_DIR, "..");
+const GLOBAL_AGENT_DIR = process.env.PI_CODING_AGENT_DIR
+  ? path.resolve(process.env.PI_CODING_AGENT_DIR)
+  : path.join(os.homedir(), ".pi", "agent");
+const LOCAL_RULE_DIR = path.basename(LOCAL_AGENT_DIR) === ".pi" ? null : LOCAL_AGENT_DIR;
 const USER_HOME_KEY = (() => {
   const h = path.resolve(os.homedir());
   return process.platform === "win32" ? h.toLowerCase() : h;
@@ -158,7 +211,8 @@ function collectManagedFiles(cwd, options) {
     if (parent === dir) break;
     dir = parent;
   }
-  add(path.join(AGENT_DIR, "AGENTS.md"));
+  add(path.join(GLOBAL_AGENT_DIR, "AGENTS.md"));
+  if (LOCAL_RULE_DIR) add(path.join(LOCAL_RULE_DIR, "AGENTS.md"));
   for (const file of options && Array.isArray(options.contextFiles) ? options.contextFiles : []) {
     if (file && typeof file.path === "string") add(file.path);
   }
@@ -174,32 +228,35 @@ export default function (pi) {
     options.sections = options.sections && typeof options.sections === "object" ? options.sections : {};
     const blocks = [];
     const seenBlocks = new Set();
-    const extras = [];
-    const seenExtras = new Set();
     for (const file of files) {
-      const parsed = extractManaged(file.text);
-      for (const block of parsed.blocks) {
+      for (const block of extractManaged(file.text).blocks) {
         const key = block.kind + "\\u0000" + block.text;
         if (seenBlocks.has(key)) continue;
         seenBlocks.add(key);
         blocks.push(block);
       }
-      if (parsed.extra && !seenExtras.has(parsed.extra)) {
-        seenExtras.add(parsed.extra);
-        extras.push(parsed.extra);
-      }
     }
-    if (!blocks.length && !extras.length) {
+    if (!blocks.length) {
       delete options.sections[SECTION_NAME];
       return;
     }
     if (Array.isArray(options.contextFiles) && options.contextFiles.length) {
-      options.contextFiles = options.contextFiles.filter((file) => !(file && typeof file.path === "string" && seen.has(keyOf(file.path))));
+      const next = [];
+      for (const file of options.contextFiles) {
+        if (!(file && typeof file.path === "string" && seen.has(keyOf(file.path)))) {
+          next.push(file);
+          continue;
+        }
+        const original = typeof file.content === "string" ? file.content : readText(file.path);
+        const preserved = stripManagedBlocks(original);
+        if (preserved) next.push({ ...file, content: preserved });
+      }
+      options.contextFiles = next;
     }
     if (typeof options.appendSystemPrompt === "string" && options.appendSystemPrompt) {
       options.appendSystemPrompt = stripManagedBlocks(options.appendSystemPrompt);
     }
-    options.sections[SECTION_NAME] = [...extras, ...blocks.map((b) => b.text)].join("\\n\\n---\\n\\n");
+    options.sections[SECTION_NAME] = blocks.map((b) => b.text).join("\\n\\n---\\n\\n");
   });
 }
 `;
@@ -253,8 +310,9 @@ function stripMarked(file, options = {}) {
 export function installPiSystemPrompt(options = {}) {
   const body = String(options.body || '').trim();
   const scope = options.scope === 'project' ? 'project' : 'user';
+  const owner = options.owner === 'orchestration' ? 'orchestration' : 'rules';
   const file = piAppendSystemFile({ scope, dir: options.dir, agentDir: options.agentDir });
-  const extensionFile = piExtensionFile({ agentDir: options.agentDir });
+  const extensionFile = piExtensionFile({ scope, dir: options.dir, agentDir: options.agentDir });
   const existedExt = fs.existsSync(extensionFile);
   let extAction = 'installed';
   if (existedExt) {
@@ -262,45 +320,72 @@ export function installPiSystemPrompt(options = {}) {
     catch { extAction = 'updated'; }
   }
   if (extAction !== 'unchanged') atomicWrite(extensionFile, PI_EXTENSION_SOURCE);
-  if (!body) return { action: 'no-body', file, appendFile: file, extensionFile, extensionAction: extAction, scope, agentDir: piAgentDir(options.agentDir) };
+  const ownerState = readExtensionOwners(extensionFile);
+  const existingOwners = ownerState.exists
+    ? ownerState.owners
+    : detectInstalledOwners({ scope, dir: options.dir, agentDir: options.agentDir, appendFile: file });
+  const owners = [...new Set([...existingOwners, owner])];
+  writeExtensionOwners(extensionFile, owners);
+  if (!body) return {
+    action: 'no-body', file, appendFile: file, extensionFile, extensionAction: extAction,
+    owners, scope, agentDir: piAgentDir(options.agentDir),
+  };
   const r = upsertMarked(file, body, { backup: options.backup !== false });
   return {
     ...r, file, appendFile: file, extensionFile, extensionAction: extAction,
-    scope, agentDir: piAgentDir(options.agentDir),
+    owners, scope, agentDir: piAgentDir(options.agentDir),
   };
 }
 
 export function uninstallPiSystemPrompt(options = {}) {
   const scope = options.scope === 'project' ? 'project' : 'user';
+  const owner = options.owner === 'orchestration' ? 'orchestration' : 'rules';
+  const removeAppend = options.removeAppend !== false && owner === 'rules';
   const file = piAppendSystemFile({ scope, dir: options.dir, agentDir: options.agentDir });
-  const extensionFile = piExtensionFile({ agentDir: options.agentDir });
+  const extensionFile = piExtensionFile({ scope, dir: options.dir, agentDir: options.agentDir });
+  const r = removeAppend
+    ? stripMarked(file, { backup: options.backup !== false })
+    : { action: 'kept', file, backup: '' };
+  const ownerState = readExtensionOwners(extensionFile);
+  const knownOwners = ownerState.exists
+    ? ownerState.owners
+    : detectInstalledOwners({ scope, dir: options.dir, agentDir: options.agentDir, appendFile: file });
+  const remainingOwners = knownOwners.filter((x) => x !== owner);
   let extensionRemoved = false;
   try {
-    if (fs.existsSync(extensionFile) && fs.readFileSync(extensionFile, 'utf8').includes(PI_EXTENSION_MARKER)) {
+    if (!remainingOwners.length && fs.existsSync(extensionFile)
+      && fs.readFileSync(extensionFile, 'utf8').includes(PI_EXTENSION_MARKER)) {
       fs.unlinkSync(extensionFile);
       extensionRemoved = true;
       const parent = path.dirname(extensionFile);
       try { if (fs.readdirSync(parent).length === 0) fs.rmdirSync(parent); } catch { /* ignore */ }
     }
   } catch { /* ignore */ }
-  const r = stripMarked(file, { backup: options.backup !== false });
-  const action = r.action === 'missing' || r.action === 'no-block'
-    ? (extensionRemoved ? 'removed' : r.action)
-    : r.action;
-  return { ...r, action, file, appendFile: file, extensionFile, extensionRemoved, scope, agentDir: piAgentDir(options.agentDir) };
+  if (remainingOwners.length && fs.existsSync(extensionFile)) writeExtensionOwners(extensionFile, remainingOwners);
+  else writeExtensionOwners(extensionFile, []);
+  const action = removeAppend
+    ? (r.action === 'missing' || r.action === 'no-block'
+      ? (extensionRemoved ? 'removed' : r.action)
+      : r.action)
+    : 'kept';
+  return {
+    ...r, action, appendAction: r.action, file, appendFile: file, extensionFile,
+    extensionRemoved, remainingOwners, scope, agentDir: piAgentDir(options.agentDir),
+  };
 }
 
 export function inspectPiSystemPrompt(options = {}) {
   const scope = options.scope === 'project' ? 'project' : 'user';
   const file = piAppendSystemFile({ scope, dir: options.dir, agentDir: options.agentDir });
-  const extensionFile = piExtensionFile({ agentDir: options.agentDir });
+  const extensionFile = piExtensionFile({ scope, dir: options.dir, agentDir: options.agentDir });
   let appendInstalled = false;
   let extensionInstalled = false;
   try { appendInstalled = fs.readFileSync(file, 'utf8').includes(MARK_BEGIN); } catch { /* missing */ }
   try { extensionInstalled = fs.readFileSync(extensionFile, 'utf8').includes(PI_EXTENSION_MARKER); } catch { /* missing */ }
+  const ownerState = readExtensionOwners(extensionFile);
   return {
     installed: appendInstalled || extensionInstalled,
-    appendInstalled, extensionInstalled,
+    appendInstalled, extensionInstalled, owners: ownerState.owners,
     file, appendFile: file, extensionFile,
     scope, agentDir: piAgentDir(options.agentDir),
   };

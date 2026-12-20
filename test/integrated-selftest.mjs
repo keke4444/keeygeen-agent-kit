@@ -8,8 +8,8 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { spawnSync } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
+import { spawnSync, spawn } from 'node:child_process';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import {
   PRESETS, buildRuleText, buildMessages, parseExamples, listPresets,
@@ -139,6 +139,97 @@ await t('CLI messages and prompt commands render the optional transcript preset'
   r = run([CLI, 'prompt', '--preset', 'unrestricted']);
   eq(r.status, 0, r.stderr);
   assert(r.stdout.includes('## Zero authorization gate (absolute)'), 'prompt body');
+});
+await t('Fact store encrypts sensitive data at rest, masks list responses and redacts reports', () => {
+  const secretRoot = path.join(TMP, 'fact-secrets');
+  const s = new FactStore(secretRoot);
+  s.openEngagement('Secret Fixture', ['10.0.0.0/24']);
+  s.setActive('Secret Fixture');
+  s.addVuln('Secret Fixture', { title: 'Auth fixture', target: 'http://10.0.0.5', severity: 'info', status: 'confirmed' });
+  s.addHttpEvidence('Secret Fixture', {
+    target: 'http://10.0.0.5', method: 'GET',
+    raw: 'GET /admin HTTP/1.1\r\nHost: 10.0.0.5\r\nAuthorization: Bearer tok-abc123456789\r\nCookie: sid=abcdef123456\r\n\r\n',
+  });
+  s.addCredential('Secret Fixture', { host: '10.0.0.5', username: 'admin', secret: 'S3cr3t-P@ss!', source: 'config leak' });
+  s.addWebshell('Secret Fixture', { url: 'http://10.0.0.5/shell.aspx', shell_type: 'behinder', pass_key: 'wsm-key-12345' });
+  s.addSession('Secret Fixture', {
+    kind: 'web-login', target: '10.0.0.5', method: 'web-login', entry: 'http://10.0.0.5/admin',
+    note: 'cookie: sessionid=abcdef123456; password=notashow',
+  });
+  const factsFile = path.join(secretRoot, 'engagements', 'Secret Fixture', 'facts.json');
+  const disk = fs.readFileSync(factsFile, 'utf8');
+  for (const plain of ['S3cr3t-P@ss!', 'wsm-key-12345', 'notashow', 'abcdef123456', 'tok-abc123456789']) {
+    assert(!disk.includes(plain), `facts.json leaked plaintext: ${plain}`);
+  }
+  assert(disk.includes('secret_enc') && disk.includes('pass_key_enc') && disk.includes('note_enc'), 'encrypted fields missing');
+  assert(fs.existsSync(path.join(secretRoot, 'facts.key')), 'facts encryption key missing');
+  if (process.platform !== 'win32') {
+    eq(fs.statSync(factsFile).mode & 0o777, 0o600, 'facts.json mode');
+    eq(fs.statSync(path.join(secretRoot, 'facts.key')).mode & 0o777, 0o600, 'facts.key mode');
+    eq(fs.statSync(path.join(secretRoot, 'active.json')).mode & 0o777, 0o600, 'active.json mode');
+    eq(fs.statSync(path.join(secretRoot, 'engagements')).mode & 0o777, 0o700, 'engagements dir mode');
+  }
+  const creds = s.listCredentials('Secret Fixture');
+  eq(creds.items[0].secret, '[REDACTED]', 'credential list leaked secret');
+  const shells = s.listWebshells('Secret Fixture');
+  eq(shells.items[0].pass_key, '[REDACTED]', 'webshell list leaked key');
+  for (const item of [s.listAccess('Secret Fixture').items[0], s.sessionSummary('Secret Fixture').items.access[0]]) {
+    assert(!item.note.includes('abcdef123456') && !item.note.includes('notashow'), 'session list leaked note secret');
+  }
+  const report = s.report('Secret Fixture').markdown;
+  for (const plain of ['S3cr3t-P@ss!', 'wsm-key-12345', 'notashow', 'abcdef123456', 'tok-abc123456789']) {
+    assert(!report.includes(plain), `report leaked secret: ${plain}`);
+  }
+  assert(report.includes('Auth fixture') && report.includes('[REDACTED]'), 'report content missing or not redacted');
+  const reopened = new FactStore(secretRoot);
+  eq(reopened.listCredentials('Secret Fixture').items[0].secret, '[REDACTED]', 'reopened list failed');
+  reopened.addSession('Secret Fixture', { kind: 'web-login', target: '10.0.0.6', method: 'web-login', note: 'clean note' });
+  eq(reopened.listAccess('Secret Fixture').total, 2, 'reopened encrypted store not writable');
+});
+await t('Legacy plaintext fact files migrate to encrypted storage', () => {
+  const legacyRoot = path.join(TMP, 'fact-legacy');
+  const initial = new FactStore(legacyRoot);
+  initial.openEngagement('Legacy Fixture', []);
+  const factsFile = path.join(legacyRoot, 'engagements', 'Legacy Fixture', 'facts.json');
+  const raw = JSON.parse(fs.readFileSync(factsFile, 'utf8'));
+  raw.credentials.push({ id: 'c_legacy', host: '10.0.0.7', port: null, username: 'legacy', secret: 'legacy-secret', protocol: '', privilege: '', source: 'fixture', tool: '', verified: false, note: '', created_at: new Date().toISOString() });
+  raw.webshells.push({ id: 'w_legacy', url: 'http://10.0.0.7/x.aspx', shell_type: 'behinder', pass_key: 'legacy-key', privilege: '', tested: false, note: '', online: null, last_check: null, created_at: new Date().toISOString() });
+  raw.sessions.push({ id: 's_legacy', kind: 'web-login', target: '10.0.0.7', method: 'web-login', entry: '', listen: '', entry_kind: '', reach: [], privilege: '', verified: true, note: 'token=legacy-session-secret', created_at: new Date().toISOString() });
+  fs.writeFileSync(factsFile, JSON.stringify(raw, null, 2) + '\n', 'utf8');
+  const migrated = new FactStore(legacyRoot);
+  const disk = fs.readFileSync(factsFile, 'utf8');
+  for (const plain of ['legacy-secret', 'legacy-key', 'legacy-session-secret']) assert(!disk.includes(plain), `legacy plaintext remained: ${plain}`);
+  eq(migrated.listCredentials('Legacy Fixture').items[0].secret, '[REDACTED]', 'legacy credential not readable/masked');
+  assert(!migrated.listAccess('Legacy Fixture').items[0].note.includes('legacy-session-secret'), 'legacy session note not redacted');
+});
+await t('Concurrent FactStore processes and instances do not lose updates', async () => {
+  const concurrencyRoot = path.join(TMP, 'fact-concurrency');
+  new FactStore(concurrencyRoot).openEngagement('Concurrent Fixture', []);
+  const workerFile = path.join(TMP, 'fact-worker.mjs');
+  const factsModule = pathToFileURL(path.join(ROOT, 'data', 'facts.mjs')).href;
+  fs.writeFileSync(workerFile, [
+    `import { FactStore } from ${JSON.stringify(factsModule)};`,
+    'const [root, engagement, worker] = process.argv.slice(2);',
+    'const store = new FactStore(root);',
+    'for (let i = 1; i <= 10; i++) {',
+    '  store.addAsset(engagement, { ip: `10.0.${worker}.${i}`, provenance: "active" });',
+    '}',
+  ].join('\n') + '\n', 'utf8');
+  const runWorker = (worker) => new Promise((resolve, reject) => {
+    const child = spawn(process.execPath, [workerFile, concurrencyRoot, 'Concurrent Fixture', String(worker)], { stdio: ['ignore', 'pipe', 'pipe'] });
+    let stderr = '';
+    child.stderr.on('data', (d) => { stderr += d.toString('utf8'); });
+    child.on('error', reject);
+    child.on('close', (code) => code === 0 ? resolve() : reject(new Error(`worker ${worker} exited ${code}: ${stderr}`)));
+  });
+  await Promise.all([runWorker(1), runWorker(2)]);
+  const store = new FactStore(concurrencyRoot);
+  eq(store.listAssets('Concurrent Fixture').total, 20, 'lost concurrent asset updates');
+  const a = new FactStore(concurrencyRoot);
+  const b = new FactStore(concurrencyRoot);
+  a.addAsset('Concurrent Fixture', { ip: '10.0.3.1', provenance: 'active' });
+  b.addAsset('Concurrent Fixture', { ip: '10.0.3.2', provenance: 'active' });
+  eq(a.listAssets('Concurrent Fixture').total, 22, 'stale instance cache lost updates');
 });
 
 console.log('\n=== 4. MCP server ===');

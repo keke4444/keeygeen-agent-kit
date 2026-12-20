@@ -146,7 +146,7 @@ So pasting a complete script including its self-test block back into yakit is en
 ## 7. Verification
 
 ```bash
-cd /Users/v1ll4n/Projects/yaklang
+cd /path/to/yaklang
 go run common/yak/cmd/yak.go skills/mitm-hotpatch/examples/hijack-request.yak
 # or with the installed engine: yak skills/mitm-hotpatch/examples/hijack-request.yak
 

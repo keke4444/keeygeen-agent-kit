@@ -6,6 +6,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { acquireFileLockSync, releaseFileLockSync } from '../data/file-lock.mjs';
 
 function defaultRoot() {
   if (process.env.PURGE_ORCH_ROOT) return process.env.PURGE_ORCH_ROOT;
@@ -17,17 +18,13 @@ function emptyState() {
   return { version: 1, nextSeq: 1, teams: {}, tasks: {}, events: [] };
 }
 
-function sleepSync(ms) {
-  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
-}
-
 export class OrchestrationStore {
   constructor(options = {}) {
     this.root = path.resolve(options.root || defaultRoot());
     this.file = path.join(this.root, 'state.json');
     this.lockFile = path.join(this.root, 'state.lock');
-    this.lockStaleMs = options.lockStaleMs || 15000;
-    this.lockTimeoutMs = options.lockTimeoutMs || 10000;
+    this.lockStaleMs = options.lockStaleMs || 5000;
+    this.lockTimeoutMs = options.lockTimeoutMs || 30000;
   }
 
   read() {
@@ -45,31 +42,11 @@ export class OrchestrationStore {
   }
 
   _acquire() {
-    fs.mkdirSync(this.root, { recursive: true, mode: 0o700 });
-    const started = Date.now();
-    while (true) {
-      try {
-        const fd = fs.openSync(this.lockFile, 'wx', 0o600);
-        fs.writeSync(fd, JSON.stringify({ pid: process.pid, at: Date.now() }));
-        return fd;
-      } catch (e) {
-        if (e.code !== 'EEXIST') throw e;
-        try {
-          const st = fs.statSync(this.lockFile);
-          if (Date.now() - st.mtimeMs > this.lockStaleMs) {
-            try { fs.unlinkSync(this.lockFile); } catch { /* another process won */ }
-            continue;
-          }
-        } catch { /* lock disappeared, retry */ }
-        if (Date.now() - started > this.lockTimeoutMs) throw new Error('orchestration state lock timeout');
-        sleepSync(20);
-      }
-    }
+    return acquireFileLockSync(this.lockFile, { staleMs: this.lockStaleMs, timeoutMs: this.lockTimeoutMs });
   }
 
-  _release(fd) {
-    try { fs.closeSync(fd); } catch { /* ignore */ }
-    try { fs.unlinkSync(this.lockFile); } catch { /* ignore */ }
+  _release(lock) {
+    releaseFileLockSync(lock);
   }
 
   _write(state) {
@@ -81,14 +58,17 @@ export class OrchestrationStore {
 
   /** Read-modify-write under the cross-process lock. The mutation gets a fresh state. */
   update(mutator) {
-    const fd = this._acquire();
+    const lock = this._acquire();
     try {
       const state = this.read();
       const out = mutator(state);
-      if (out !== false) this._write(state);
+      if (out !== false) {
+        try { fs.utimesSync(this.lockFile, new Date(), new Date()); } catch { /* lock token remains authoritative */ }
+        this._write(state);
+      }
       return out;
     } finally {
-      this._release(fd);
+      this._release(lock);
     }
   }
 

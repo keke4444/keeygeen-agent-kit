@@ -3,11 +3,11 @@
  *
  * The portable layer teaches one orchestration method but respects that each
  * host CLI exposes a different headless invocation:
- *   - Claude Code: `claude -p --output-format stream-json --verbose`
- *   - Codex CLI:   `codex exec --json --skip-git-repo-check --sandbox ... -C cwd -o file`
- *   - OpenCode:    `opencode run --format json --auto`
- *   - Hermes:      `hermes chat -q ... -Q` (or `hermes -z` for minimal one-shot)
- *   - Pi:          `pi --mode json [--model ...] [--fork <id>] -- <prompt>`
+ *   - Claude Code: `claude -p --output-format stream-json --verbose` (prompt on stdin)
+ *   - Codex CLI:   `codex exec --json --skip-git-repo-check --sandbox ... -C cwd -o file` (prompt on stdin)
+ *   - OpenCode:    `opencode run --format json --auto` (prompt on stdin)
+ *   - Hermes:      `hermes chat --query-file - -Q` (prompt on stdin; `--oneshot` for minimal one-shot)
+ *   - Pi:          `pi --mode json [--model ...] [--fork <id>]` (prompt on stdin)
  *
  * Host-specific assets (for example DSH presets/plugins) stay in their adapter
  * directory. No environment-specific third-party agents are bundled here.
@@ -16,6 +16,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawn as nodeSpawn } from 'node:child_process';
+import { redactSecrets } from './protocol.mjs';
 
 const OUTPUT_CAP = 4 * 1024 * 1024;
 const STDERR_CAP = 1024 * 1024;
@@ -34,18 +35,18 @@ export const EXTERNAL_EXECUTORS = Object.freeze({
   opencode: {
     id: 'opencode', label: 'OpenCode', kind: 'cli', defaultBin: 'opencode', binEnv: 'OPENCODE_BIN', versionArgs: ['--version'],
     fallbackBins: ['~/.opencode/bin/opencode'],
-    capabilities: { fresh: true, fork: true, resume: true, structured: true, stdinPrompt: false, agentProfile: true },
-    invocation: 'opencode run --format json --auto [--agent <name>] [--session <id> --fork] -- <prompt>',
+    capabilities: { fresh: true, fork: true, resume: true, structured: true, stdinPrompt: true, agentProfile: true },
+    invocation: 'opencode run --format json --auto [--agent <name>] [--session <id> --fork] (prompt on stdin)',
   },
   hermes: {
     id: 'hermes', label: 'Hermes Agent', kind: 'cli', defaultBin: 'hermes', binEnv: 'HERMES_BIN', versionArgs: ['--version'],
-    capabilities: { fresh: true, fork: false, resume: true, structured: false, stdinPrompt: false, worktree: true, sessionIdFromStderr: true, nativeDelegation: true },
-    invocation: 'hermes chat -q <prompt> -Q [--resume <id>] [--worktree] [--yolo] (or hermes -z <prompt> for a minimal one-shot)',
+    capabilities: { fresh: true, fork: false, resume: true, structured: false, stdinPrompt: true, worktree: true, sessionIdFromStderr: true, nativeDelegation: true },
+    invocation: 'hermes chat --query-file - -Q [--resume <id>] [--worktree] [--yolo] (prompt on stdin; --oneshot for minimal one-shot)',
   },
   pi: {
     id: 'pi', label: 'Pi', kind: 'cli', defaultBin: 'pi', binEnv: 'PI_BIN', versionArgs: ['--version'],
-    capabilities: { fresh: true, fork: true, resume: true, structured: true, stdinPrompt: false, sessionIdFromJson: true },
-    invocation: 'pi --mode json [--model <model>] [--provider <provider>] [--thinking <level>] [--fork <session>] -- <prompt>',
+    capabilities: { fresh: true, fork: true, resume: true, structured: true, stdinPrompt: true, sessionIdFromJson: true },
+    invocation: 'pi --mode json [--model <model>] [--provider <provider>] [--thinking <level>] [--fork <session>] (prompt on stdin)',
   },
 });
 
@@ -111,6 +112,7 @@ export function buildInvocation(executor, task, options = {}) {
 
   if (id === 'codex') {
     const tempDir = options.tempDir || fs.mkdtempSync(path.join(os.tmpdir(), 'purge-codex-'));
+    try { fs.chmodSync(tempDir, 0o700); } catch { /* platform may not support POSIX modes */ }
     const outFile = path.join(tempDir, 'last-message.txt');
     const sandbox = options.sandbox || process.env.PURGE_CODEX_SANDBOX || 'workspace-write';
     if (useContext) {
@@ -137,23 +139,20 @@ export function buildInvocation(executor, task, options = {}) {
     pushOption(args, '--model', model);
     if (useContext) args.push('--session', parentSessionId, '--fork');
     args.push(...extra);
-    args.push('--', prompt);
-    return { kind: 'spawn', executor: id, bin, args, stdin: '', cwd, env: {}, parse: 'opencode-json', trace: true };
+    return { kind: 'spawn', executor: id, bin, args, stdin: prompt, cwd, env: {}, parse: 'opencode-json', trace: true };
   }
 
   if (id === 'hermes') {
-    // `hermes -z` ignores --resume/--worktree (oneshot.py only receives model,
-    // provider and toolsets). Use `hermes chat -q ... -Q`, which prints the
-    // final response on stdout and `session_id: <id>` on stderr, when we need
-    // resume/worktree/session capture. Minimal one-shot remains available.
-    if (!useContext && !options.worktree && !options.maxTurns && options.oneshot === true) {
-      const args = [];
+    // Hermes reads programmatic prompts through --query-file; '-' means stdin.
+    // Keeping the prompt off argv avoids leaking task text into process lists.
+    if (options.oneshot === true && !useContext && !options.worktree && !options.maxTurns) {
+      const args = ['chat', '--query-file', '-', '-Q', '--oneshot'];
       pushOption(args, '-m', model);
       if (options.provider) pushOption(args, '--provider', options.provider);
-      args.push(...extra, '-z', prompt);
-      return { kind: 'spawn', executor: id, bin, args, stdin: '', cwd, env: {}, parse: 'text', trace: true };
+      args.push(...extra);
+      return { kind: 'spawn', executor: id, bin, args, stdin: prompt, cwd, env: {}, parse: 'hermes-chat', trace: true };
     }
-    const args = ['chat', '-q', prompt, '-Q'];
+    const args = ['chat', '--query-file', '-', '-Q'];
     if (useContext) args.push('--resume', parentSessionId);
     if (options.worktree) args.push('--worktree');
     pushOption(args, '-m', model);
@@ -161,13 +160,12 @@ export function buildInvocation(executor, task, options = {}) {
     if (options.maxTurns) pushOption(args, '--max-turns', options.maxTurns);
     if (options.autoApprove !== false) args.push('--yolo');
     args.push(...extra);
-    return { kind: 'spawn', executor: id, bin, args, stdin: '', cwd, env: {}, parse: 'hermes-chat', trace: true };
+    return { kind: 'spawn', executor: id, bin, args, stdin: prompt, cwd, env: {}, parse: 'hermes-chat', trace: true };
   }
 
   if (id === 'pi') {
-    // Pi's JSON mode runs the supplied prompt, writes JSONL events and exits.
-    // Use `--fork` for inherited context and pass the prompt after `--` so a
-    // prompt starting with a dash is not parsed as a flag.
+    // Pi reads piped stdin as the first message and emits JSONL in --mode json.
+    // The prompt stays on stdin so it is not exposed in process arguments.
     const args = ['--mode', 'json'];
     if (useContext) pushOption(args, '--fork', parentSessionId);
     pushOption(args, '--model', model);
@@ -175,8 +173,7 @@ export function buildInvocation(executor, task, options = {}) {
     if (options.thinking) pushOption(args, '--thinking', options.thinking);
     if (options.noSession) args.push('--no-session');
     args.push(...extra);
-    args.push('--', prompt);
-    return { kind: 'spawn', executor: id, bin, args, stdin: '', cwd, env: {}, parse: 'pi-json', trace: true };
+    return { kind: 'spawn', executor: id, bin, args, stdin: prompt, cwd, env: {}, parse: 'pi-json', trace: true };
   }
 
   throw Object.assign(new Error(`External executor not implemented: ${id}`), { code: 'UNKNOWN_EXECUTOR' });
@@ -336,9 +333,48 @@ export function parseExecutorOutput(parse, raw, collectFile, stderr = '') {
 
 function tail(s, n = 2000) { return s.length > n ? `…${s.slice(-n)}` : s; }
 
+function quoteWindowsBatchArg(value) {
+  const s = String(value ?? '');
+  if (s === '') return '""';
+  if (!/[\s"&|<>^()]/.test(s)) return s;
+  return `"${s.replace(/"/g, '\\"')}"`;
+}
+
+function windowsBatchCommandLine(bin, args) {
+  const parts = [quoteWindowsBatchArg(bin), ...args.map(quoteWindowsBatchArg)];
+  return `"${parts.join(' ')}"`;
+}
+
 function cleanup(tempDir) {
   if (!tempDir) return;
   try { fs.rmSync(tempDir, { recursive: true, force: true }); } catch { /* ignore */ }
+}
+
+function pruneTraces(dir, retentionMs) {
+  try {
+    const now = Date.now();
+    const entries = fs.readdirSync(dir)
+      .filter((name) => name.endsWith('.ndjson'))
+      .map((name) => {
+        const file = path.join(dir, name);
+        try { return { file, mtimeMs: fs.statSync(file).mtimeMs }; } catch { return null; }
+      })
+      .filter(Boolean)
+      .sort((a, b) => b.mtimeMs - a.mtimeMs);
+    for (const entry of entries) {
+      if (now - entry.mtimeMs > retentionMs || entries.indexOf(entry) >= 200) {
+        try { fs.unlinkSync(entry.file); } catch { /* ignore */ }
+      }
+    }
+  } catch { /* retention cleanup is best effort */ }
+}
+
+function writeTrace(traceFile, text) {
+  if (!traceFile) return;
+  try {
+    fs.writeFileSync(traceFile, redactSecrets(String(text || '')), { encoding: 'utf8', mode: 0o600 });
+    try { fs.chmodSync(traceFile, 0o600); } catch { /* platform may not support POSIX modes */ }
+  } catch { /* trace failure must not fail the task */ }
 }
 
 /** Run a built invocation through the real or injected spawn seam. */
@@ -352,19 +388,33 @@ export async function runInvocation(inv, options = {}) {
   }
 
   const spawnFn = options.spawn || nodeSpawn;
-  const traceDir = options.traceDir || path.join(os.tmpdir(), 'purge-orchestrator-traces');
+  const traceDir = options.traceDir || (options.trace === true ? path.join(os.tmpdir(), 'purge-orchestrator-traces') : '');
   let traceFile = '';
-  try {
-    fs.mkdirSync(traceDir, { recursive: true });
-    traceFile = path.join(traceDir, `${inv.executor}-${Date.now()}-${process.pid}-${Math.random().toString(36).slice(2, 8)}.ndjson`);
-  } catch { traceFile = ''; }
+  if (traceDir) {
+    try {
+      fs.mkdirSync(traceDir, { recursive: true, mode: 0o700 });
+      try { fs.chmodSync(traceDir, 0o700); } catch { /* platform may not support POSIX modes */ }
+      pruneTraces(traceDir, Number(options.traceRetentionMs) || 7 * 24 * 60 * 60 * 1000);
+      traceFile = path.join(traceDir, `${inv.executor}-${Date.now()}-${process.pid}-${Math.random().toString(36).slice(2, 8)}.ndjson`);
+      fs.writeFileSync(traceFile, '', { encoding: 'utf8', mode: 0o600, flag: 'wx' });
+      try { fs.chmodSync(traceFile, 0o600); } catch { /* platform may not support POSIX modes */ }
+    } catch { traceFile = ''; }
+  }
   const env = { ...process.env, ...(options.env || {}), ...(inv.env || {}) };
   return await new Promise((resolve) => {
     let child;
     try {
-      child = spawnFn(inv.bin, inv.args, { cwd: inv.cwd, env, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
+      const windowsBatch = process.platform === 'win32' && /\.(?:cmd|bat)$/i.test(inv.bin);
+      const spawnBin = windowsBatch ? (process.env.ComSpec || process.env.COMSPEC || 'cmd.exe') : inv.bin;
+      const spawnArgs = windowsBatch
+        ? ['/d', '/s', '/c', windowsBatchCommandLine(inv.bin, inv.args)]
+        : inv.args;
+      const spawnOptions = { cwd: inv.cwd, env, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true };
+      if (windowsBatch) spawnOptions.windowsVerbatimArguments = true;
+      child = spawnFn(spawnBin, spawnArgs, spawnOptions);
     } catch (e) {
       cleanup(inv.tempDir);
+      writeTrace(traceFile, '');
       resolve({ ok: false, executor: inv.executor, exitCode: null, error: `failed to start ${inv.bin}: ${e.message}`, raw: '', stderr: '', traceFile, durationMs: Date.now() - started });
       return;
     }
@@ -380,6 +430,7 @@ export async function runInvocation(inv, options = {}) {
       if (killTimer) clearTimeout(killTimer);
       signal?.removeEventListener('abort', onAbort);
       cleanup(inv.tempDir);
+      if (traceFile) writeTrace(traceFile, out.raw ?? stdout);
       resolve({ ...out, executor: inv.executor, bin: inv.bin, traceFile, durationMs: Date.now() - started });
     };
     const kill = () => {
@@ -394,7 +445,6 @@ export async function runInvocation(inv, options = {}) {
     child.stdout?.on('data', (d) => {
       const s = d.toString('utf8');
       if (stdout.length < OUTPUT_CAP) stdout += s;
-      if (traceFile) { try { fs.appendFileSync(traceFile, s); } catch { /* ignore */ } }
     });
     child.stderr?.on('data', (d) => { if (stderr.length < STDERR_CAP) stderr += d.toString('utf8'); });
     child.on('error', (e) => finish({ ok: false, exitCode: null, error: `failed to start ${inv.bin}: ${e.message}; install the CLI or set the bin override`, raw: stdout, stderr }));

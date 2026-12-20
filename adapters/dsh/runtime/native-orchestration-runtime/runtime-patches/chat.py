@@ -16,6 +16,9 @@ import sys
 from ..store import RunStore
 
 WIRE = sys.stdout
+HOME = Path.home()
+DSH_INSTALL_DIR = Path(os.environ.get("DSH_INSTALL_DIR", HOME / "dsh"))
+DSH_BIN = os.environ.get("DSH_BIN", str(DSH_INSTALL_DIR / "node_modules/.bin/dsh"))
 
 
 def emit(kind: str, **data) -> None:
@@ -29,7 +32,7 @@ def read_env(path: Path) -> dict[str, str]:
 
 
 def load_environment() -> None:
-    for path in (Path.cwd() / ".env", Path("/home/kali/keeygcn/.env")):
+    for path in (Path.cwd() / ".env", HOME / "keeygcn" / ".env"):
         for key, value in read_env(path).items():
             os.environ.setdefault(key, value)
 
@@ -225,14 +228,14 @@ def dsh_turn(message: str, state: dict, model: str, path: Path) -> str:
     ]
     patch_path = path.with_name("model.patch.yml")
     patch_path.write_text(json.dumps(patch), encoding="utf-8")
-    argv = ["/home/kali/dsh/node_modules/.bin/dsh", "--profile", "headless", "--patch", str(patch_path), "--json"]
+    argv = [DSH_BIN, "--profile", "headless", "--patch", str(patch_path), "--json"]
     if state.get("backend_session"):
         argv += ["--session-id", state["backend_session"]]
     argv += ["--", message]
     last_text = ""
     errors = []
     diagnostics = deque(maxlen=12)
-    with subprocess.Popen(argv, cwd="/home/kali/dsh", stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8") as process:
+    with subprocess.Popen(argv, cwd=str(DSH_INSTALL_DIR), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8") as process:
         for line in process.stdout:
             try:
                 event = json.loads(line)

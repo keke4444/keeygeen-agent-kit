@@ -7,7 +7,7 @@ from pathlib import Path
 import sys
 import threading
 
-ROOT = Path('/home/kali/.dsh/keeygeen-native')
+ROOT = Path(os.environ.get('KEEYGEEN_NATIVE_ROOT', Path.home() / '.dsh' / 'keeygeen-native'))
 DEPS = ROOT / 'deps' / 'pa-rag-v1'
 MODEL = ROOT / 'models' / 'all-MiniLM-L6-v2'
 _LOCK = threading.Lock()

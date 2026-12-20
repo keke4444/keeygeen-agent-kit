@@ -36,7 +36,7 @@ tool('team_open', 'Open a new security-research team and its root coordinator ta
     objective: { type: 'string', description: 'Overall research goal and acceptance boundary' },
     name: { type: 'string', description: 'Short team name' },
     preset: { type: 'string', enum: PRESETS, description: 'Research preset: ctf, pentest, both, general' },
-    adapter: { type: 'string', description: 'Host adapter id (dsh, claude, codex, opencode, zcode, hermes, ...)' },
+    adapter: { type: 'string', description: 'Host adapter id (dsh, claude, codex, opencode, zcode, hermes, pi, ...)' },
     maxConcurrent: { type: 'integer', description: 'Maximum simultaneous running child tasks (default 4)' },
     maxDepth: { type: 'integer', description: 'Maximum parent-to-child depth (default 3)' },
   },
@@ -49,7 +49,7 @@ tool('team_status', 'Return team state, root task, capacity, unresolved task ids
   required: ['teamId'],
 }, async (a) => runtime.status(a.teamId));
 
-tool('team_dispatch', 'Dispatch 1-32 child tasks from a parent/coordinator task. Each assignment is a task contract: key, prompt, acceptance[], executor, context (fresh|fork), dependsOn[], optional metadata. Independent tasks can run in parallel; dependencies wait until accepted. For external workers use executor claude, codex, opencode or hermes and then call team_run.', {
+tool('team_dispatch', 'Dispatch 1-32 child tasks from a parent/coordinator task. Each assignment is a task contract: key, prompt, acceptance[], executor, context (fresh|fork), dependsOn[], optional metadata. Independent tasks can run in parallel; dependencies wait until accepted. For external workers use executor claude, codex, opencode, hermes or pi and then call team_run.', {
   type: 'object',
   properties: {
     parentId: { type: 'string' },
@@ -145,11 +145,11 @@ tool('team_finalize', 'Finalize the team after all child tasks are resolved. Blo
   required: ['teamId', 'summary'],
 }, async (a) => runtime.finalize(a.teamId, a));
 
-tool('team_run', 'Claim a queued/rework task and execute it through an external agent adapter, then automatically submit its result to the parent inbox. Supported executors: claude (claude -p stream-json), codex (codex exec --json, fork via codex exec fork), opencode (opencode run --format json), hermes (hermes chat -q -Q, session id from stderr). Blocks until the external agent exits or times out; multiple calls can run concurrently.', {
+tool('team_run', 'Claim a queued/rework task and execute it through an external agent adapter, then automatically submit its result to the parent inbox. Supported executors: claude (claude -p stream-json, prompt on stdin), codex (codex exec --json, fork via codex exec fork, prompt on stdin), opencode (opencode run --format json, prompt on stdin), hermes (hermes chat --query-file - -Q, prompt on stdin, session id from stderr), pi (pi --mode json, prompt on stdin, JSONL session id + final message). Blocks until the external agent exits or times out; multiple calls can run concurrently.', {
   type: 'object',
   properties: {
     taskId: { type: 'string' },
-    executor: { type: 'string', enum: ['claude', 'codex', 'opencode', 'hermes'] },
+    executor: { type: 'string', enum: Object.keys(EXTERNAL_EXECUTORS) },
     cwd: { type: 'string' }, timeoutMs: { type: 'integer' }, model: { type: 'string' },
     agent: { type: 'string', description: 'OpenCode/Claude agent profile name' },
     sandbox: { type: 'string', description: 'Codex sandbox: read-only | workspace-write | danger-full-access' },
@@ -165,7 +165,7 @@ tool('team_run', 'Claim a queued/rework task and execute it through an external 
 tool('team_run_next', 'Pick the next dependency-ready queued task for an external executor (or any external executor when omitted) and run it with team_run semantics.', {
   type: 'object',
   properties: {
-    executor: { type: 'string', enum: ['claude', 'codex', 'opencode', 'hermes'] },
+    executor: { type: 'string', enum: Object.keys(EXTERNAL_EXECUTORS) },
     cwd: { type: 'string' }, timeoutMs: { type: 'integer' }, model: { type: 'string' },
     autoApprove: { type: 'boolean' }, worktree: { type: 'boolean' },
   },
@@ -192,7 +192,7 @@ async function handle(msg) {
       protocolVersion: ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05'].includes(msg.params?.protocolVersion) ? msg.params.protocolVersion : '2025-03-26',
       capabilities: { tools: { listChanged: false } },
       serverInfo: { name: 'purge-orchestration', version: SERVER_VERSION },
-      instructions: 'Portable parent/child orchestration for security research. Open a team with team_open, dispatch task contracts with team_dispatch. For external agents set executor to claude, codex, opencode or hermes and call team_run (or team_run_next) to claim, launch that host real CLI and submit the result automatically. For host-native children, follow your host adapter (DSH subagent/subagent_fork, Claude Code Task/Agent, OpenCode subagent, Hermes delegate_task); the child calls team_claim, team_complete and reads team_inbox. Coordinators read team_inbox, review with team_review (accept/rework) and close with team_finalize. Results without reproducible evidence stay unverified. team_send is for ancestor/descendant messages; team_cancel applies scope changes.',
+      instructions: 'Portable parent/child orchestration for security research. Open a team with team_open, dispatch task contracts with team_dispatch. For external agents set executor to claude, codex, opencode, hermes or pi and call team_run (or team_run_next) to claim, launch that host real CLI and submit the result automatically. Prompts are delivered on stdin for external executors. For host-native children, follow your host adapter (DSH subagent/subagent_fork, Claude Code Task/Agent, OpenCode subagent, Hermes delegate_task); the child calls team_claim, team_complete and reads team_inbox. Coordinators read team_inbox, review with team_review (accept/rework) and close with team_finalize. Results without an independently verified artifact stay unverified. team_send is for ancestor/descendant messages; team_cancel applies scope changes.',
     });
   }
   if (msg.method === 'ping') return ok({});

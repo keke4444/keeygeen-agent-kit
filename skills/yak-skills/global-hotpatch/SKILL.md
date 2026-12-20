@@ -100,7 +100,7 @@ Exactly as with MITM/Fuzzer — register the hooks, then guard with `if YAK_MAIN
 ## 5. Verification
 
 ```bash
-cd /Users/v1ll4n/Projects/yaklang
+cd /path/to/yaklang
 go run common/yak/cmd/yak.go skills/global-hotpatch/examples/advanced-challenge-sign.yak
 
 # same execution path as Yakit gRPC (global pipeline order: beforeRequest -> hijack -> afterRequest):

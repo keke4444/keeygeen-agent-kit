@@ -137,7 +137,7 @@ These were found by actually running the code; AI-written Yaklang trips over the
 ## 6. Verification
 
 ```bash
-cd /Users/v1ll4n/Projects/yaklang
+cd /path/to/yaklang
 go run common/yak/cmd/yak.go skills/yaklang-syntax/examples/syntax-tour.yak
 go run common/yak/cmd/yak.go skills/yaklang-syntax/examples/error-handling.yak
 ```

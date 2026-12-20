@@ -28,7 +28,7 @@ description: >-
 ## 1. Run scripts with the source engine (the go run workflow)
 
 ```bash
-cd /Users/v1ll4n/Projects/yaklang
+cd /path/to/yaklang
 # run any .yak (with the newest engine capabilities)
 go run common/yak/cmd/yak.go path/to/script.yak
 
@@ -98,7 +98,7 @@ Example: [examples/codec-rot13.yak](examples/codec-rot13.yak); for programming a
 When a hook behaves differently from what you expect, or you are unsure of a hook's signature/semantics, reading the source is fastest:
 
 ```bash
-cd /Users/v1ll4n/Projects/yaklang
+cd /path/to/yaklang
 
 # 1) look up hook signatures and how they are called (MITM/global both live here)
 grep -n "CallHijackRequest\|CallHijackResponseEx\|hijackSaveHTTPFlow\|MirrorHTTPFlow" \

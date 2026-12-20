@@ -1,6 +1,7 @@
 import {SettingsStore} from './settings.mjs';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import {LlmError} from '@deepseek-ai/dsh-llm';
 import {CoordinatorModels,latestSelection,billingBlocked} from './routing.mjs';
@@ -17,6 +18,14 @@ import {ResourceLedger} from './resources.mjs';
 import {verifyChallenge} from './benchmark.mjs';
 
 export const inject=['llm','agents','sessions','systemPrompt','agentDefaultModel','tools','agentPresets','permissionPresets','sessionController'];
+const HOME=process.env.HOME||process.env.USERPROFILE||os.homedir();
+const expandHome=value=>{const s=String(value||'');if(s==='~')return HOME;if(s.startsWith('~/')||s.startsWith('~\\'))return path.join(HOME,s.slice(2));return s;};
+const BACKEND_PYTHONS={
+  keeygeen:process.env.KEEYGEEN_PYTHON||path.join(HOME,'keeygcn','.venv','bin','python'),
+  pentestgpt:process.env.PENTESTGPT_PYTHON||path.join(HOME,'PentestGPT','pentestgpt_agent','.venv','bin','python'),
+  pentestagent:process.env.PENTESTAGENT_PYTHON||path.join(HOME,'pentestagent','venv','bin','python'),
+};
+const DEFAULT_WORKDIR=process.env.KEEYGEEN_WORKDIR||path.join(HOME,'keeygcn');
 const PROVIDER='keeygeen-native';
 const COORD='keeygeen-pentest';
 const COORD_PRESETS=new Set([COORD]);
@@ -26,7 +35,7 @@ const str={type:'string'};
 const json=x=>JSON.stringify(x,null,2);
 function preset(session){return session?.snapshotEvents().filter(e=>e.type==='agent-preset/selected').at(-1)?.data?.agentPreset||session?.header.agentPreset||'';}
 export async function apply(ctx,config={}) {
-  const directory=config.directory||path.join(process.env.DSH_HOME||path.join(process.env.HOME,'.dsh'),'keeygeen-native');
+  const directory=config.directory?expandHome(config.directory):path.join(process.env.DSH_HOME||path.join(HOME,'.dsh'),'keeygeen-native');
   const settings=new SettingsStore(directory,{defaults:config.defaults});await settings.init();
   const runtime=new NativeRuntime({directory,workerFactory:config.workerFactory,maxConcurrent:config.maxConcurrent||3,maxChildDepth:config.maxChildDepth||3,maxActiveChildren:config.maxActiveChildren||8,settingsProvider:(backend,owner)=>settings.getForSession(backend,owner)});
   const contracts=new TaskContracts({directory});
@@ -36,7 +45,7 @@ export async function apply(ctx,config={}) {
     finalizeGuard:agent=>workforce?workforce.finalizeReport(agent.id):{ok:true}});
   const backendHealthy=backend=>{
     if(backend==='dsh')return !!ctx.get?.('subagents')?.startActivation;
-    const executable={keeygeen:'/home/kali/keeygcn/.venv/bin/python',pentestgpt:'/home/kali/PentestGPT/pentestgpt_agent/.venv/bin/python',pentestagent:'/home/kali/pentestagent/venv/bin/python'}[backend];
+    const executable=BACKEND_PYTHONS[backend];
     return !executable||fs.existsSync(executable);
   };
   workforce=new Workforce({ctx,runtime,cycles,directory,resources,maxConcurrent:config.workforceMaxConcurrent||runtime.maxConcurrent,
@@ -139,7 +148,7 @@ export async function apply(ctx,config={}) {
     const mode=ctx.permissionPresets.current(s),spec=ctx.permissionPresets.resolve(mode);
     if(spec.sandbox!=='danger-full-access'||spec.approval!=='never')throw new Error('原生后端暂不支持 DSH 的受限沙箱或逐项审批；请使用明确选择完全权限的会话。当前请求未启动 worker。');
   }
-  function cwd(agent){return agent.session.header.cwd||'/home/kali/keeygcn';}
+  function cwd(agent){return agent.session.header.cwd||DEFAULT_WORKDIR;}
   function owner(exec){if(!exec.agent?.id)throw new Error('缺少真实 DSH 会话身份');return String(exec.agent.id);}
   function tool(name,description,parameters,execute,timeoutMs=130000){
     return {name,description,parameters,timeoutMs,output:{schema:{type:'object'},render:(_a,v)=>[{type:'text',text:json(v)}]},execute:(args,exec)=>{if(['native_agents_dispatch','native_agents_send','native_agents_steer'].includes(name))requireNativeAccess(exec.agent.session);return execute(args,exec);}};
@@ -266,7 +275,7 @@ export async function apply(ctx,config={}) {
       if(!ctx.sessions.get(id)){const resolved=await ctx.sessionController.resolveAgent(id);if(resolved.error)throw resolved.error;}
       session(id);
       let value;
-      if(a.action==='settings'){value={...settings.list(id),runtime:BACKENDS.map(backend=>({backend,activeRuns:runtime.list(id).filter(r=>r.backend===backend&&!TERMINAL.has(r.status)).length,installed:fs.existsSync({keeygeen:'/home/kali/keeygcn/.venv/bin/python',pentestgpt:'/home/kali/PentestGPT/pentestgpt_agent/.venv/bin/python',pentestagent:'/home/kali/pentestagent/venv/bin/python'}[backend])}))};}
+      if(a.action==='settings'){value={...settings.list(id),runtime:BACKENDS.map(backend=>({backend,activeRuns:runtime.list(id).filter(r=>r.backend===backend&&!TERMINAL.has(r.status)).length,installed:fs.existsSync(BACKEND_PYTHONS[backend])}))};}
       else if(a.action==='saveSettings'){requireNativeAccess(session(id));value=settings.saveForSession(id,a.backend,a.values||{});}
       else if(a.action==='models'){requireNativeAccess(session(id));value=await settings.models(a.backend,a.values||{});}
       else if(a.action==='savePrompt'){requireNativeAccess(session(id));value=settings.savePrompt(a.values||{});}

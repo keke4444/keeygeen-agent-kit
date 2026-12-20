@@ -1,9 +1,16 @@
 """Idempotent installation; no model secrets are read or changed."""
 import argparse,datetime,json,os,pathlib,shutil,ctypes.util,hashlib,subprocess
 ROOT=pathlib.Path(__file__).resolve().parent
-PROFILE=pathlib.Path('/home/kali/.dsh/profiles/web')
+HOME=pathlib.Path.home()
+DSH_HOME=pathlib.Path(os.environ.get('DSH_HOME',str(HOME/'.dsh')))
+PROFILE=DSH_HOME/'profiles'/'web'
+KEEYGEEN_HOME=pathlib.Path(os.environ.get('KEEYGEEN_HOME',str(HOME/'keeygcn')))
+WORKBENCH_ROOT=pathlib.Path(os.environ.get('KEEYGEEN_WORKBENCH_ROOT','/opt/keeygeen-cli/src/keeygeen_workbench'))
 STAMP=datetime.datetime.now().strftime('%Y%m%d-%H%M%S')
 BACKUP=ROOT/'backups'/STAMP
+def runtime_user():
+ import pwd
+ return os.environ.get('PURGE_RUNTIME_USER') or pwd.getpwuid(os.getuid()).pw_name
 def save(path,data):
  if path.exists() and path.read_bytes()==data:return
  if path.exists():
@@ -24,7 +31,7 @@ def restore_opencl():
  subprocess.run(['dpkg','-i',str(package)],check=True,timeout=60)
  if not ctypes.util.find_library('OpenCL'):raise RuntimeError('OpenCL loader still unavailable')
 def restore_tool_packages():
- python=pathlib.Path('/home/kali/keeygcn/.tool-venv/bin/python')
+ python=pathlib.Path(os.environ.get('PURGE_RUNTIME_PYTHON',str(KEEYGEEN_HOME/'.tool-venv/bin/python')))
  probe=[str(python),'-c','import olefile,msoffcrypto']
  if subprocess.run(probe,capture_output=True).returncode==0:return
  wheels=[]
@@ -38,7 +45,7 @@ def restore_tool_packages():
 def restore_tool_install_access():
  # Container-only execution identity; no host sudo policy or plaintext password.
  target=pathlib.Path('/etc/sudoers.d/90-keeygeen-tool-install')
- content=b'kali ALL=(ALL:ALL) NOPASSWD: ALL\n'
+ content=(runtime_user()+' ALL=(ALL:ALL) NOPASSWD: ALL\n').encode()
  if target.exists() and target.read_bytes()==content:return
  check=ROOT/'.sudoers-check'
  try:
@@ -52,9 +59,9 @@ def runtime():
  restore_opencl()
  restore_tool_packages()
  mapping={'native_inbox.py':'native_inbox.py','native_protocols.py':'native_protocols.py','native_worker_launcher.py':'native_worker_launcher.py','ctf_tool_transport.py':'ctf_tool_transport.py','chat.py':'drivers/chat.py','native_control.py':'native_control.py','native_ctf.py':'native_ctf.py','native_rag.py':'native_rag.py','pentestgpt_tools.py':'drivers/pentestgpt_tools.py','native_settings.py':'native_settings.py','workbench_worker.py':'workbench_worker.py','stream_visibility.py':'stream_visibility.py'}
- for name,target in mapping.items():save(pathlib.Path('/opt/keeygeen-cli/src/keeygeen_workbench')/target,(ROOT/'runtime-patches'/name).read_bytes())
+ for name,target in mapping.items():save(WORKBENCH_ROOT/target,(ROOT/'runtime-patches'/name).read_bytes())
  for source in (ROOT/'core-patches').glob('tools/*.py'):
-  save(pathlib.Path('/home/kali/keeygcn/ctfagent')/source.relative_to(ROOT/'core-patches'),source.read_bytes())
+  save(KEEYGEEN_HOME/'ctfagent'/source.relative_to(ROOT/'core-patches'),source.read_bytes())
 
 def cleanup_retired_presets(content):
  import re
@@ -88,9 +95,9 @@ def main():
   save(patch,content.encode())
  save(patch,content.encode())
  (ROOT/'.enabled').write_text('enabled\n')
- # Profile and plugin belong to kali; only touched paths, no recursive home chown.
+ # Profile and plugin belong to the runtime user; only touched paths, no recursive home chown.
  import pwd
- uid=pwd.getpwnam('kali').pw_uid
+ uid=pwd.getpwnam(runtime_user()).pw_uid
  for f in [package,patch,ROOT/'.enabled']:os.chown(f,uid,uid)
  print('backup',str(BACKUP))
 if __name__=='__main__':main()

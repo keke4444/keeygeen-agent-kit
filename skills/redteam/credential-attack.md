@@ -124,7 +124,7 @@ john --show hashes.txt
 ## 3. Credential reuse (far faster than brute force; do it first)
 
 After getting any credential pair, **try it laterally first** instead of rushing to crack the next one:
-1. `credential_list` to see existing credentials (username/password/source);
+1. `credential_list` to see existing credentials (username/source; secrets are masked in list responses);
 2. Try the same password on: other instances of the same product, the admin side of other assets, SSH/RDP/SMB/databases, VPN/bastion/ops platforms;
 3. Use the username pattern (`first.last`, employee number, email prefix) with the known password against other accounts on the same system;
 4. Reuse hashes directly: PtH / Pass-the-Key (skill `lateral-movement`).

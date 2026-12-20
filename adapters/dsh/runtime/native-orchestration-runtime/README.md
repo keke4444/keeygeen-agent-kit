@@ -86,7 +86,7 @@ node --test *.test.mjs
 python3 -m unittest test_native_bridge.py test_install_recovery.py
 ```
 
-插件路径：`/home/kali/dsh/local-plugins/keeygeen-native-runtime`。运行记录：`/home/kali/.dsh/keeygeen-native`。安装器 `--runtime-only` 恢复 `/opt/keeygeen-cli` 的 Python 覆盖及容器 sudo 配置，已有 entrypoint 会在启动时调用它。更换 Host 模块后需重启 keeydsh-web。
+插件路径：`$HOME/dsh/local-plugins/keeygeen-native-runtime`。运行记录：`$HOME/.dsh/keeygeen-native`。安装器 `--runtime-only` 恢复 `/opt/keeygeen-cli` 的 Python 覆盖及容器 sudo 配置，已有 entrypoint 会在启动时调用它。更换 Host 模块后需重启 keeydsh-web。
 
 部署前检查主会话与原生 run；只为已授权的仍在运行任务写一次性恢复计划。过去已结束的评测不会自动重启。回滚使用部署清单对应的备份文件恢复插件和 Python 目标，再重启服务；状态和旧产物保留。
 
@@ -100,6 +100,6 @@ python3 -m unittest test_native_bridge.py test_install_recovery.py
 
 CTF、PentestGPT、PentestAgent 的直接对话预设及直连模型适配器已退役，不再注册 native_agent_run，也不再拦截对话模型去调用直连适配器。三个执行后端仍可由两个协作模式通过 native_agents_dispatch 调用。后端配置面板、实例管理、历史记录与产物保留。
 
-共享 RAG 保留在 /home/kali/keeygcn/data/rag-shared，知识源、索引和已有工具不受预设清理影响。
+共享 RAG 保留在 `$HOME/keeygcn/data/rag-shared`，知识源、索引和已有工具不受预设清理影响。
 
 旧直接会话通过追加 agent-preset/selected 事件迁到协作模式；原始日志已备份，正文保留。不要把备份目录作为插件源重新加载。默认新建模式为多 Agent 协作。

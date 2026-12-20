@@ -1,12 +1,14 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 const read=name=>fs.readFileSync(new URL(name,import.meta.url),'utf8');
 test('coordination presets are declared once, in the web profile',()=>{
  const entries=JSON.parse(read('./cordis.patch.yml'));
  const ids=entries.flatMap(e=>e.insert||[]).filter(x=>x.name==='@deepseek-ai/dsh-agent-preset').map(x=>x.config.id).sort();
  assert.deepEqual(ids,[]);
- const profile=fs.readFileSync('/home/kali/.dsh/profiles/web/cordis.patch.yml','utf8');
+ const profile=fs.readFileSync(path.join(process.env.DSH_HOME||path.join(os.homedir(),'.dsh'),'profiles','web','cordis.patch.yml'),'utf8');
  assert.match(profile,/id: keeygeen-pentest\n/);
  assert.match(profile,/name: 【KeeYGeeN】全自动综合渗透/);
  assert.doesNotMatch(profile,/id: keeygeen-pentest-ops/);

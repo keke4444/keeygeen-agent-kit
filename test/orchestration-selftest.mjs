@@ -7,6 +7,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import crypto from 'node:crypto';
 import { EventEmitter } from 'node:events';
 import { PassThrough } from 'node:stream';
 import { spawnSync } from 'node:child_process';
@@ -19,11 +20,20 @@ import {
   buildInvocation, runInvocation, parseExecutorOutput, parseHermesChatOutput,
   EXTERNAL_EXECUTORS, probeExecutors, runTask, runNext,
 } from '../orchestration/index.mjs';
+import { installPiSystemPrompt, uninstallPiSystemPrompt, piExtensionFile } from '../adapters/pi.mjs';
+import { acquireFileLockSync, releaseFileLockSync } from '../data/file-lock.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const CLI = path.join(ROOT, 'cli', 'purge.mjs');
 const MCP = path.join(ROOT, 'orchestration', 'mcp-server.mjs');
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'purge-orchestration-selftest-'));
+
+function makeArtifact(dir, name, content) {
+  fs.mkdirSync(dir, { recursive: true });
+  const file = path.join(dir, name);
+  fs.writeFileSync(file, content, 'utf8');
+  return { path: file, sha256: crypto.createHash('sha256').update(content, 'utf8').digest('hex') };
+}
 
 let pass = 0, fail = 0;
 const bad = [];
@@ -73,6 +83,37 @@ await t('Output guard rejects empty text, short text and raw tool-call output', 
 await t('Secret-bearing strings are redacted from task errors and messages', () => {
   const s = redactSecrets('Authorization: Bearer abcdef1234567890 token=supersecret sk-abcdefghijklmnopqrstuvwx');
   assert(!s.includes('abcdef1234567890') && !s.includes('supersecret') && !s.includes('sk-abcdefghijklmnopqrstuvwx'));
+});
+
+console.log('\n=== 1b. File lock ownership ===');
+await t('Dead-owner locks are recovered, live-owner locks are not stolen, and release checks ownership', () => {
+  const lockRoot = path.join(TMP, 'locks');
+  fs.mkdirSync(lockRoot, { recursive: true });
+  const deadLock = path.join(lockRoot, 'dead.lock');
+  fs.writeFileSync(deadLock, JSON.stringify({ pid: 999999, token: 'dead-owner', at: Date.now() }), { mode: 0o600 });
+  const old = new Date(Date.now() - 10000);
+  fs.utimesSync(deadLock, old, old);
+  const recovered = acquireFileLockSync(deadLock, { staleMs: 1000, timeoutMs: 2000 });
+  assert(fs.existsSync(deadLock), 'recovered lock file missing while held');
+  releaseFileLockSync(recovered);
+  assert(!fs.existsSync(deadLock), 'recovered lock not released');
+
+  const liveLock = path.join(lockRoot, 'live.lock');
+  fs.writeFileSync(liveLock, JSON.stringify({ pid: process.pid, token: 'live-owner', at: Date.now() }), { mode: 0o600 });
+  fs.utimesSync(liveLock, old, old);
+  let timedOut = false;
+  try { acquireFileLockSync(liveLock, { staleMs: 1000, timeoutMs: 1000 }); }
+  catch (e) { timedOut = /timeout/i.test(e.message); }
+  assert(timedOut, 'live owner lock was stolen instead of timing out');
+  assert(fs.existsSync(liveLock) && JSON.parse(fs.readFileSync(liveLock, 'utf8')).token === 'live-owner', 'live lock was modified');
+  fs.unlinkSync(liveLock);
+
+  const owned = acquireFileLockSync(path.join(lockRoot, 'owned.lock'), { staleMs: 1000, timeoutMs: 1000 });
+  fs.unlinkSync(owned.file);
+  fs.writeFileSync(owned.file, JSON.stringify({ pid: process.pid, token: 'new-owner', at: Date.now() }), { mode: 0o600 });
+  releaseFileLockSync(owned);
+  assert(fs.existsSync(owned.file) && JSON.parse(fs.readFileSync(owned.file, 'utf8')).token === 'new-owner', 'release removed a replacement owner lock');
+  fs.unlinkSync(owned.file);
 });
 
 console.log('\n=== 2. Task board lifecycle ===');
@@ -129,11 +170,12 @@ await t('Child claim, complete with evidence, parent inbox and accept -> verifie
   throwsCode(() => rt.complete(taskRecon.id, { workerId: 'wrong-worker', summary: 'A complete report with evidence.\nevidence:x' }), 'WORKER_MISMATCH');
   throwsCode(() => rt.complete(taskRecon.id, { workerId: taskRecon.id, summary: '' }));
   throwsCode(() => rt.complete(taskRecon.id, { workerId: taskRecon.id, summary: '{"name":"tool","arguments":{}}' }), 'INVALID_OUTPUT');
+  const reconArtifact = makeArtifact(path.join(TMP, 'board-artifacts'), 'assets.md', '# Asset inventory\n10.0.0.5: 80/tcp, 443/tcp\n');
   reconResult = rt.complete(taskRecon.id, {
     workerId: taskRecon.id,
     summary: 'Recon complete: one lab host and two endpoints recorded with provenance.\nevidence:assets.md#provenance',
     evidence: ['assets.md#provenance'],
-    artifacts: [{ path: 'assets.md', sha256: 'b'.repeat(64) }],
+    artifacts: [reconArtifact],
   });
   eq(reconResult.status, 'awaiting_review'); eq(reconResult.result.verified, true);
   const inbox = rt.inbox(rootId);
@@ -147,11 +189,21 @@ await t('Child claim, complete with evidence, parent inbox and accept -> verifie
   eq(accepted.status, 'verified_success');
   eq(rt.nextWork().map((x) => x.id), [taskVerify.id], 'dependent task becomes claimable after accept');
 });
-await t('Review without reproducible evidence stays accepted (unverified), not verified_success', () => {
+await t('Review without independently verified artifacts stays accepted (unverified), not verified_success', () => {
   const t2 = rt.dispatch(rootId, { assignments: [{ key: 'note', prompt: 'Quick note task', acceptance: ['note delivered'] }] }).tasks[0];
   rt.claim(t2.id, { taskId: t2.id });
-  const c = rt.complete(t2.id, { workerId: t2.id, summary: 'Completed a quick note task without attached evidence.' });
+  const invented = path.join(TMP, 'invented-artifact.md');
+  const c = rt.complete(t2.id, {
+    workerId: t2.id,
+    summary: `Completed a quick note task with self-reported claims.\nevidence:self-reported-ref\nplatform:{"correct":true,"score":100}\nartifact:${invented} sha256:${'e'.repeat(64)}`,
+    evidence: ['self-reported-ref'],
+    artifacts: [{ path: invented, sha256: 'e'.repeat(64) }],
+  });
   eq(c.result.verified, false);
+  eq(c.result.artifacts[0].verification, 'file_missing');
+  eq(c.result.evidence[0].verifiedByOrchestrator, false);
+  eq(c.result.signals.platformReceipts[0].verification.valid, true);
+  eq(c.result.signals.platformReceipts[0].verifiedByOrchestrator, false);
   const r = rt.review(t2.id, { reviewerId: rootId, disposition: 'accept', note: 'seen' });
   eq(r.status, 'accepted');
 });
@@ -167,7 +219,12 @@ await t('Rework notice reaches child inbox and same task can be reclaimed and ve
   throwsCode(() => rt.review(taskVerify.id, { reviewerId: taskVerify.id, disposition: 'accept' }), 'FORBIDDEN_REVIEWER');
   const re = rt.claim(taskVerify.id, { taskId: taskVerify.id });
   eq(re.status, 'running'); eq(re.attempt, 2);
-  rt.complete(taskVerify.id, { workerId: taskVerify.id, summary: 'Finding verified twice with independent requests.\nevidence:evidence-index.md#E1\nnegative:stale-cache path ruled out' });
+  const verifyArtifact = makeArtifact(path.join(TMP, 'board-artifacts'), 'evidence-index.md', '# Evidence\nE1: first request\nE2: independent second request\n');
+  rt.complete(taskVerify.id, {
+    workerId: taskVerify.id,
+    summary: 'Finding verified twice with independent requests.\nevidence:evidence-index.md#E1\nnegative:stale-cache path ruled out',
+    artifacts: [verifyArtifact],
+  });
   const acc = rt.review(taskVerify.id, { reviewerId: rootId, disposition: 'accept', note: 'rework evidence checked' });
   eq(acc.status, 'verified_success');
 });
@@ -193,12 +250,15 @@ await t('Finalize blocks on open tasks; force finalizes and records overrides', 
   assert(err.unresolved.includes(a.id));
   const forced = rt.finalize(team2.team.id, { summary: 'Forced close with explicit override', force: true });
   eq(forced.team.status, 'finalized'); assert(forced.unresolvedForced.includes(a.id));
+  eq(forced.root.status, 'accepted');
+  eq(forced.root.result.verified, false);
 });
 await t('Negative result with ruled-out branch verifies as verified_negative', () => {
   const t3 = rt.openTeam({ objective: 'Test negative branch', preset: 'ctf', maxConcurrent: 2 });
   const a = rt.dispatch(t3.team.id, { assignments: [{ key: 'neg', prompt: 'Test hypothesis', acceptance: ['ruled out or confirmed'] }] }).tasks[0];
   rt.claim(a.id, { taskId: a.id });
-  rt.complete(a.id, { workerId: a.id, summary: 'Hypothesis rejected by two reproducible tests.\nnegative:JWT alg none rejected by verifier\nartifact:notes.md sha256:' + 'c'.repeat(64) });
+  const negArtifact = makeArtifact(path.join(TMP, 'negative-artifacts'), 'notes.md', 'Negative branch notes: verifier rejected alg none.\n');
+  rt.complete(a.id, { workerId: a.id, summary: `Hypothesis rejected by two reproducible tests.\nnegative:JWT alg none rejected by verifier\nartifact:${negArtifact.path} sha256:${negArtifact.sha256}` });
   const r = rt.review(a.id, { reviewerId: t3.team.id, disposition: 'accept' });
   eq(r.status, 'verified_negative');
   eq(rt.finalize(t3.team.id, { summary: 'Negative branch documented', evidence: ['notes.md'] }).team.status, 'finalized');
@@ -249,6 +309,12 @@ await t('MCP stdio round-trip runs the full team lifecycle', () => {
   let res = r.stdout.trim().split(/\r?\n/).map((x) => JSON.parse(x));
   let byId = new Map(res.map((x) => [x.id, x]));
   eq(byId.get(2).result.tools.length, 16);
+  const mcpTools = new Map(byId.get(2).result.tools.map((t) => [t.name, t]));
+  for (const name of ['team_run', 'team_run_next']) {
+    assert(mcpTools.get(name).inputSchema.properties.executor.enum.includes('pi'), `${name} executor enum missing pi`);
+  }
+  assert(mcpTools.get('team_dispatch').inputSchema.properties.assignments.items.properties.executor.enum.includes('pi'), 'team_dispatch executor enum missing pi');
+  assert(mcpTools.get('team_run').description.includes('pi'), 'team_run description missing pi');
   const open = JSON.parse(byId.get(3).result.content[0].text);
   const rootId = open.rootId;
   const seq = [
@@ -262,11 +328,12 @@ await t('MCP stdio round-trip runs the full team lifecycle', () => {
   res = r.stdout.trim().split(/\r?\n/).map((x) => JSON.parse(x)); byId = new Map(res.map((x) => [x.id, x]));
   const dispatch = JSON.parse(byId.get(10).result.content[0].text);
   const taskId = dispatch.tasks[0].id;
+  const writeup = makeArtifact(mcpRoot, 'writeup.md', '# CTF write-up\nflag validated independently.\n');
   const seq2 = [
     { jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-03-26', capabilities: {}, clientInfo: { name: 'orch-selftest', version: '1' } } },
     { jsonrpc: '2.0', method: 'notifications/initialized' },
     { jsonrpc: '2.0', id: 20, method: 'tools/call', params: { name: 'team_claim', arguments: { workerId: taskId, taskId } } },
-    { jsonrpc: '2.0', id: 21, method: 'tools/call', params: { name: 'team_complete', arguments: { taskId, workerId: taskId, summary: 'Solved challenge and validated flag independently.\nartifact:writeup.md sha256:' + 'd'.repeat(64), artifacts: [{ path: 'writeup.md', sha256: 'd'.repeat(64) }] } } },
+    { jsonrpc: '2.0', id: 21, method: 'tools/call', params: { name: 'team_complete', arguments: { taskId, workerId: taskId, summary: `Solved challenge and validated flag independently.\nartifact:${writeup.path} sha256:${writeup.sha256}`, artifacts: [writeup] } } },
     { jsonrpc: '2.0', id: 22, method: 'tools/call', params: { name: 'team_inbox', arguments: { ownerId: rootId } } },
     { jsonrpc: '2.0', id: 23, method: 'tools/call', params: { name: 'team_review', arguments: { taskId, reviewerId: rootId, disposition: 'accept' } } },
     { jsonrpc: '2.0', id: 24, method: 'tools/call', params: { name: 'team_finalize', arguments: { teamId: rootId, summary: 'CTF ready', evidence: ['writeup.md'] } } },
@@ -344,24 +411,30 @@ await t('Invocation builders emit real CLI flags and stdin for the five portable
   const opencode = buildInvocation('opencode', { ...base, executor: 'opencode' }, { cwd: exCwd, agent: 'purge-pentest', model: 'provider/model' });
   assert(opencode.args.slice(0, 3).join(' ') === 'run --format json');
   assert(opencode.args.includes('--auto') && opencode.args.includes('--agent') && opencode.args.includes('purge-pentest'));
-  assert(opencode.args.at(-2) === '--' && opencode.args.at(-1) === base.prompt);
+  eq(opencode.stdin, base.prompt);
+  assert(!opencode.args.includes(base.prompt), 'opencode prompt must not appear in argv');
   const opencodeFork = buildInvocation('opencode', { ...base, executor: 'opencode', context: 'fork' }, { cwd: exCwd, parentSessionId: 'ses-parent-1' });
   assert(opencodeFork.args.includes('--session') && opencodeFork.args.includes('ses-parent-1') && opencodeFork.args.includes('--fork'));
 
   const hermes = buildInvocation('hermes', { ...base, executor: 'hermes' }, { cwd: exCwd, model: 'anthropic/claude-sonnet-4' });
-  assert(hermes.args.slice(0, 2).join(' ') === 'chat -q');
+  assert(hermes.args.slice(0, 3).join(' ') === 'chat --query-file -');
   assert(hermes.args.includes('-Q') && hermes.args.includes('--yolo') && hermes.args.includes('-m'));
+  eq(hermes.stdin, base.prompt);
+  assert(!hermes.args.includes(base.prompt), 'hermes prompt must not appear in argv');
   const hermesResume = buildInvocation('hermes', { ...base, executor: 'hermes', context: 'fork' }, { cwd: exCwd, parentSessionId: '20261220_abc', worktree: true });
   assert(hermesResume.args.includes('--resume') && hermesResume.args.includes('20261220_abc') && hermesResume.args.includes('--worktree'));
   const hermesOne = buildInvocation('hermes', { ...base, executor: 'hermes' }, { cwd: exCwd, oneshot: true });
-  assert(hermesOne.args.includes('-z') && !hermesOne.args.includes('--yolo'));
+  assert(hermesOne.args.includes('--oneshot') && !hermesOne.args.includes('--yolo') && !hermesOne.args.includes('-z'));
+  eq(hermesOne.stdin, base.prompt);
+  assert(!hermesOne.args.includes(base.prompt), 'hermes oneshot prompt must not appear in argv');
 
   const pi = buildInvocation('pi', { ...base, executor: 'pi' }, { cwd: exCwd, model: 'anthropic/claude-sonnet-4', provider: 'anthropic', thinking: 'high' });
   eq(pi.kind, 'spawn'); eq(pi.parse, 'pi-json');
   assert(pi.args.slice(0, 2).join(' ') === '--mode json');
   assert(pi.args.includes('--model') && pi.args.includes('anthropic/claude-sonnet-4'));
   assert(pi.args.includes('--provider') && pi.args.includes('--thinking') && pi.args.includes('high'));
-  assert(pi.args.at(-2) === '--' && pi.args.at(-1) === base.prompt);
+  eq(pi.stdin, base.prompt);
+  assert(!pi.args.includes(base.prompt), 'pi prompt must not appear in argv');
   const piFork = buildInvocation('pi', { ...base, executor: 'pi', context: 'fork' }, { cwd: exCwd, parentSessionId: 'pi-session-parent-1' });
   assert(piFork.args.includes('--fork') && piFork.args.includes('pi-session-parent-1'));
 
@@ -369,6 +442,22 @@ await t('Invocation builders emit real CLI flags and stdin for the five portable
   const probed = probeExecutors({});
   for (const id of ['claude', 'codex', 'opencode', 'hermes', 'pi']) assert(probed[id], `probe missing ${id}`);
   eq(Object.keys(EXTERNAL_EXECUTORS).length, 5);
+});
+
+await t('Windows .cmd/.bat executor shims run with stdin prompt and quoted args', async () => {
+  if (process.platform !== 'win32') return;
+  const dir = path.join(TMP, 'cmd-shim');
+  fs.mkdirSync(dir, { recursive: true });
+  const script = path.join(dir, 'shim.mjs');
+  fs.writeFileSync(script, "let s='';process.stdin.on('data',d=>s+=d);process.stdin.on('end',()=>console.log(JSON.stringify({args:process.argv.slice(2),stdin:s})));\n", 'utf8');
+  const shim = path.join(dir, 'shim.cmd');
+  fs.writeFileSync(shim, `@echo off\r\n"${process.execPath}" "${script}" %*\r\n`, 'utf8');
+  const inv = buildInvocation('claude', { id: 'cmd1', executor: 'claude', prompt: 'cmd shim stdin prompt', context: 'fresh', metadata: {}, cwd: exCwd }, { cwd: exCwd, bin: shim, extraArgs: ['--extra', 'hello world'] });
+  const r = await runInvocation(inv, { timeoutMs: 15000 });
+  eq(r.ok, true, r.error);
+  const parsed = JSON.parse(r.text);
+  assert(parsed.args.includes('--extra') && parsed.args.includes('hello world'), 'shim args not preserved');
+  eq(parsed.stdin, 'cmd shim stdin prompt');
 });
 
 await t('Claude stream-json run captures final result, session id, stdin and trace', async () => {
@@ -387,6 +476,28 @@ await t('Claude stream-json run captures final result, session id, stdin and tra
   eq(fake.calls[0].stdin, 'claude stdin prompt');
   assert(r.traceFile && fs.existsSync(r.traceFile), 'trace file missing');
   assert(fs.readFileSync(r.traceFile, 'utf8').includes('claude-session-9'));
+});
+
+await t('Executor traces are disabled by default; opt-in traces are redacted with private permissions', async () => {
+  const fake = fakeSpawn(() => ({
+    stdout: [
+      JSON.stringify({ type: 'result', result: 'Finished with token=super-secret-token-value', session_id: 'trace-session-1' }),
+    ].join('\n') + '\n',
+  }));
+  const inv = buildInvocation('claude', { id: 'c2', executor: 'claude', prompt: 'trace privacy prompt', context: 'fresh', metadata: {}, cwd: exCwd }, { cwd: exCwd });
+  const noTrace = await runInvocation(inv, { spawn: fake.spawn });
+  eq(noTrace.ok, true, noTrace.error);
+  eq(noTrace.traceFile, '');
+  const traceDir = path.join(TMP, 'private-traces');
+  const traced = await runInvocation(inv, { spawn: fake.spawn, traceDir });
+  eq(traced.ok, true, traced.error);
+  assert(traced.traceFile && fs.existsSync(traced.traceFile), 'opt-in trace missing');
+  const traceText = fs.readFileSync(traced.traceFile, 'utf8');
+  assert(!traceText.includes('super-secret-token-value') && traceText.includes('[REDACTED]'), 'trace did not redact secret');
+  if (process.platform !== 'win32') {
+    eq(fs.statSync(traceDir).mode & 0o777, 0o700, 'trace dir mode');
+    eq(fs.statSync(traced.traceFile).mode & 0o777, 0o600, 'trace file mode');
+  }
 });
 
 await t('Codex run reads -o file, captures thread id from JSONL and removes its temp dir', async () => {
@@ -416,11 +527,15 @@ await t('OpenCode JSON event stream, Hermes quiet chat output and Pi JSONL are p
   const ocInv = buildInvocation('opencode', { id: 'o1', executor: 'opencode', prompt: 'oc prompt', context: 'fresh', metadata: {}, cwd: exCwd }, { cwd: exCwd });
   const oc = await runInvocation(ocInv, { spawn: ocFake.spawn });
   eq(oc.ok, true, oc.error); eq(oc.text, 'OpenCode final answer'); eq(oc.sessionId, 'ses-oc-1');
+  eq(ocFake.calls[0].stdin, 'oc prompt');
+  assert(!ocFake.calls[0].args.includes('oc prompt'), 'OpenCode prompt leaked into argv');
 
   const hmFake = fakeSpawn(() => ({ stdout: 'Hermes final answer with evidence.\n', stderr: '\nsession_id: 20261220_abc123\n' }));
   const hmInv = buildInvocation('hermes', { id: 'h1', executor: 'hermes', prompt: 'hermes prompt', context: 'fresh', metadata: {}, cwd: exCwd }, { cwd: exCwd });
   const hm = await runInvocation(hmInv, { spawn: hmFake.spawn });
   eq(hm.ok, true, hm.error); eq(hm.text, 'Hermes final answer with evidence.'); eq(hm.sessionId, '20261220_abc123');
+  eq(hmFake.calls[0].stdin, 'hermes prompt');
+  assert(!hmFake.calls[0].args.includes('hermes prompt'), 'Hermes prompt leaked into argv');
   const parsed = parseHermesChatOutput('answer\n', '\nnoise\nsession_id: sid_9\n');
   eq(parsed.sessionId, 'sid_9'); eq(parsed.text, 'answer');
   const ocParsed = parseExecutorOutput('opencode-json', JSON.stringify({ type: 'result', sessionID: 's', result: 'direct result' }));
@@ -441,6 +556,8 @@ await t('OpenCode JSON event stream, Hermes quiet chat output and Pi JSONL are p
   const piInv = buildInvocation('pi', { id: 'p1', executor: 'pi', prompt: 'pi prompt', context: 'fresh', metadata: {}, cwd: exCwd }, { cwd: exCwd });
   const piRun = await runInvocation(piInv, { spawn: piFake.spawn });
   eq(piRun.ok, true, piRun.error); eq(piRun.text, 'Pi final answer with evidence.'); eq(piRun.sessionId, 'pi-session-77');
+  eq(piFake.calls[0].stdin, 'pi prompt');
+  assert(!piFake.calls[0].args.includes('pi prompt'), 'Pi prompt leaked into argv');
   const piParsed = parseExecutorOutput('pi-json', JSON.stringify({ type: 'session', id: 'sess-2' }) + '\n' + JSON.stringify({ type: 'agent_end', messages: [{ role: 'assistant', content: [{ type: 'text', text: 'direct pi result' }] }] }) + '\n');
   eq(piParsed.text, 'direct pi result'); eq(piParsed.sessionId, 'sess-2');
 });
@@ -465,9 +582,10 @@ await t('Worker bridge claims, launches, completes and reports to parent inbox (
   });
   const freshTask = dispatched.tasks.find((x) => x.key === 'fresh');
   const forkTask = dispatched.tasks.find((x) => x.key === 'forked');
+  const workerArtifact = makeArtifact(path.join(TMP, 'worker-artifacts'), 'worker-log.md', '# Worker log\nBounded task completed.\n');
   const fake = fakeSpawn(({ bin, args }) => {
     if (bin === 'claude') return {
-      stdout: JSON.stringify({ type: 'result', result: 'External Claude completed the bounded task with reproducible evidence.\nevidence:worker-log#1', session_id: args.includes('--fork-session') ? 'child-fork-session' : 'child-fresh-session' }) + '\n',
+      stdout: JSON.stringify({ type: 'result', result: `External Claude completed the bounded task with reproducible evidence.\nevidence:worker-log#1\nartifact:${workerArtifact.path} sha256:${workerArtifact.sha256}`, session_id: args.includes('--fork-session') ? 'child-fork-session' : 'child-fresh-session' }) + '\n',
     };
     return { code: 1, stderr: 'unexpected binary' };
   });
@@ -680,6 +798,30 @@ await t('Status reports installed hosts and uninstall is clean/reversible', () =
   const piSettingsAfter = JSON.parse(fs.readFileSync(path.join(fakeHome, '.pi', 'agent', 'settings.json'), 'utf8'));
   eq(piSettingsAfter.theme, 'light', 'Pi settings lost on uninstall');
   assert(piSettingsAfter.skills.includes('./my-skills') && piSettingsAfter.skills.length === 1, 'Pi skills mount not removed cleanly');
+  assert(!fs.existsSync(path.join(fakeHome, '.pi', 'agent', 'extensions', 'purge-system-prompt.js')), 'Pi system-prompt extension left after orchestration uninstall');
+  assert(!fs.existsSync(path.join(fakeHome, '.pi', 'agent', 'extensions', 'purge-system-prompt.js.owners.json')), 'Pi extension ownership residue left after uninstall');
+});
+await t('Pi system-prompt ownership is shared, removable, and scope-specific', () => {
+  const piBase = path.join(TMP, 'pi-lifecycle');
+  const piAgent = path.join(piBase, 'agent');
+  const piProject = path.join(piBase, 'project');
+  const userExt = piExtensionFile({ scope: 'user', agentDir: piAgent });
+  const projectExt = piExtensionFile({ scope: 'project', dir: piProject, agentDir: piAgent });
+  assert(userExt !== projectExt, 'user and project extension paths must differ');
+  installPiSystemPrompt({ body: 'rule body for lifecycle test', scope: 'user', agentDir: piAgent, backup: false });
+  assert(fs.existsSync(userExt), 'user extension missing after rule install');
+  installPiSystemPrompt({ body: '', scope: 'user', agentDir: piAgent, owner: 'orchestration', backup: false });
+  uninstallPiSystemPrompt({ scope: 'user', agentDir: piAgent, owner: 'orchestration', removeAppend: false, backup: false });
+  assert(fs.existsSync(userExt), 'orchestration uninstall removed extension still owned by rules');
+  assert(fs.existsSync(path.join(piAgent, 'APPEND_SYSTEM.md')), 'orchestration uninstall removed rules append fallback');
+  uninstallPiSystemPrompt({ scope: 'user', agentDir: piAgent, owner: 'rules', backup: false });
+  assert(!fs.existsSync(userExt), 'rules uninstall left shared extension behind');
+  assert(!fs.existsSync(`${userExt}.owners.json`), 'rules uninstall left ownership file behind');
+  installPiSystemPrompt({ body: 'project rule body', scope: 'project', dir: piProject, agentDir: piAgent, backup: false });
+  assert(fs.existsSync(projectExt), 'project extension missing');
+  assert(!fs.existsSync(userExt), 'project install wrote user extension');
+  uninstallPiSystemPrompt({ scope: 'project', dir: piProject, agentDir: piAgent, backup: false });
+  assert(!fs.existsSync(projectExt), 'project extension not removed');
 });
 for (const [k, v] of Object.entries(savedEnv)) { if (v === undefined) delete process.env[k]; else process.env[k] = v; }
 
@@ -700,7 +842,13 @@ await t('CLI orchestrate install + team lifecycle works against an isolated data
   const tid = JSON.parse(r.stdout).tasks[0].id;
   r = run([CLI, 'team', 'claim', tid, '--task', tid, '--root', root], env); eq(r.status, 0, r.stderr);
   const resultFile = path.join(TMP, 'cli-result.json');
-  fs.writeFileSync(resultFile, JSON.stringify({ workerId: tid, summary: 'CLI worker completed with reproducible evidence.\nevidence:cli-output.log', evidence: ['cli-output.log'] }));
+  const cliArtifact = makeArtifact(path.join(TMP, 'cli-artifacts'), 'cli-output.log', 'CLI worker completed with reproducible evidence.\n');
+  fs.writeFileSync(resultFile, JSON.stringify({
+    workerId: tid,
+    summary: `CLI worker completed with reproducible evidence.\nevidence:cli-output.log\nartifact:${cliArtifact.path} sha256:${cliArtifact.sha256}`,
+    evidence: ['cli-output.log'],
+    artifacts: [cliArtifact],
+  }));
   r = run([CLI, 'team', 'complete', tid, '--file', resultFile, '--root', root], env); eq(r.status, 0, r.stderr);
   r = run([CLI, 'team', 'inbox', open.rootId, '--root', root], env); eq(r.status, 0, r.stderr);
   assert(JSON.parse(r.stdout).events.some((e) => e.type === 'task.result'));

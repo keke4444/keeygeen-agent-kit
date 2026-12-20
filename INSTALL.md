@@ -43,7 +43,7 @@ Host-specific install targets:
 | OpenCode | `~/.config/opencode/agent/purge-ctf.md`, `~/.config/opencode/agent/purge-pentest.md`, `opencode.json` MCP entry |
 | Codex | `~/.codex/config.toml` MCP entry; external workers run through `codex exec` / `codex exec fork` |
 | Pi | `purge` / `purge-orchestration` in `~/.pi/agent/mcp.json`; `~/.pi/agent/extensions/purge-system-prompt.js`; repository `skills/` mounted in `~/.pi/agent/settings.json` `skills`; external workers run through `pi --mode json` / `--fork` |
-| Hermes | `mcp_servers.purge-orchestration` in `$HERMES_HOME/config.yaml`; external workers run through `hermes chat -q ... -Q` |
+| Hermes | `mcp_servers.purge-orchestration` in `$HERMES_HOME/config.yaml`; external workers run through `hermes chat --query-file - -Q` with the prompt on stdin |
 | DSH | `$DSH_HOME/.agent-presets/purge-{ctf,pentest}/` rendered from `adapters/dsh/presets/`; both mount `purge` and `orchestration` MCP and configure native `subagent` / `subagent_fork` / `workflow` / `ralph` |
 
 ---

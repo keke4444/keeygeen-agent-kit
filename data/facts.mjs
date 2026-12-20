@@ -14,9 +14,51 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { createHash, randomUUID } from 'node:crypto';
+import { createCipheriv, createDecipheriv, createHash, randomBytes, randomUUID } from 'node:crypto';
+import { withFileLockSync } from './file-lock.mjs';
 
 const nowIso = () => new Date().toISOString();
+const MASKED_SECRET = '[REDACTED]';
+
+function privateDir(dir) {
+  fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+  try { fs.chmodSync(dir, 0o700); } catch { /* platform may not support POSIX modes */ }
+}
+
+function atomicPrivateWrite(file, content) {
+  privateDir(path.dirname(file));
+  const tmp = `${file}.${process.pid}.${randomUUID()}.tmp`;
+  fs.writeFileSync(tmp, content, { encoding: 'utf8', mode: 0o600, flag: 'wx' });
+  try { fs.chmodSync(tmp, 0o600); } catch { /* platform may not support POSIX modes */ }
+  fs.renameSync(tmp, file);
+  try { fs.chmodSync(file, 0o600); } catch { /* platform may not support POSIX modes */ }
+}
+
+function publicSecret(value) { return value ? MASKED_SECRET : ''; }
+function publicCredential(item) { return { ...item, secret: publicSecret(item.secret) }; }
+function publicWebshell(item) { return { ...item, pass_key: publicSecret(item.pass_key) }; }
+function publicSession(item) { return { ...item, note: redactSensitiveText(item.note) }; }
+function publicEvidence(item) { return { ...item, raw: redactSensitiveText(item.raw) }; }
+function redactSensitiveText(value) {
+  return String(value || '')
+    .replace(/^(\s*(?:authorization|proxy-authorization|cookie|set-cookie|x-api-key)\s*:\s*).+$/gim, `$1${MASKED_SECRET}`)
+    .replace(/\b(password|passwd|secret|token|api[_-]?key|pass[_-]?key)\s*([:=])\s*([^\s,;&]+)/gi, `$1$2${MASKED_SECRET}`);
+}
+
+function encryptSecret(key, value) {
+  const iv = randomBytes(12);
+  const cipher = createCipheriv('aes-256-gcm', key, iv);
+  const ciphertext = Buffer.concat([cipher.update(String(value), 'utf8'), cipher.final()]);
+  return `v1:${iv.toString('base64')}:${cipher.getAuthTag().toString('base64')}:${ciphertext.toString('base64')}`;
+}
+
+function decryptSecret(key, encoded) {
+  const [version, iv, tag, ciphertext] = String(encoded || '').split(':');
+  if (version !== 'v1' || !iv || !tag || ciphertext === undefined) throw new Error('Unsupported encrypted fact secret format');
+  const decipher = createDecipheriv('aes-256-gcm', key, Buffer.from(iv, 'base64'));
+  decipher.setAuthTag(Buffer.from(tag, 'base64'));
+  return Buffer.concat([decipher.update(Buffer.from(ciphertext, 'base64')), decipher.final()]).toString('utf8');
+}
 
 /** The five attack chain stages (pure process division, no score values) */
 export const STAGES = [
@@ -72,8 +114,133 @@ export class FactStore {
   constructor(root) {
     this.root = path.resolve(root || path.join(process.cwd(), '.purge'));
     this.dir = path.join(this.root, 'engagements');
-    this._cache = new Map();
-    fs.mkdirSync(this.dir, { recursive: true });
+    this.lockFile = path.join(this.root, 'facts.lock');
+    this.keyFile = path.join(this.root, 'facts.key');
+    this._lockDepth = 0;
+    privateDir(this.root);
+    privateDir(this.dir);
+    const writes = [
+      'openEngagement', 'setActive', 'addAsset', 'addEdge', 'assessAsset', 'testAsset',
+      'addVuln', 'addVulnIdempotent', 'updateVuln', 'addCredential', 'addSession',
+      'updateAccess', 'addWebshell', 'updateWebshell', 'addTunnel', 'updateTunnel',
+      'addHttpEvidence', 'addShot', 'deleteShot', 'addAttackFile', 'addChainStep',
+    ];
+    for (const name of writes) {
+      const operation = this[name].bind(this);
+      this[name] = (...args) => {
+        if (this._lockDepth) return operation(...args);
+        return withFileLockSync(this.lockFile, () => {
+          this._lockDepth++;
+          try { return operation(...args); }
+          finally { this._lockDepth--; }
+        });
+      };
+    }
+    this._migrateLegacyFacts();
+  }
+
+  _secretKey(create = true) {
+    const supplied = process.env.PURGE_FACTS_KEY;
+    if (supplied) return createHash('sha256').update(supplied, 'utf8').digest();
+    try {
+      const key = fs.readFileSync(this.keyFile);
+      if (key.length !== 32) throw new Error(`Invalid facts encryption key: ${this.keyFile}`);
+      try { fs.chmodSync(this.keyFile, 0o600); } catch { /* platform may not support POSIX modes */ }
+      return key;
+    } catch (error) {
+      if (error.code !== 'ENOENT' || !create) throw error;
+    }
+    privateDir(this.root);
+    const key = randomBytes(32);
+    try {
+      fs.writeFileSync(this.keyFile, key, { mode: 0o600, flag: 'wx' });
+      try { fs.chmodSync(this.keyFile, 0o600); } catch { /* platform may not support POSIX modes */ }
+      return key;
+    } catch (error) {
+      if (error.code !== 'EEXIST') throw error;
+      return this._secretKey(false);
+    }
+  }
+
+  _decodeFacts(facts) {
+    const hasEncrypted = (facts.credentials || []).some((item) => item.secret_enc)
+      || (facts.webshells || []).some((item) => item.pass_key_enc)
+      || (facts.sessions || []).some((item) => item.note_enc)
+      || (facts.http_evidence || []).some((item) => item.raw_enc);
+    const key = hasEncrypted ? this._secretKey(false) : null;
+    for (const item of facts.credentials || []) {
+      if (item.secret_enc) item.secret = decryptSecret(key, item.secret_enc);
+    }
+    for (const item of facts.webshells || []) {
+      if (item.pass_key_enc) item.pass_key = decryptSecret(key, item.pass_key_enc);
+    }
+    for (const item of facts.sessions || []) {
+      if (item.note_enc) item.note = decryptSecret(key, item.note_enc);
+    }
+    for (const item of facts.http_evidence || []) {
+      if (item.raw_enc) item.raw = decryptSecret(key, item.raw_enc);
+    }
+    return facts;
+  }
+
+  _encodeFacts(facts) {
+    const copy = JSON.parse(JSON.stringify(facts));
+    const hasPlaintext = (copy.credentials || []).some((item) => typeof item.secret === 'string' && item.secret)
+      || (copy.webshells || []).some((item) => typeof item.pass_key === 'string' && item.pass_key)
+      || (copy.sessions || []).some((item) => typeof item.note === 'string' && item.note)
+      || (copy.http_evidence || []).some((item) => typeof item.raw === 'string' && item.raw);
+    const key = hasPlaintext ? this._secretKey(true) : null;
+    for (const item of copy.credentials || []) {
+      if (typeof item.secret === 'string') {
+        if (item.secret) item.secret_enc = encryptSecret(key, item.secret);
+        else delete item.secret_enc;
+        delete item.secret;
+      }
+    }
+    for (const item of copy.webshells || []) {
+      if (typeof item.pass_key === 'string') {
+        if (item.pass_key) item.pass_key_enc = encryptSecret(key, item.pass_key);
+        else delete item.pass_key_enc;
+        delete item.pass_key;
+      }
+    }
+    for (const item of copy.sessions || []) {
+      if (typeof item.note === 'string') {
+        if (item.note) item.note_enc = encryptSecret(key, item.note);
+        else delete item.note_enc;
+        delete item.note;
+      }
+    }
+    for (const item of copy.http_evidence || []) {
+      if (typeof item.raw === 'string') {
+        if (item.raw) item.raw_enc = encryptSecret(key, item.raw);
+        else delete item.raw_enc;
+        delete item.raw;
+      }
+    }
+    return copy;
+  }
+
+  _migrateLegacyFacts() {
+    withFileLockSync(this.lockFile, () => {
+      for (const entry of fs.readdirSync(this.dir, { withFileTypes: true })) {
+        if (!entry.isDirectory()) continue;
+        const file = this.factsPath(entry.name);
+        if (!fs.existsSync(file)) continue;
+        let facts;
+        try { facts = JSON.parse(fs.readFileSync(file, 'utf8')); } catch { continue; }
+        const hasPlaintext = (facts.credentials || []).some((item) => typeof item.secret === 'string' && item.secret)
+          || (facts.webshells || []).some((item) => typeof item.pass_key === 'string' && item.pass_key)
+          || (facts.sessions || []).some((item) => typeof item.note === 'string' && item.note)
+          || (facts.http_evidence || []).some((item) => typeof item.raw === 'string' && item.raw);
+        if (hasPlaintext) atomicPrivateWrite(file, JSON.stringify(this._encodeFacts(facts), null, 2) + '\n');
+        else { try { fs.chmodSync(file, 0o600); } catch { /* platform may not support POSIX modes */ } }
+        privateDir(path.dirname(file));
+      }
+      if (fs.existsSync(this.activePath())) {
+        try { fs.chmodSync(this.activePath(), 0o600); } catch { /* platform may not support POSIX modes */ }
+      }
+    });
   }
 
   // ── Engagement ──
@@ -110,8 +277,8 @@ export class FactStore {
 
   openEngagement(name, scope) {
     const id = slugify(name);
-    fs.mkdirSync(this.engDir(id), { recursive: true });
-    fs.mkdirSync(path.join(this.engDir(id), 'files'), { recursive: true });
+    privateDir(this.engDir(id));
+    privateDir(path.join(this.engDir(id), 'files'));
     let facts;
     if (fs.existsSync(this.factsPath(id))) {
       facts = this._load(id);
@@ -132,8 +299,7 @@ export class FactStore {
   }
 
   setActive(id) {
-    fs.mkdirSync(path.dirname(this.activePath()), { recursive: true });
-    fs.writeFileSync(this.activePath(), JSON.stringify({ id, at: nowIso() }, null, 2) + '\n', 'utf8');
+    atomicPrivateWrite(this.activePath(), JSON.stringify({ id, at: nowIso() }, null, 2) + '\n');
     return id;
   }
 
@@ -155,19 +321,13 @@ export class FactStore {
 
   // ── Read/write ──
   _load(id) {
-    if (this._cache.has(id)) return this._cache.get(id);
-    const f = JSON.parse(fs.readFileSync(this.factsPath(id), 'utf8'));
-    this._cache.set(id, f);
-    return f;
+    return this._decodeFacts(JSON.parse(fs.readFileSync(this.factsPath(id), 'utf8')));
   }
 
   _save(id, facts) {
     facts.engagement.updated_at = nowIso();
-    fs.mkdirSync(this.engDir(id), { recursive: true });
-    const tmp = this.factsPath(id) + '.tmp-' + process.pid;
-    fs.writeFileSync(tmp, JSON.stringify(facts, null, 2) + '\n', 'utf8');
-    fs.renameSync(tmp, this.factsPath(id));
-    this._cache.set(id, facts);
+    privateDir(this.engDir(id));
+    atomicPrivateWrite(this.factsPath(id), JSON.stringify(this._encodeFacts(facts), null, 2) + '\n');
   }
 
   // ── Assets ──
@@ -564,12 +724,12 @@ export class FactStore {
     };
     f.credentials.push(c);
     this._save(id, f);
-    return c;
+    return publicCredential(c);
   }
 
   listCredentials(id) {
     const f = this._load(id);
-    return { total: f.credentials.length, items: f.credentials };
+    return { total: f.credentials.length, items: f.credentials.map(publicCredential) };
   }
 
   addSession(id, input) {
@@ -587,12 +747,12 @@ export class FactStore {
     };
     f.sessions.push(s);
     this._save(id, f);
-    return s;
+    return publicSession(s);
   }
 
   listAccess(id) {
     const f = this._load(id);
-    const items = f.sessions.filter((s) => s.kind !== 'tunnel' && s.kind !== 'webshell');
+    const items = f.sessions.filter((s) => s.kind !== 'tunnel' && s.kind !== 'webshell').map(publicSession);
     return { total: items.length, items };
   }
 
@@ -602,7 +762,7 @@ export class FactStore {
     if (!s) throw new Error(`Session not found: ${sid}`);
     Object.assign(s, patch, { updated_at: nowIso() });
     this._save(id, f);
-    return s;
+    return publicSession(s);
   }
 
   addWebshell(id, input) {
@@ -621,12 +781,12 @@ export class FactStore {
     };
     f.webshells.push(w);
     this._save(id, f);
-    return w;
+    return publicWebshell(w);
   }
 
   listWebshells(id) {
     const f = this._load(id);
-    return { total: f.webshells.length, items: f.webshells };
+    return { total: f.webshells.length, items: f.webshells.map(publicWebshell) };
   }
 
   updateWebshell(id, wid, patch) {
@@ -635,7 +795,7 @@ export class FactStore {
     if (!w) throw new Error(`WebShell not found: ${wid}`);
     Object.assign(w, patch, { updated_at: nowIso() });
     this._save(id, f);
-    return w;
+    return publicWebshell(w);
   }
 
   addTunnel(id, input) {
@@ -682,8 +842,8 @@ export class FactStore {
   listSessions(id) {
     const f = this._load(id);
     return {
-      webshells: f.webshells, tunnels: f.tunnels,
-      credentials: f.credentials, sessions: f.sessions,
+      webshells: f.webshells.map(publicWebshell), tunnels: f.tunnels,
+      credentials: f.credentials.map(publicCredential), sessions: f.sessions.map(publicSession),
     };
   }
 
@@ -695,8 +855,8 @@ export class FactStore {
       credentials: f.credentials.length,
       access: f.sessions.filter((s) => s.kind !== 'tunnel' && s.kind !== 'webshell').length,
       items: {
-        webshells: f.webshells, tunnels: f.tunnels,
-        credentials: f.credentials, access: f.sessions,
+        webshells: f.webshells.map(publicWebshell), tunnels: f.tunnels,
+        credentials: f.credentials.map(publicCredential), access: f.sessions.map(publicSession),
       },
     };
   }
@@ -713,14 +873,14 @@ export class FactStore {
     };
     f.http_evidence.push(e);
     this._save(id, f);
-    return e;
+    return publicEvidence(e);
   }
 
   listHttpEvidence(id, filter = {}) {
     const f = this._load(id);
     let items = f.http_evidence;
     if (filter.target) items = items.filter((e) => String(e.target).includes(filter.target));
-    return { total: items.length, items };
+    return { total: items.length, items: items.map(publicEvidence) };
   }
 
   addShot(id, input) {
@@ -733,9 +893,10 @@ export class FactStore {
     const ext = path.extname(input.path) || '.png';
     const name = `shot_${randomUUID().slice(0, 8)}${ext}`;
     const destDir = path.join(this.engDir(id), 'files', 'shots');
-    fs.mkdirSync(destDir, { recursive: true });
+    privateDir(destDir);
     const dest = path.join(destDir, name);
     fs.copyFileSync(input.path, dest);
+    try { fs.chmodSync(dest, 0o600); } catch { /* platform may not support POSIX modes */ }
     const st = fs.statSync(dest);
     if (st.size === 0) { fs.unlinkSync(dest); throw new Error('Image is 0 bytes, refusing to store it'); }
     const s = {
@@ -772,9 +933,10 @@ export class FactStore {
     if (!input.content) throw new Error('attack_file.content is required');
     const target = String(input.target || 'misc').replace(/[\\/:*?"<>|]/g, '_');
     const dir = path.join(this.engDir(id), 'files', 'attack-files', target);
-    fs.mkdirSync(dir, { recursive: true });
+    privateDir(dir);
     const fp = path.join(dir, String(input.name).replace(/[\\/:*?"<>|]/g, '_'));
-    fs.writeFileSync(fp, input.content, 'utf8');
+    fs.writeFileSync(fp, input.content, { encoding: 'utf8', mode: 0o600 });
+    try { fs.chmodSync(fp, 0o600); } catch { /* platform may not support POSIX modes */ }
     const a = {
       id: `af_${randomUUID().slice(0, 8)}`,
       target, name: path.basename(fp), path: path.relative(this.engDir(id), fp),
@@ -949,7 +1111,7 @@ export class FactStore {
       L.push('## Obtained entry points');
       L.push('');
       for (const w of f.webshells) {
-        L.push(`- WebShell (${w.shell_type}): \`${w.url}\`  key \`${w.pass_key}\`${w.privilege ? '  privilege ' + w.privilege : ''}`);
+        L.push(`- WebShell (${w.shell_type}): \`${w.url}\`  key \`${publicSecret(w.pass_key)}\`${w.privilege ? '  privilege ' + w.privilege : ''}`);
       }
       for (const t of f.tunnels) {
         const legit = t.entry_kind && t.entry_kind !== 'self-only';
@@ -957,7 +1119,7 @@ export class FactStore {
         if (t.reach?.length) L.push(`  reachable: ${t.reach.join(', ')}`);
       }
       for (const c of f.credentials) {
-        L.push(`- Credential: ${c.host}${c.port ? ':' + c.port : ''}  ${c.username}${c.secret ? ' / ' + c.secret : ''} (source: ${c.source})`);
+        L.push(`- Credential: ${c.host}${c.port ? ':' + c.port : ''}  ${c.username}${c.secret ? ' / ' + publicSecret(c.secret) : ''} (source: ${c.source})`);
       }
       L.push('');
     }
@@ -1003,7 +1165,11 @@ export class FactStore {
       L.push('');
     }
 
-    return { markdown: L.join('\n'), engagement: e };
+    let markdown = redactSensitiveText(L.join('\n'));
+    for (const secret of [...f.credentials.map((item) => item.secret), ...f.webshells.map((item) => item.pass_key)]) {
+      if (typeof secret === 'string' && secret.length >= 4) markdown = markdown.split(secret).join(MASKED_SECRET);
+    }
+    return { markdown, engagement: e };
   }
 
   reportTargets(id) {

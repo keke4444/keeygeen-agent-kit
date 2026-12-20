@@ -248,7 +248,7 @@
               transport: stdio
               command: __NODE_BIN__
               args:
-                - /home/kali/dsh/local-plugins/local-agent-control/keeygeen-agent-control/mcp-server.js
+                - ~/dsh/local-plugins/local-agent-control/keeygeen-agent-control/mcp-server.js
                 - --url
                 - http://127.0.0.1:3102/action
               failOnStartupError: false

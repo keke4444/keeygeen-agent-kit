@@ -88,7 +88,7 @@ The task board, evidence contract and review gate live in `orchestration/` and a
 - OpenCode: task/subagent tool and `~/.config/opencode/agent/*.md` (`mode: subagent`);
 - Codex: `codex exec` / `codex exec fork`;
 - Pi: `pi --mode json` / `--fork <session>` workers through the portable board, with rule + `before_agent_start` extension + MCP + `settings.json` skills mount;
-- Hermes: `delegate_task` and `hermes chat -q ... -Q`.
+- Hermes: `delegate_task` and `hermes chat --query-file - -Q` (prompt on stdin).
 
 ### 2. No top-level framework and no lab-specific agents
 

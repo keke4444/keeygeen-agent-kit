@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import {execFile} from 'node:child_process';
@@ -6,6 +7,8 @@ import {promisify} from 'node:util';
 import {atomic,BACKENDS} from './runtime.mjs';
 import {EFFORTS,normalizeModel,modelFields,effectiveEffort} from './model-config.mjs';
 const exec=promisify(execFile);
+const HOME = process.env.HOME || process.env.USERPROFILE || os.homedir();
+const DEFAULT_PYTHON = process.env.PURGE_RUNTIME_PYTHON || path.join(HOME,'keeygcn','.venv','bin','python');
 export const PROMPTS=[
  {id:'native',name:'原生默认',text:''},
  {id:'ctf',name:'CTF 证据驱动',text:'先整理事实与待验证假设。根据证据选择最有信息量的下一步；保存命令、输出和产物。已排除方向不要反复重试。只有实际验证成功才报告 Flag 或解法；失败说明证据和未解决点。'},
@@ -53,7 +56,7 @@ export class SettingsStore{
   if(this.data)return;
   if(fs.existsSync(this.file)){this.data=JSON.parse(fs.readFileSync(this.file,'utf8'));return;}
   let defaults=this.defaults;
-  if(!defaults){const r=await exec('/home/kali/keeygcn/.venv/bin/python',['/opt/keeygeen-cli/src/keeygeen_workbench/native_worker_launcher.py','--export-settings'],{timeout:12000,maxBuffer:65536});defaults=JSON.parse(r.stdout);}
+  if(!defaults){const r=await exec(DEFAULT_PYTHON,['/opt/keeygeen-cli/src/keeygeen_workbench/native_worker_launcher.py','--export-settings'],{timeout:12000,maxBuffer:65536});defaults=JSON.parse(r.stdout);}
   this.data={version:1,backends:{}};
   for(const backend of BACKENDS)this.commit(validateSettings({...defaults,backend,baseUrl:backend==='pentestgpt'?defaults.baseUrl.replace(/\/v1$/,''):defaults.baseUrl,promptPreset:'native',customPrompt:''},{}));
  }

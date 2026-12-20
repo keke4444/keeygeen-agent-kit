@@ -1,0 +1,88 @@
+{
+  "schema": 1,
+  "plugin": "@dsh-external/dsh-webshell-mgr",
+  "version": "1.0.0",
+  "generatedBy": "payload-src/verify-compiled.mjs --write",
+  "assets": [
+    {
+      "path": "assets/payloads-aspx/U.dll",
+      "sha256": "8d0fcfd0393e619c149a2a5f1951a3379f7dab4b596d2783e0f91cce0449b500",
+      "bytes": 10752
+    },
+    {
+      "path": "assets/payloads-aspx/UG.dll",
+      "sha256": "1516ac61e6671dbc5ea9816e1a6b40027d6272e582ce8439c9e2c7c50a7b73cb",
+      "bytes": 8192
+    },
+    {
+      "path": "assets/payloads-java/WsmCmd.class",
+      "sha256": "8ef98ab0731faeb2f19e0ce7a4e47946ff4292a1b3384b877efed73c55fbad06",
+      "bytes": 2742
+    },
+    {
+      "path": "assets/payloads-java/WsmDb.class",
+      "sha256": "546a587b7e5772253bc2c5a67fbc5ef4a8d81cf982b07c7a1888c44b0f3af24e",
+      "bytes": 5334
+    },
+    {
+      "path": "assets/payloads-java/WsmEnumDb.class",
+      "sha256": "ec7c03667d8678b3cebf062df15ad3ad6f7f8862de0f499856adbd44636cc527",
+      "bytes": 4180
+    },
+    {
+      "path": "assets/payloads-java/WsmFwd.class",
+      "sha256": "679d8bdf876c8614cfcbd7c3420b4a71dd09cd915e7d1768e83184adbc62aa10",
+      "bytes": 4295
+    },
+    {
+      "path": "assets/payloads-java/WsmG.class",
+      "sha256": "dce28be84294fb0d25afe07a69a1c1bf4ff346e7380f8334b46157ef8512e9d1",
+      "bytes": 10655
+    },
+    {
+      "path": "assets/payloads-java/WsmList.class",
+      "sha256": "1db6933cea42360c8269fb1a39c8cf847a5357676c509ba5cee2fffa2bc27e80",
+      "bytes": 2341
+    },
+    {
+      "path": "assets/payloads-java/WsmMemUnload.class",
+      "sha256": "927b46485325ef13bc31ffc2b7423fe6b3ea6602902a47ea9ee7357aa7e4254f",
+      "bytes": 3587
+    },
+    {
+      "path": "assets/payloads-java/WsmProbe.class",
+      "sha256": "298ac21ca7e76629a4f16109b3a734d002b0d239099f892f92f49ab8ef5b9600",
+      "bytes": 2453
+    },
+    {
+      "path": "assets/payloads-java/WsmRead.class",
+      "sha256": "c81a07abf20dcfc514be77d69cb40ed2f75aa7537c0b42ed64cf587c5b2fe1db",
+      "bytes": 2523
+    },
+    {
+      "path": "assets/payloads-java/WsmReverse.class",
+      "sha256": "d91b64b226d22e31cd211bb3ca4d8a5cf9acf53dd355c8ea768f09875b39f1dd",
+      "bytes": 4413
+    },
+    {
+      "path": "assets/payloads-java/WsmShot.class",
+      "sha256": "1a4f4f6689b42e22c1c569c510ee79e76e9e759d599a5b4f0803cfd9cee0ce7c",
+      "bytes": 2251
+    },
+    {
+      "path": "assets/payloads-java/WsmSocks.class",
+      "sha256": "3df63b352cbb0a49dbc5e9d64ce05920a92ba06d36e3143a3928a922704b8bda",
+      "bytes": 5194
+    },
+    {
+      "path": "assets/payloads-java/WsmWrite.class",
+      "sha256": "35d71d151946adaad0ff0f03ccda3972c9ce95542d3a4a102083beb25d9ced3e",
+      "bytes": 1910
+    },
+    {
+      "path": "assets/payloads-java/WsmZip.class",
+      "sha256": "ca59c99ec70e9915bc0dc9679b6acf06c3fe0a62a7aa96917ae9dce04cd455f6",
+      "bytes": 3538
+    }
+  ]
+}

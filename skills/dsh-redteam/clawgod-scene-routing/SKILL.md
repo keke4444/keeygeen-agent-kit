@@ -71,7 +71,7 @@ description: |
 
 ClawGod 原本是 Claude Code hook（PreToolUse / UserPromptSubmit）。移植到 DSH 的等价做法：
 
-1. **cwd 预设**：用 `session.cwd` 前缀匹配（如 `/home/kali/解题`、`/home/kali/agent渗透测试`）
+1. **cwd 预设**：用 `session.cwd` 前缀匹配（如 `/workspace/ctf`、`/workspace/agent-pentest`）
 2. **LLM 分类**：一次低成本模型调用，返回 `security` / `PASS`
 3. **关键词兜底**：本地正则，零延迟
 4. **注入点**：`ctx.systemPrompt.section({name, order, text})`，参考

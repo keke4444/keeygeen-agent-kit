@@ -79,7 +79,7 @@ Therefore: **pasting a complete script including its self-test block back into y
 
 ```bash
 # recommended: run with the yaklang source engine (you get the newest capabilities)
-cd /Users/v1ll4n/Projects/yaklang
+cd /path/to/yaklang
 go run common/yak/cmd/yak.go <path-to>.yak
 
 # or use the installed engine

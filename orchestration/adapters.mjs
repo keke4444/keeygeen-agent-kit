@@ -17,7 +17,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { getAdapter } from '../adapters/hosts.mjs';
 import { installMcp, uninstallMcp, inspectMcp } from '../adapters/mcp-config.mjs';
-import { registerPiSkills, unregisterPiSkills, inspectPiSkills, installPiSystemPrompt } from '../adapters/pi.mjs';
+import { registerPiSkills, unregisterPiSkills, inspectPiSkills, installPiSystemPrompt, uninstallPiSystemPrompt } from '../adapters/pi.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(HERE, '..');
@@ -45,8 +45,8 @@ export const HOST_ADAPTERS = Object.freeze({
     mcpTarget: null,
     nativeSubagents: ['subagent (spawn, fresh, continuable)', 'subagent_fork (fork, inherited context)', 'workflow', 'ralph', 'optional product providers: claude-code, codex'],
     nativeChildMethod: 'DSH uses its own native child-agent mechanism: call `subagent` for a fresh child and `subagent_fork` only when inherited context is required. Both are continuable; use `workflow` / `ralph` for structured fan-out or iterative verification. The installed presets configure these tools; optional DSH product-provider rows (`subagent_codex`, `subagent_claude_code`) stay disabled until the local DSH installation provides them.',
-    externalAgents: ['claude', 'codex', 'opencode', 'hermes'],
-    externalMethod: 'Use DSH native subagents for in-host work. For a different runtime, call the portable board (`team_dispatch` + `team_run` / `purge team run`) with executor claude, codex, opencode or hermes.',
+    externalAgents: EXTERNAL_IDS.slice(),
+    externalMethod: 'Use DSH native subagents for in-host work. For a different runtime, call the portable board (`team_dispatch` + `team_run` / `purge team run`) with executor claude, codex, opencode, hermes or pi.',
     capabilities: { freshContext: true, forkContext: true, continuable: true, parallelWorkflow: true, crossCliReview: true, nativePresets: PRESET_IDS.slice(), nativeAgentFiles: false, externalExecutors: EXTERNAL_IDS.slice() },
     notes: 'Installs the DSH-specific presets from adapters/dsh/presets into $DSH_HOME/.agent-presets/{purge-ctf,purge-pentest} and adds the orchestration rule block.',
   },
@@ -55,8 +55,8 @@ export const HOST_ADAPTERS = Object.freeze({
     mcpTarget: 'opencode',
     nativeSubagents: ['task/subagent tool (background child sessions, fresh context)', 'installed agents: purge-ctf, purge-pentest'],
     nativeChildMethod: 'OpenCode creates child sessions through its `task`/subagent tool (or an @mention). Installing this adapter writes Markdown agents to `~/.config/opencode/agent/purge-ctf.md` and `purge-pentest.md` (project: `.opencode/agent/`) with `mode: subagent`; the singular `agent/` directory is the one loaded by OpenCode CLI 1.19.6. Each child starts with fresh context, reports back when idle, and follows its own permissions/model.',
-    externalAgents: ['claude', 'codex', 'opencode', 'hermes'],
-    externalMethod: 'Use the native task/subagent tool for in-host work. For an external worker, `team_run` / `purge team run` with executor `opencode` runs `opencode run --format json --auto --agent <name> -- <prompt>`; fork uses `--session <id> --fork`.',
+    externalAgents: EXTERNAL_IDS.slice(),
+    externalMethod: 'Use the native task/subagent tool for in-host work. For an external worker, `team_run` / `purge team run` with executor `opencode` runs `opencode run --format json --auto --agent <name>` with the prompt on stdin; fork uses `--session <id> --fork`.',
     capabilities: { freshContext: true, forkContext: true, continuable: true, parallelWorkflow: true, crossCliReview: true, nativeAgentFiles: true, nativeAgentDir: '~/.config/opencode/agent', externalExecutors: EXTERNAL_IDS.slice() },
     notes: 'Injects AGENTS.md, registers the orchestration MCP server in opencode.json, and installs purge-ctf / purge-pentest subagent definitions into ~/.config/opencode/agent/.',
   },
@@ -64,7 +64,7 @@ export const HOST_ADAPTERS = Object.freeze({
     id: 'zcode', label: 'ZCode', adapterId: 'zcode', transport: 'rules + cli bridge (optional compatibility adapter)',
     mcpTarget: null, nativeSubagents: ['Task/Agent tool', '~/.zcode/agents/*.md (documented, not installed by this pass)'],
     nativeChildMethod: 'ZCode documents its Task/Agent tool and user subagent files under `~/.zcode/agents/*.md` and workspace `.zcode/agents/*.md`; this pass keeps the rule block, MCP snippet and CLI bridge.',
-    externalAgents: ['claude', 'codex', 'opencode', 'hermes'],
+    externalAgents: EXTERNAL_IDS.slice(),
     externalMethod: 'CLI bridge `purge team dispatch/run` (ZCode is intentionally optional and not part of the executable host set).',
     capabilities: { freshContext: true, forkContext: false, continuable: true, parallelWorkflow: true, crossCliReview: true, cliFallback: true, optional: true, externalExecutors: EXTERNAL_IDS.slice() },
     notes: 'Kept for compatibility; executable host adapters are DSH, OpenCode, Codex, Claude Code and Hermes.',
@@ -74,8 +74,8 @@ export const HOST_ADAPTERS = Object.freeze({
     mcpTarget: 'codex',
     nativeSubagents: ['codex exec worker', 'codex exec fork <session> for inherited context'],
     nativeChildMethod: 'Codex CLI exposes a session/agent command center, while its multi_agent flags are feature-gated. The reliable Codex child path in this adapter is `team_dispatch` with executor `codex`, then `team_run` launching `codex exec --json --skip-git-repo-check --sandbox <mode> -C <cwd> -o <file>`; stdin carries the task, final text is read from `-o`, and the thread id is captured from the JSONL stream. Fork uses `codex exec fork <sessionId> -`; fork/resume reject `--sandbox` and `-C`, so sandbox is passed via `-c sandbox_mode=...` and cwd comes from spawn.',
-    externalAgents: ['claude', 'codex', 'opencode', 'hermes'],
-    externalMethod: '`team_run` executor `codex` is the external Codex worker path. Select claude, opencode or hermes with the `executor` field.',
+    externalAgents: EXTERNAL_IDS.slice(),
+    externalMethod: '`team_run` executor `codex` is the external Codex worker path. Select claude, opencode, hermes or pi with the `executor` field.',
     capabilities: { freshContext: true, forkContext: true, continuable: true, parallelWorkflow: true, crossCliReview: true, nativeAgentFiles: false, externalExecutors: EXTERNAL_IDS.slice() },
     notes: 'Injects ~/.codex/AGENTS.md and adds [mcp_servers.purge-orchestration] to ~/.codex/config.toml; child execution runs through codex exec workers.',
   },
@@ -84,8 +84,8 @@ export const HOST_ADAPTERS = Object.freeze({
     mcpTarget: 'claude',
     nativeSubagents: ['Task/Agent tool', 'installed agents: purge-ctf, purge-pentest', 'claude -p subprocess worker'],
     nativeChildMethod: 'Primary Claude Code spawns subagents with the Task/Agent tool. This adapter installs `~/.claude/agents/purge-ctf.md` and `purge-pentest.md`; ask the primary to use those subagent types or the general subagent. For an external/orchestrated worker, `team_run` executor `claude` launches `claude -p --output-format stream-json --verbose` with the prompt on stdin; fork uses `--resume <session> --fork-session`.',
-    externalAgents: ['claude', 'codex', 'opencode', 'hermes'],
-    externalMethod: '`team_run` executor `claude` runs `claude -p` and extracts the final result and session id from the stream-json `result` event. Other hosts use their own executors.',
+    externalAgents: EXTERNAL_IDS.slice(),
+    externalMethod: '`team_run` executor `claude` runs `claude -p` with the prompt on stdin and extracts the final result and session id from the stream-json `result` event. Other hosts use their own executors.',
     capabilities: { freshContext: true, forkContext: true, continuable: true, parallelWorkflow: true, crossCliReview: true, nativeAgentFiles: true, nativeAgentDir: '~/.claude/agents', externalExecutors: EXTERNAL_IDS.slice() },
     notes: 'Injects ~/.claude/CLAUDE.md, registers purge-orchestration in ~/.claude.json, and installs native subagent definitions.',
   },
@@ -93,19 +93,19 @@ export const HOST_ADAPTERS = Object.freeze({
     id: 'pi', label: 'Pi', adapterId: 'pi', transport: 'rules + before_agent_start extension + MCP + settings skills mount + pi --mode json workers',
     mcpTarget: 'pi',
     nativeSubagents: ['pi --mode json worker (fresh session, isolated process)', 'pi --fork <session> worker (inherited context)'],
-    nativeChildMethod: 'Pi 1.x has no in-session subagent tool; use the portable task board with `pi` workers. `team_run` / `purge team run` executor `pi` launches `pi --mode json [--model <model>] -- <prompt>`; fork uses `--fork <sessionId>`. Installing this adapter writes the orchestration block to `~/.pi/agent/AGENTS.md`, appends the research contract to `~/.pi/agent/APPEND_SYSTEM.md`, registers both MCP servers in `~/.pi/agent/mcp.json`, and adds the repository `skills/` directory to `~/.pi/agent/settings.json` "skills" (Pi discovers SKILL.md recursively from it).',
+    nativeChildMethod: 'Pi 1.x has no in-session subagent tool; use the portable task board with `pi` workers. `team_run` / `purge team run` executor `pi` launches `pi --mode json [--model <model>]` with the prompt on stdin; fork uses `--fork <sessionId>`. Installing this adapter writes the orchestration block to `~/.pi/agent/AGENTS.md`, appends the research contract to `~/.pi/agent/APPEND_SYSTEM.md`, registers both MCP servers in `~/.pi/agent/mcp.json`, and adds the repository `skills/` directory to `~/.pi/agent/settings.json` "skills" (Pi discovers SKILL.md recursively from it).',
     externalAgents: EXTERNAL_IDS.slice(),
-    externalMethod: '`team_run` executor `pi` runs `pi --mode json [--model <model>] -- <prompt>` and parses the JSONL session events (session header id + final assistant message); fork uses `--fork <sessionId>`. Pi supports `--provider`/`--thinking` through options or PI_ARGS.',
+    externalMethod: '`team_run` executor `pi` runs `pi --mode json [--model <model>]` with the prompt on stdin and parses the JSONL session events (session header id + final assistant message); fork uses `--fork <sessionId>`. Pi supports `--provider`/`--thinking` through options or PI_ARGS.',
     capabilities: { freshContext: true, forkContext: true, continuable: true, parallelWorkflow: true, crossCliReview: true, nativeAgentFiles: false, skillsMount: true, externalExecutors: EXTERNAL_IDS.slice() },
     notes: 'Injects ~/.pi/agent/AGENTS.md, installs the before_agent_start system-prompt extension, registers purge / purge-orchestration in ~/.pi/agent/mcp.json, mounts the repository skills directory in ~/.pi/agent/settings.json, and uses `pi --mode json` workers. Honors $PI_CODING_AGENT_DIR.',
   },
   hermes: {
     id: 'hermes', label: 'Hermes', adapterId: 'hermes', transport: 'rules + Hermes config MCP + native delegate_task + hermes chat workers',
     mcpTarget: null,
-    nativeSubagents: ['delegate_task toolset (fresh isolated child conversations, batch tasks[], default 3 concurrent, max_spawn_depth=1)', 'hermes chat -q ... -Q subprocess worker'],
-    nativeChildMethod: 'Inside a Hermes session, `delegate_task` spawns child AIAgent instances with fresh conversations and their own terminal sessions; single `goal` or `tasks:[...]` batch; each final summary returns to the parent. Top-level background calls return a handle immediately; finite one-shot calls wait for children. Nested delegation is opt-in (`delegation.max_spawn_depth`, default 1; clamp 1-3). A task may set `acp_command` to run an external ACP agent. For external orchestration workers, `team_run` executor `hermes` launches `hermes chat -q <prompt> -Q --yolo` (resume with `--resume <sessionId>`); final text is stdout and `session_id: <id>` is parsed from stderr.',
-    externalAgents: ['hermes', 'claude', 'codex', 'opencode'],
-    externalMethod: '`delegate_task` is native in-session; `team_run` executor `hermes` is the isolated subprocess path (`hermes chat -q ... -Q`; minimal `hermes -z <prompt>` when oneshot=true and no resume/worktree).',
+    nativeSubagents: ['delegate_task toolset (fresh isolated child conversations, batch tasks[], default 3 concurrent, max_spawn_depth=1)', 'hermes chat --query-file - -Q subprocess worker'],
+    nativeChildMethod: 'Inside a Hermes session, `delegate_task` spawns child AIAgent instances with fresh conversations and their own terminal sessions; single `goal` or `tasks:[...]` batch; each final summary returns to the parent. Top-level background calls return a handle immediately; finite one-shot calls wait for children. Nested delegation is opt-in (`delegation.max_spawn_depth`, default 1; clamp 1-3). A task may set `acp_command` to run an external ACP agent. For external orchestration workers, `team_run` executor `hermes` launches `hermes chat --query-file - -Q --yolo` with the prompt on stdin (resume with `--resume <sessionId>`); final text is stdout and `session_id: <id>` is parsed from stderr.',
+    externalAgents: EXTERNAL_IDS.slice(),
+    externalMethod: '`delegate_task` is native in-session; `team_run` executor `hermes` is the isolated subprocess path (`hermes chat --query-file - -Q` with prompt on stdin; minimal `--oneshot` when oneshot=true and no resume/worktree).',
     capabilities: { freshContext: true, forkContext: false, continuable: true, parallelWorkflow: true, crossCliReview: true, nativeAgentFiles: false, externalExecutors: EXTERNAL_IDS.slice() },
     notes: 'Injects $HERMES_HOME/SOUL.md, registers purge-orchestration under mcp_servers in $HERMES_HOME/config.yaml, and uses native delegate_task plus hermes chat workers.',
   },
@@ -468,7 +468,7 @@ export function installOrchestration(options = {}) {
       // installed without `purge install --host pi`; no fallback append body is
       // written here (the rule installer owns APPEND_SYSTEM.md).
       piBridge = installPiSystemPrompt({
-        body: '', scope, dir, agentDir: options.piAgentDir, backup: options.backup !== false,
+        body: '', scope, dir, agentDir: options.piAgentDir, owner: 'orchestration', backup: options.backup !== false,
       });
     }
     if (def.id === 'dsh') {
@@ -539,6 +539,7 @@ export function uninstallOrchestration(options = {}) {
       try { fs.unlinkSync(a.file); } catch { /* ignore */ }
     }
     let skills = null;
+    let piBridge = null;
     if (def.id === 'pi') {
       skills = unregisterPiSkills({
         repoRoot: options.repoRoot || REPO_ROOT,
@@ -546,9 +547,13 @@ export function uninstallOrchestration(options = {}) {
         agentDir: options.piAgentDir, settingsFile: options.piSettingsFile,
         backup: options.backup !== false,
       });
+      piBridge = uninstallPiSystemPrompt({
+        scope, dir, agentDir: options.piAgentDir, owner: 'orchestration', removeAppend: false,
+        backup: options.backup !== false,
+      });
     }
     delete manifest.hosts?.[def.id];
-    results.push({ host: def.id, rule, mcp, skills });
+    results.push({ host: def.id, rule, mcp, skills, piBridge });
   }
   atomicWrite(manifestFile(purgeData), JSON.stringify(manifest, null, 2) + '\n');
   return results;

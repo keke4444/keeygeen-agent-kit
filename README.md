@@ -73,12 +73,12 @@ purge orchestrate install \
 
 | Host | Native child mechanism used by this adapter | Installed setup | External invocation path |
 |---|---|---|---|
-| **DSH** | `subagent` (fresh, continuable) and `subagent_fork` (inherited context), plus `workflow` and `ralph` | DSH presets `purge-ctf` and `purge-pentest` under `$DSH_HOME/.agent-presets/`, built from `adapters/dsh/presets/`; both mount `purge` and `orchestration` MCP | `team_run` with executor `claude`, `codex`, `opencode` or `hermes`; optional DSH product-provider rows stay disabled until the local DSH install provides them |
+| **DSH** | `subagent` (fresh, continuable) and `subagent_fork` (inherited context), plus `workflow` and `ralph` | DSH presets `purge-ctf` and `purge-pentest` under `$DSH_HOME/.agent-presets/`, built from `adapters/dsh/presets/`; both mount `purge` and `orchestration` MCP | `team_run` with executor `claude`, `codex`, `opencode`, `hermes` or `pi`; optional DSH product-provider rows stay disabled until the local DSH install provides them |
 | **Claude Code** | Task/Agent tool | `~/.claude/agents/purge-ctf.md`, `~/.claude/agents/purge-pentest.md`; MCP entry in `~/.claude.json` | `team_run` executor `claude` -> `claude -p --output-format stream-json --verbose` |
 | **OpenCode** | `task` / subagent tool, `@mention` | `~/.config/opencode/agent/purge-ctf.md`, `purge-pentest.md` with `mode: subagent` (singular `agent/` is the directory loaded by OpenCode CLI 1.19.6); MCP entry in `opencode.json` | `team_run` executor `opencode` -> `opencode run --format json --auto ...` |
 | **Codex** | `codex exec` worker (native multi-agent flags are feature-gated in current CLI) | MCP entry in `~/.codex/config.toml`; rule block in `~/.codex/AGENTS.md` | `team_run` executor `codex` -> `codex exec --json ... -o <file>`; fork via `codex exec fork <id> -` |
-| **Hermes** | `delegate_task` toolset (fresh isolated child conversations, batch `tasks[]`, default depth 1) | `mcp_servers.purge-orchestration` in `$HERMES_HOME/config.yaml`; rule block in `$HERMES_HOME/SOUL.md` | `team_run` executor `hermes` -> `hermes chat -q <prompt> -Q --yolo` |
-| **Pi** | No in-session subagent tool; use the portable task board with `pi --mode json` workers (fresh process) or `pi --fork <session>` for inherited context | Rule block in `~/.pi/agent/AGENTS.md` (`$PI_CODING_AGENT_DIR`), `before_agent_start` extension `~/.pi/agent/extensions/purge-system-prompt.js`, `APPEND_SYSTEM.md` native fallback, `purge` / `purge-orchestration` in `~/.pi/agent/mcp.json`, repository `skills/` mounted in `~/.pi/agent/settings.json` | `team_run` executor `pi` -> `pi --mode json [--model <model>] [--fork <id>] -- <prompt>` |
+| **Hermes** | `delegate_task` toolset (fresh isolated child conversations, batch `tasks[]`, default depth 1) | `mcp_servers.purge-orchestration` in `$HERMES_HOME/config.yaml`; rule block in `$HERMES_HOME/SOUL.md` | `team_run` executor `hermes` -> `hermes chat --query-file - -Q --yolo` (prompt on stdin) |
+| **Pi** | No in-session subagent tool; use the portable task board with `pi --mode json` workers (fresh process) or `pi --fork <session>` for inherited context | Rule block in `~/.pi/agent/AGENTS.md` (`$PI_CODING_AGENT_DIR`), `before_agent_start` extension `~/.pi/agent/extensions/purge-system-prompt.js`, `APPEND_SYSTEM.md` native fallback, `purge` / `purge-orchestration` in `~/.pi/agent/mcp.json`, repository `skills/` mounted in `~/.pi/agent/settings.json` | `team_run` executor `pi` -> `pi --mode json [--model <model>] [--fork <id>]` (prompt on stdin) |
 | **ZCode** (optional) | Documented Task/Agent subagents | Rule block, MCP snippet, CLI bridge | `purge team dispatch/run` |
 
 Key point: **DSH is DSH**. Its adapter installs DSH-native presets and configures DSH-native delegation; it does not ask DSH to behave like Claude Code, Codex, OpenCode, Pi or Hermes. The same applies in reverse for every other host.
@@ -104,7 +104,7 @@ See [adapters/dsh/README.md](adapters/dsh/README.md).
 |---|---|---|
 | **DSH** | `$DSH_HOME/AGENTS.md` | `$DSH_HOME/cordis.patch.yml` (home-level patch applied to every profile) loads `$DSH_HOME/purge-system-prompt/index.js`; the plugin calls `ctx.systemPrompt.section()` and reads `AGENTS.md` at request time |
 | **OpenCode** | `~/.config/opencode/AGENTS.md` (or `purge-rules.md` with `--opencode-separate`) | `~/.config/opencode/plugin/purge-system-prompt.js` hooks `experimental.chat.system.transform` and pushes `<purge-core-system>...</purge-core-system>` into the system prompt array on every request |
-| **Pi** | `~/.pi/agent/AGENTS.md` (`$PI_CODING_AGENT_DIR` honored; project `AGENTS.md`) | `~/.pi/agent/extensions/purge-system-prompt.js` runs on `before_agent_start`, reads managed `AGENTS.md` files at request time, injects one `<purge_core>` system-prompt section and removes duplicate context/append copies. Survives project `.pi/APPEND_SYSTEM.md` override, CLI `--append-system-prompt` replacement and `--no-context-files`; edits apply on the next run without `/reload`. `~/.pi/agent/APPEND_SYSTEM.md` is the native fallback when extensions are disabled (`--no-extensions`) |
+| **Pi** | `~/.pi/agent/AGENTS.md` (`$PI_CODING_AGENT_DIR` honored; project `AGENTS.md`) | `~/.pi/agent/extensions/purge-system-prompt.js` runs on `before_agent_start`, reads managed `AGENTS.md` files at request time, injects one `<purge_core>` system-prompt section, strips managed blocks from duplicate context/append copies, and preserves unrelated content in its original context. Survives project `.pi/APPEND_SYSTEM.md` override, CLI `--append-system-prompt` replacement and `--no-context-files`; edits apply on the next run without `/reload`. `~/.pi/agent/APPEND_SYSTEM.md` is the native fallback when extensions are disabled (`--no-extensions`). Rule and orchestration installs share the extension through an ownership record so one uninstall does not remove the other's hook. |
 | **Claude Code** | `~/.claude/CLAUDE.md` | `CLAUDE.md` is only context in Claude Code. Install also writes `~/.claude/purge-system-prompt.md` and a `~/.purge/bin/claude` (plus `claude.cmd`) wrapper that injects `--append-system-prompt-file`; managed PATH blocks are added to bash/zsh/profile/fish startup files (POSIX) and PowerShell profiles (Windows); the headless `team_run` executor also adds this flag automatically |
 | **Codex** | `~/.codex/purge-instructions.md` (legacy `~/.codex/AGENTS.md` via `--codex-agents`) | `~/.codex/config.toml`: `model_instructions_file` + `developer_instructions` (true system + developer layer); legacy AGENTS.md block is stripped to avoid a duplicate user-role copy |
 | **Hermes** | `$HERMES_HOME/SOUL.md` | Hermes loads `SOUL.md` as identity slot #1 inside its stable system prompt; no extra hook is required |
@@ -124,13 +124,13 @@ When a task genuinely benefits from a different agent runtime, `team_run` (MCP) 
 |---|---|---|
 | `claude` | `claude -p --output-format stream-json --verbose` (prompt on stdin) | `--resume <id> --fork-session` |
 | `codex` | `codex exec --json --skip-git-repo-check --sandbox workspace-write -C <cwd> -o <file>` (prompt on stdin) | `codex exec fork <id> -` (fork/resume reject `--sandbox` and `-C`; sandbox is set with `-c sandbox_mode=...`) |
-| `opencode` | `opencode run --format json --auto [--agent <name>] -- <prompt>` | `--session <id> --fork` |
-| `hermes` | `hermes chat -q <prompt> -Q --yolo` (`session_id:` on stderr) | `--resume <id>` (optionally `--worktree`); no context fork |
-| `pi` | `pi --mode json [--model <model>] -- <prompt>` (JSONL session header + events) | `--fork <session id>`; `--no-session` for ephemeral runs |
+| `opencode` | `opencode run --format json --auto [--agent <name>]` (prompt on stdin) | `--session <id> --fork` |
+| `hermes` | `hermes chat --query-file - -Q --yolo` (prompt on stdin; `session_id:` on stderr) | `--resume <id>` (optionally `--worktree`); no context fork |
+| `pi` | `pi --mode json [--model <model>]` (prompt on stdin; JSONL session header + events) | `--fork <session id>`; `--no-session` for ephemeral runs |
 
-Overrides: `CLAUDE_BIN`, `CODEX_BIN`, `OPENCODE_BIN`, `HERMES_BIN`, `PI_BIN`, and `PURGE_<EXECUTOR>_ARGS` for fixed extra arguments. `purge orchestrate doctor` probes the local PATH.
+Overrides: `CLAUDE_BIN`, `CODEX_BIN`, `OPENCODE_BIN`, `HERMES_BIN`, `PI_BIN`, and `PURGE_<EXECUTOR>_ARGS` for fixed extra arguments. `purge orchestrate doctor` probes the local PATH. On Windows, `.cmd`/`.bat` npm shims are supported and prompts still travel only over stdin.
 
-External CLIs must be installed and authenticated by the user. Tasks without reproducible evidence remain `accepted` (unverified), never `verified_success`.
+External CLIs must be installed and authenticated by the user. Tasks without an independently verified artifact (orchestrator-recomputed SHA-256 match) remain `accepted` (unverified), never `verified_success`.
 
 ---
 
@@ -235,12 +235,14 @@ node orchestration/mcp-server.mjs --list
 | `mcp/server.mjs` | 60-tool engagement fact-base MCP server over stdio |
 | `orchestration/mcp-server.mjs` | 16-tool multi-agent orchestration MCP server over stdio |
 | `rules/` | 10 configurable research rule profiles (default `unrestricted`, 28,994 B UTF-8) |
-| `data/` | Local JSON fact base, knowledge base, evidence ledger, tool runner |
+| `data/` | Local JSON fact base (sensitive credential/WebShell/session/evidence fields encrypted at rest), knowledge base, evidence ledger, tool runner |
 | `cli/purge.mjs` | CLI for profiles, orchestrate install, team board, tools, engagements and reports |
 
 The 10 rule profiles are `unrestricted`, `unrestricted-native`, `unrestricted-native-examples`, `scoped`, `full`, `lite`, `terse`, `redteam`, `writer` and `redteam-full`. Injection is idempotent, reversible and writes a `.bak.<timestamp>` backup. See [CYBER_RESEARCH.md](CYBER_RESEARCH.md) and [INSTALL.md](INSTALL.md).
 
 Knowledge handling follows [KNOWLEDGE_METHODS.md](KNOWLEDGE_METHODS.md): retrieval returns pointers that must be read at the source, historical answers are stripped at the retrieval exit, candidates stay separate from verified results, and only verified sanitized outcomes are written back. The operational checklists are `skills/shared/knowledge-retrieval/` and `skills/shared/verification-ledger/`.
+
+Fact-base writes use a cross-process lock and atomic replacement; sensitive fields are encrypted at rest with a local key (`facts.key`, or a `PURGE_FACTS_KEY` override), list responses mask credentials and WebShell keys, and exported reports redact sensitive values. Orchestration verification only marks a result verified when the orchestrator recomputes an artifact's SHA-256 and it matches; self-reported references, platform receipts and coordinator notes are recorded as unverified claims.
 
 ---
 

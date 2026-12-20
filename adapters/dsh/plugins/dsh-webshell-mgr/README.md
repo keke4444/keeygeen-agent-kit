@@ -1,5 +1,7 @@
 # dsh-webshell-mgr「webshell 管理」
 
+Compiled payload integrity and separate packaging are documented in [COMPILED_ASSETS.md](COMPILED_ASSETS.md) (`node payload-src/verify-compiled.mjs`).
+
 会话标签页「webshell 管理」（conversation.view，位于 hunter 狩猎右侧）：连接注册表 + 协议自动识别 +
 命令执行 / 虚拟终端 + 文件管理（二进制安全传输/权限/时间戳伪造/远程下载）+ 数据库控制台（PDO 原生）+
 生成器 + 声明式载荷插件体系；模型工具面授权五安全模式；包内同核 stdio MCP 服务供外部 harness 接入。

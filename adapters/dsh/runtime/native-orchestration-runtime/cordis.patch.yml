@@ -5,7 +5,7 @@
         "id": "keeygeen-native-runtime",
         "name": "@keeygeen/dsh-native-runtime/host",
         "config": {
-          "directory": "/home/kali/.dsh/keeygeen-native",
+          "directory": "~/.dsh/keeygeen-native",
           "maxConcurrent": 3,
           "maxChildDepth": 3,
           "maxActiveChildren": 8,

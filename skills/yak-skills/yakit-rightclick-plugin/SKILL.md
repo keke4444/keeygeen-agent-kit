@@ -130,7 +130,7 @@ When you select a piece of text, an action bar floats up beside it:
 
 ```bash
 # Build once with the yaklang source engine
-cd /Users/v1ll4n/Projects/yaklang && go build -o /tmp/yak ./common/yak/cmd/yak.go
+cd /path/to/yaklang && go build -o /tmp/yak ./common/yak/cmd/yak.go
 
 # Verify a codec plugin: feed input to handle and print the return value
 /tmp/yak codec-plugin --script skills/yakit-rightclick-plugin/examples/codec-base64-wrap.yak --input "admin:123456"

@@ -29,7 +29,7 @@ export const TERMINAL_STATUSES = Object.freeze([
 export const CONTEXT_MODES = Object.freeze(['fresh', 'fork', 'root']);
 export const PRESETS = Object.freeze(['ctf', 'pentest', 'both', 'general']);
 export const EXECUTORS = Object.freeze([
-  'host', 'dsh', 'claude', 'codex', 'opencode', 'hermes', 'zcode', 'manual',
+  'host', 'dsh', 'claude', 'codex', 'opencode', 'hermes', 'pi', 'zcode', 'manual',
 ]);
 
 export function newId(prefix = 'task') {

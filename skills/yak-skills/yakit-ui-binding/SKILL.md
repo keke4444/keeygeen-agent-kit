@@ -349,7 +349,7 @@ The frontend `useHoldGRPCStream` is the core hook behind all plugin/scan result 
 ## 10. Verification
 
 ```bash
-cd /Users/v1ll4n/Projects/yaklang
+cd /path/to/yaklang
 go run common/yak/cmd/yak.go skills/yakit-ui-binding/examples/ui-output-tour.yak
 ```
 

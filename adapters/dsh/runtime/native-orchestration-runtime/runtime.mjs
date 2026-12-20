@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import {EventEmitter} from 'node:events';
@@ -15,6 +16,8 @@ export const BACKENDS = ['keeygeen', 'pentestgpt', 'pentestagent'];
 export const TERMINAL = new Set(['completed','paused','failed','failed_runtime','failed_dependency','invalid_output','cancelled','interrupted','blocked']);
 const ACTIVE = new Set(['starting','running','cancelling']);
 const uuid = () => crypto.randomUUID();
+const HOME = process.env.HOME || process.env.USERPROFILE || os.homedir();
+const DEFAULT_PYTHON = process.env.PURGE_RUNTIME_PYTHON || path.join(HOME,'keeygcn','.venv','bin','python');
 const sleep = ms => new Promise(r => setTimeout(r,ms));
 const fingerprint = pid => {
   try {
@@ -52,7 +55,7 @@ export class WorkerProcess {
     if(this.readyPromise)return this.readyPromise;
     this.readyPromise=new Promise((resolve,reject)=>{
       const i=this.instance;
-      const command=this.options.command||'/home/kali/keeygcn/.venv/bin/python';
+      const command=this.options.command||DEFAULT_PYTHON;
       const args=this.options.args?this.options.args(i):[
         '/opt/keeygeen-cli/src/keeygeen_workbench/native_worker_launcher.py',
         i.backend,path.join(i.directory,'engine.json'),i.cwd

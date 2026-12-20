@@ -896,7 +896,7 @@ async function cmdTeam() {
   }
   if (sub === 'run') {
     const taskId = argv._[2];
-    if (!taskId) fail('Usage: team run <taskId> [--executor claude|codex|opencode|hermes] [--model name] [--cwd dir] [--agent name] [--sandbox mode] [--timeout ms]');
+    if (!taskId) fail('Usage: team run <taskId> [--executor claude|codex|opencode|hermes|pi] [--model name] [--cwd dir] [--agent name] [--sandbox mode] [--timeout ms]');
     const options = {
       executor: argv.executor, model: argv.model, cwd: argv.cwd ? path.resolve(String(argv.cwd)) : undefined,
       timeoutMs: argv.timeout ? Number(argv.timeout) : undefined,
@@ -986,7 +986,7 @@ Multi-agent orchestration (portable parent/child task board + real external agen
   team dispatch <parentId> --file assignments.json
   team claim <workerId> [--task taskId] | team heartbeat <taskId> --note "..."
   team complete <taskId> --file result.json | team fail <taskId> --error "..."
-  team run <taskId> [--executor claude|codex|opencode|hermes]
+  team run <taskId> [--executor claude|codex|opencode|hermes|pi]
              [--cwd dir] [--model name] [--agent name] [--sandbox mode] [--worktree]
              claims the task, runs the real external agent and submits the result
   team run-next [--executor name]       run the next dependency-ready external task

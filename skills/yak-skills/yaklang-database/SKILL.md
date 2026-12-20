@@ -90,7 +90,7 @@ Full example (KV + Payload, with cleanup): [examples/kv-and-payload.yak](example
 ## 6. Verification
 
 ```bash
-cd /Users/v1ll4n/Projects/yaklang
+cd /path/to/yaklang
 go run common/yak/cmd/yak.go skills/yaklang-database/examples/sqlite-crud.yak
 go run common/yak/cmd/yak.go skills/yaklang-database/examples/kv-and-payload.yak
 ```
