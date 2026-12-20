@@ -1,7 +1,7 @@
 {
   "name": "purge-core2",
-  "version": "3.3.0",
-  "description": "Portable multi-agent orchestration and security-research workbench for security researchers. 26 agent rule adapters with per-host system-prompt enforcement for DSH, Claude Code, Codex, OpenCode, Hermes, WorkBuddy, TRAE Work and Cline, 10 research rule profiles, 60 engagement tools, methodology docs, reverse-engineering and competition-track skill libraries, knowledge retrieval and verification methods, a parent/child task board, portable external CLI executors, DSH adapter assets, MCP servers and a local fact base. Zero dependencies.",
+  "version": "3.4.0",
+  "description": "Portable multi-agent orchestration and security-research workbench for security researchers. 27 agent rule adapters with per-host system-prompt enforcement for DSH, Claude Code, Codex, OpenCode, Pi, Hermes, WorkBuddy, TRAE Work and Cline, 10 research rule profiles, 60 engagement tools, methodology docs, reverse-engineering and competition-track skill libraries, knowledge retrieval and verification methods, a parent/child task board, portable external CLI executors, DSH adapter assets, MCP servers and a local fact base. Zero dependencies.",
   "type": "module",
   "bin": {
     "purge": "cli/purge.mjs",
@@ -84,6 +84,7 @@
     "gemini",
     "deepseek",
     "opencode",
+    "pi",
     "pentest",
     "redteam",
     "offensive-security"

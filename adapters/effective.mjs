@@ -45,6 +45,11 @@ function xdgConfigHome() {
 function hermesHome() {
   return (process.env.HERMES_HOME || `${home()}/.hermes`).replace(/\\/g, '/');
 }
+/** Pi coding agent config directory */
+function piAgentDir() {
+  if (process.env.PI_CODING_AGENT_DIR) return path.resolve(String(process.env.PI_CODING_AGENT_DIR).replace(/\\/g, '/')).replace(/\\/g, '/');
+  return `${home()}/.pi/agent`;
+}
 /** Trae product data folder: .trae-cn for the CN build, .trae for the international one */
 function traeHome() {
   const h = home();
@@ -61,6 +66,7 @@ export function detectAgents() {
     { id: 'cursor', label: 'Cursor', dirs: [`${h}/.cursor`] },
     { id: 'qwen', label: 'Qwen Code', dirs: [`${h}/.qwen`] },
     { id: 'gemini', label: 'Gemini CLI', dirs: [`${h}/.gemini`] },
+    { id: 'pi', label: 'Pi', dirs: [piAgentDir()] },
     { id: 'pane', label: 'Pane', dirs: [`${h}/.pane`] },
   ];
   const out = [];
@@ -158,6 +164,7 @@ export function checkEffectiveness({ cwd, scope, host, file }) {
     workbuddy: `${(process.env.WORKBUDDY_CONFIG_DIR || process.env.CODEBUDDY_CONFIG_DIR || `${h}/.workbuddy`).replace(/\\/g, '/')}/AGENTS.md`,
     zcode: `${h}/.zcode/AGENTS.md`,
     opencode: `${xdgConfigHome()}/opencode/AGENTS.md`,
+    pi: `${piAgentDir()}/AGENTS.md`,
     hermes: `${hermesHome()}/SOUL.md`,
     trae: `${traeHome()}/user_rules/purge.md`,
     copilot: `${h}/.copilot/copilot-instructions.md`,

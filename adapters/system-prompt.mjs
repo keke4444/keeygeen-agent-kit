@@ -15,6 +15,8 @@
  *   - Hermes:     SOUL.md is already the identity slot in the system prompt
  *   - Codex:      handled by adapters/codex.mjs (model_instructions_file +
  *                 developer_instructions)
+ *   - Pi:         handled by adapters/pi.mjs (APPEND_SYSTEM.md append bridge +
+ *                 settings.json skills mount)
  */
 import fs from 'node:fs';
 import os from 'node:os';

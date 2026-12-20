@@ -1,6 +1,6 @@
 # purge-core2 index
 
-> Package map for v3.3.0 - portable multi-agent orchestration and security-research methodology for AI coding agents. Command cheat sheet: `node cli/purge.mjs help`
+> Package map for v3.4.0 - portable multi-agent orchestration and security-research methodology for AI coding agents. Command cheat sheet: `node cli/purge.mjs help`
 
 ## Top-level layout
 
@@ -8,7 +8,7 @@
 |---|---|
 | `README.md` | Project definition, method overview, host adapter matrix, quick start and repository layout |
 | `AGENTS.md` | Orchestration method taught to AI agents plus host-adapter instructions and project guide |
-| `ORCHESTRATION.md` | Parent/child protocol, 16 MCP tools, host-native methods, 4 portable executors, runnable examples |
+| `ORCHESTRATION.md` | Parent/child protocol, 16 MCP tools, host-native methods, 5 portable executors, runnable examples |
 | `CYBER_RESEARCH.md` | Security-researcher handbook: capability model, engagement loop, roles and habits |
 | `KNOWLEDGE_METHODS.md` | Sanitized knowledge-engineering methods: pointer-first RAG index, answer isolation, verification states, verified-only write-back, method cards, review closure, internet intake |
 | `INSTALL.md` | Installation, verification, MCP setup and troubleshooting |
@@ -33,7 +33,7 @@
 | `orchestration/runtime.mjs` | Team lifecycle, dispatch, claim, heartbeat, complete/fail, inbox, messages, review, cancel, finalize |
 | `orchestration/mcp-server.mjs` | 16 `team_*` MCP tools, concurrent request handling |
 | `orchestration/adapters.mjs` | Host adapter registry, rule rendering, host-native setup, manifest/status/uninstall |
-| `orchestration/executors.mjs` | Claude Code, Codex, OpenCode, Hermes invocation builders and output parsers |
+| `orchestration/executors.mjs` | Claude Code, Codex, OpenCode, Hermes and Pi invocation builders and output parsers |
 | `orchestration/workers.mjs` | Claim -> launch external executor -> settle board task |
 | `orchestration/RULES.md` | Shared orchestration rule template rendered per host |
 
@@ -41,13 +41,14 @@
 
 | File | Role |
 |---|---|
-| `adapters/hosts.mjs` | Registry of 26 host rule targets |
+| `adapters/hosts.mjs` | Registry of 27 host rule targets |
 | `adapters/inject.mjs` | Profile assembly, injection engine and messages builder |
 | `adapters/codex.mjs` | Codex system-layer channel (`model_instructions_file` + `developer_instructions`) |
 | `adapters/system-prompt.mjs` | System-prompt bridges: DSH home-patch plugin, OpenCode `system.transform` plugin, Claude Code `--append-system-prompt-file` wrapper + shell/PowerShell PATH profiles, WorkBuddy `personalization.customPrompt` JSON slot |
+| `adapters/pi.mjs` | Pi host helpers: `APPEND_SYSTEM.md` system-prompt append bridge, reversible marker block, `settings.json` `skills` mount/unmount/inspect |
 | `adapters/trae.mjs` | TRAE Work / Trae rule writer with `alwaysApply: true` frontmatter and reversible marker block |
 | `adapters/opencode.mjs` | OpenCode `instructions` wiring and JSONC reader |
-| `adapters/mcp-config.mjs` | MCP config generation, install, inspect and uninstall for 10 targets |
+| `adapters/mcp-config.mjs` | MCP config generation, install, inspect and uninstall for 11 targets (including Pi `~/.pi/agent/mcp.json`) |
 | `adapters/native-first.mjs` | Native-first preamble helper |
 | `adapters/effective.mjs` | Effectiveness check for rule files |
 | `adapters/dsh/` | DSH adapter: presets, plugins, runtime, shared, reference, README, upstream license |
@@ -86,6 +87,7 @@ The task board, evidence contract and review gate live in `orchestration/` and a
 - Claude Code: Task/Agent and `~/.claude/agents/*.md`;
 - OpenCode: task/subagent tool and `~/.config/opencode/agent/*.md` (`mode: subagent`);
 - Codex: `codex exec` / `codex exec fork`;
+- Pi: `pi --mode json` / `--fork <session>` workers through the portable board, with rule + `APPEND_SYSTEM.md` + MCP + `settings.json` skills mount;
 - Hermes: `delegate_task` and `hermes chat -q ... -Q`.
 
 ### 2. No top-level framework and no lab-specific agents
@@ -156,7 +158,7 @@ node mcp/server.mjs --selftest         # 60 schemas valid
 node orchestration/mcp-server.mjs --selftest  # 16 orchestration tools valid
 purge status                           # injection status per host
 purge orchestrate status               # orchestration adapter status
-purge orchestrate doctor               # detect claude/codex/opencode/hermes binaries
+purge orchestrate doctor               # detect claude/codex/opencode/hermes/pi binaries
 ```
 
 ## The `unrestricted` profile

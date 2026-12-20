@@ -29,6 +29,9 @@ import {
 } from '../adapters/codex.mjs';
 import { writeTraeRule, removeTraeRule } from '../adapters/trae.mjs';
 import {
+  installPiSystemPrompt, uninstallPiSystemPrompt, inspectPiSystemPrompt,
+} from '../adapters/pi.mjs';
+import {
   installDshSystemPrompt, uninstallDshSystemPrompt, inspectDshSystemPrompt,
   installOpenCodeSystemPrompt, uninstallOpenCodeSystemPrompt, inspectOpenCodeSystemPrompt,
   installClaudeSystemPrompt, uninstallClaudeSystemPrompt, inspectClaudeSystemPrompt,
@@ -215,6 +218,11 @@ function cmdInstall() {
       if (sp.action === 'unchanged') log(`  - ${adapter.label}: system prompt customPrompt unchanged (${sp.file})`);
       else if (sp.action === 'no-body') log(`  - ${adapter.label}: no rule body for system prompt customPrompt`);
       else { ok(`${adapter.label}: system prompt customPrompt ${sp.action} ${sp.file}`); any = true; }
+    } else if (h === 'pi') {
+      const sp = installPiSystemPrompt({ body, scope, dir, backup: argv['no-backup'] !== true });
+      if (sp.action === 'unchanged') log(`  - ${adapter.label}: system prompt append unchanged (${sp.file})`);
+      else if (sp.action === 'no-body') log(`  - ${adapter.label}: no rule body for APPEND_SYSTEM.md`);
+      else { ok(`${adapter.label}: system prompt append ${sp.action} ${sp.file}`); any = true; }
     }
   }
   if (!any) log('\nNo files were modified.');
@@ -305,6 +313,10 @@ function cmdUninstall() {
       const sp = uninstallWorkBuddySystemPrompt({ backup: argv['no-backup'] !== true });
       if (sp.files.length) ok(`${adapter.label}: removed system prompt customPrompt block (${sp.files.join(', ')})`);
       else log(`  - ${adapter.label}: no system prompt customPrompt block`);
+    } else if (h === 'pi') {
+      const sp = uninstallPiSystemPrompt({ scope, dir, backup: argv['no-backup'] !== true });
+      if (sp.action === 'missing' || sp.action === 'no-block') log(`  - ${adapter.label}: no system prompt append block (${sp.file})`);
+      else ok(`${adapter.label}: removed system prompt append block (${sp.file})`);
     }
   }
 }
@@ -358,6 +370,9 @@ function cmdStatus() {
     } else if (h === 'workbuddy') {
       const sp = inspectWorkBuddySystemPrompt();
       if (sp.installed) log(`      system prompt: customPrompt active (${sp.file})`);
+    } else if (h === 'pi') {
+      const sp = inspectPiSystemPrompt({ scope, dir });
+      if (sp.installed) log(`      system prompt: APPEND_SYSTEM.md append active (${sp.file})`);
     } else if (h === 'cline' || h === 'trae') {
       log('      system prompt: native rules directory is loaded by the host rules layer');
     }
@@ -715,7 +730,7 @@ function readJsonPayload(required = true) {
 
 function cmdOrchestrate() {
   const sub = argv._[1] || 'status';
-  const hosts = argv.host || argv.hosts || 'dsh,opencode,codex,claude,hermes';
+  const hosts = argv.host || argv.hosts || 'dsh,opencode,codex,claude,hermes,pi';
   const common = {
     hosts, preset: argv.preset || 'both', scope: argv.scope || 'user', dir: argv.dir,
     purgeData: dataRoot(), nodeBin: argv['node-bin'], dshHome: argv['dsh-home'], backup: argv['no-backup'] !== true,
@@ -769,7 +784,7 @@ function cmdOrchestrate() {
     }
     return;
   }
-  fail('Usage: orchestrate adapters|doctor|install|status|uninstall [--host dsh,opencode,codex,claude,hermes] [--preset ctf|pentest|both|general]');
+  fail('Usage: orchestrate adapters|doctor|install|status|uninstall [--host dsh,opencode,codex,claude,hermes,pi] [--preset ctf|pentest|both|general]');
 }
 
 // ─────────────────────────────────────────────── portable multi-agent team board
@@ -939,7 +954,8 @@ Research rule profiles
              --no-limit / --limit are accepted for compatibility and ignored
              install also wires per-host system-prompt bridges: DSH home-patch plugin,
              OpenCode system.transform plugin, Claude --append-system-prompt-file wrapper,
-             Codex model_instructions_file + developer_instructions, Hermes SOUL.md identity,
+             Codex model_instructions_file + developer_instructions, Pi APPEND_SYSTEM.md append,
+             Hermes SOUL.md identity,
              WorkBuddy personalization.customPrompt, TRAE Work / Trae and Cline native rules
   uninstall  remove the injected profile block and system-prompt bridges (user content preserved)
   status     show profile injection status per host
@@ -955,7 +971,7 @@ Scope declarations
 Multi-agent orchestration (portable parent/child task board + real external agent adapters)
   orchestrate adapters                  list host adapters, native methods and external executors
   orchestrate doctor                    detect claude/codex/opencode/hermes binaries
-  orchestrate install --host dsh,opencode,codex,claude,hermes --preset both
+  orchestrate install --host dsh,opencode,codex,claude,hermes,pi --preset both
              installs rule block, host MCP config, native subagents (Claude/OpenCode),
              Hermes mcp_servers config and DSH presets from adapters/dsh/presets
   orchestrate status | uninstall [--host ...]
@@ -975,7 +991,7 @@ Multi-agent orchestration (portable parent/child task board + real external agen
 
 MCP integration
   mcp list        list supported agents and config locations
-  mcp install     write the MCP config    --host all|claude|cursor|cline|codex|gemini|continue|claude-desktop|opencode|trae|codebuddy
+  mcp install     write the MCP config    --host all|claude|cursor|cline|codex|gemini|continue|claude-desktop|opencode|pi|trae|codebuddy
   mcp uninstall   remove the MCP config
   mcp status      show config status
   mcp snippet     print only the config snippet    --format claude-json|continue-json|codex-toml|opencode-json

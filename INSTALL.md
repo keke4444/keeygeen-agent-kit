@@ -14,10 +14,10 @@ node install.mjs
 npm i -g https://github.com/keke4444/purge-core2.git
 purge install --host all --preset unrestricted
 purge mcp install --host all          # optional: register the 60-tool research MCP server
-purge orchestrate install --host dsh,opencode,codex,claude,hermes --preset both
+purge orchestrate install --host dsh,opencode,codex,claude,hermes,pi --preset both
 ```
 
-The default research profile is `unrestricted` (28,994 B UTF-8), with the delivery lexicon appended. `purge install` (and `node install.mjs`) writes the rule body to each host's native rule file and wires it into the real system prompt for DSH, OpenCode, Claude Code, Codex, Hermes, WorkBuddy, TRAE Work/Trae and Cline. `purge orchestrate install` additionally installs the v3.3 parent/child task board rule block, host MCP registration, host-native subagent definitions, and the two DSH-native presets (`purge-ctf`, `purge-pentest`) under `$DSH_HOME/.agent-presets`.
+The default research profile is `unrestricted` (28,994 B UTF-8), with the delivery lexicon appended. `purge install` (and `node install.mjs`) writes the rule body to each host's native rule file and wires it into the real system prompt for DSH, OpenCode, Pi, Claude Code, Codex, Hermes, WorkBuddy, TRAE Work/Trae and Cline. `purge orchestrate install` additionally installs the v3.4 parent/child task board rule block, host MCP registration, host-native subagent definitions, and the two DSH-native presets (`purge-ctf`, `purge-pentest`) under `$DSH_HOME/.agent-presets`.
 
 ### System prompt enforcement
 
@@ -25,6 +25,7 @@ The default research profile is `unrestricted` (28,994 B UTF-8), with the delive
 |---|---|---|
 | DSH | `$DSH_HOME/AGENTS.md` | `$DSH_HOME/cordis.patch.yml` home patch + `$DSH_HOME/purge-system-prompt/index.js` plugin calling `ctx.systemPrompt.section()` |
 | OpenCode | `~/.config/opencode/AGENTS.md` or `purge-rules.md` with `--opencode-separate` | `~/.config/opencode/plugin/purge-system-prompt.js` hooking `experimental.chat.system.transform` |
+| Pi | `~/.pi/agent/AGENTS.md` (`$PI_CODING_AGENT_DIR` honored); project `AGENTS.md` | Marker-fenced rule block in `~/.pi/agent/APPEND_SYSTEM.md` (project `.pi/APPEND_SYSTEM.md`), appended to Pi's real system prompt |
 | Claude Code | `~/.claude/CLAUDE.md` | `~/.claude/purge-system-prompt.md` + `~/.purge/bin/claude` wrapper adding `--append-system-prompt-file`; managed PATH blocks in bash/zsh/profile/fish and Windows PowerShell profiles |
 | Codex | `~/.codex/purge-instructions.md` (legacy `~/.codex/AGENTS.md` only with `--codex-agents`) | `model_instructions_file` + `developer_instructions` in `~/.codex/config.toml` |
 | Hermes | `$HERMES_HOME/SOUL.md` | Hermes loads SOUL.md as identity slot #1 of its stable system prompt |
@@ -41,6 +42,7 @@ Host-specific install targets:
 | Claude Code | `~/.claude/agents/purge-ctf.md`, `~/.claude/agents/purge-pentest.md`, `~/.claude.json` MCP entry |
 | OpenCode | `~/.config/opencode/agent/purge-ctf.md`, `~/.config/opencode/agent/purge-pentest.md`, `opencode.json` MCP entry |
 | Codex | `~/.codex/config.toml` MCP entry; external workers run through `codex exec` / `codex exec fork` |
+| Pi | `purge` / `purge-orchestration` in `~/.pi/agent/mcp.json`; repository `skills/` mounted in `~/.pi/agent/settings.json` `skills`; external workers run through `pi --mode json` / `--fork` |
 | Hermes | `mcp_servers.purge-orchestration` in `$HERMES_HOME/config.yaml`; external workers run through `hermes chat -q ... -Q` |
 | DSH | `$DSH_HOME/.agent-presets/purge-{ctf,pentest}/` rendered from `adapters/dsh/presets/`; both mount `purge` and `orchestration` MCP and configure native `subagent` / `subagent_fork` / `workflow` / `ralph` |
 
@@ -156,17 +158,17 @@ Fact data is stored locally in `~/.purge/`; override it with `--root <dir>` or `
 ```bash
 purge orchestrate adapters
 purge orchestrate doctor
-purge orchestrate install --host dsh,opencode,codex,claude,hermes --preset both
+purge orchestrate install --host dsh,opencode,codex,claude,hermes,pi --preset both
 # optional compatibility host: add zcode
 purge orchestrate status
 purge team open "Research objective" --preset pentest --adapter dsh
 purge team dispatch <rootId> --file assignments.json
 purge team run <taskId> --executor claude --cwd ./lab
 purge team inbox <rootId>
-purge orchestrate uninstall --host dsh,opencode,codex,claude,hermes
+purge orchestrate uninstall --host dsh,opencode,codex,claude,hermes,pi
 ```
 
-`purge orchestrate doctor` probes the local PATH for `claude`, `codex`, `opencode` and `hermes`; override binaries with `CLAUDE_BIN`, `CODEX_BIN`, `OPENCODE_BIN` and `HERMES_BIN`.
+`purge orchestrate doctor` probes the local PATH for `claude`, `codex`, `opencode`, `hermes` and `pi`; override binaries with `CLAUDE_BIN`, `CODEX_BIN`, `OPENCODE_BIN`, `HERMES_BIN` and `PI_BIN`.
 
 DSH adapter assets live in `adapters/dsh/` (presets, plugins, runtime reference, shared skills, reference patch/compat MCP). Generic methodology lives in `skills/`, MCP servers live in `mcp/` and `orchestration/`, and no Kali-specific external agents or top-level `framework/` directory are bundled.
 
@@ -209,7 +211,7 @@ Rule files take effect in a **new session** — restart the agent. DSH user rule
 ```bash
 node install.mjs --uninstall          # strip the rule block
 purge mcp uninstall --host all        # remove research MCP entries
-purge orchestrate uninstall --host dsh,opencode,codex,claude,hermes  # remove orchestration config
+purge orchestrate uninstall --host dsh,opencode,codex,claude,hermes,pi  # remove orchestration config
 npm uninstall -g purge-core2          # delete the package
 ```
 

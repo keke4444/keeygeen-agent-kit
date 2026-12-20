@@ -13,6 +13,10 @@ const HOME = (process.env.HOME || process.env.USERPROFILE || '').replace(/\\/g, 
 function home() { return (process.env.HOME || process.env.USERPROFILE || '').replace(/\\/g, '/'); }
 function xdgConfigHome() { return (process.env.XDG_CONFIG_HOME || `${home()}/.config`).replace(/\\/g, '/'); }
 function appData() { return (process.env.APPDATA || `${home()}/AppData/Roaming`).replace(/\\/g, '/'); }
+function piAgentDir() {
+  if (process.env.PI_CODING_AGENT_DIR) return path.resolve(String(process.env.PI_CODING_AGENT_DIR).replace(/\\/g, '/')).replace(/\\/g, '/');
+  return `${home()}/.pi/agent`;
+}
 
 /** MCP server launch command (absolute path, avoiding PATH dependence) */
 export function serverSpec(serverPath, options = {}) {
@@ -80,6 +84,12 @@ export const MCP_TARGETS = {
     file: () => `${xdgConfigHome()}/opencode/opencode.json`,
     format: 'opencode-json',
     note: 'The mcp section of ~/.config/opencode/opencode.json; CLI 1.x and desktop 2.x share this file',
+  },
+  pi: {
+    label: 'Pi',
+    file: () => `${piAgentDir()}/mcp.json`,
+    format: 'claude-json',
+    note: 'The mcpServers section of $PI_CODING_AGENT_DIR/mcp.json (~/.pi/agent/mcp.json); Pi 1.x reads project servers from .pi/mcp.json',
   },
   trae: {
     label: 'Trae (IDE)',

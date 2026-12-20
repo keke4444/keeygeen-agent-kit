@@ -7,6 +7,7 @@
  *   - Codex CLI:   `codex exec --json --skip-git-repo-check --sandbox ... -C cwd -o file`
  *   - OpenCode:    `opencode run --format json --auto`
  *   - Hermes:      `hermes chat -q ... -Q` (or `hermes -z` for minimal one-shot)
+ *   - Pi:          `pi --mode json [--model ...] [--fork <id>] -- <prompt>`
  *
  * Host-specific assets (for example DSH presets/plugins) stay in their adapter
  * directory. No environment-specific third-party agents are bundled here.
@@ -40,6 +41,11 @@ export const EXTERNAL_EXECUTORS = Object.freeze({
     id: 'hermes', label: 'Hermes Agent', kind: 'cli', defaultBin: 'hermes', binEnv: 'HERMES_BIN', versionArgs: ['--version'],
     capabilities: { fresh: true, fork: false, resume: true, structured: false, stdinPrompt: false, worktree: true, sessionIdFromStderr: true, nativeDelegation: true },
     invocation: 'hermes chat -q <prompt> -Q [--resume <id>] [--worktree] [--yolo] (or hermes -z <prompt> for a minimal one-shot)',
+  },
+  pi: {
+    id: 'pi', label: 'Pi', kind: 'cli', defaultBin: 'pi', binEnv: 'PI_BIN', versionArgs: ['--version'],
+    capabilities: { fresh: true, fork: true, resume: true, structured: true, stdinPrompt: false, sessionIdFromJson: true },
+    invocation: 'pi --mode json [--model <model>] [--provider <provider>] [--thinking <level>] [--fork <session>] -- <prompt>',
   },
 });
 
@@ -158,6 +164,21 @@ export function buildInvocation(executor, task, options = {}) {
     return { kind: 'spawn', executor: id, bin, args, stdin: '', cwd, env: {}, parse: 'hermes-chat', trace: true };
   }
 
+  if (id === 'pi') {
+    // Pi's JSON mode runs the supplied prompt, writes JSONL events and exits.
+    // Use `--fork` for inherited context and pass the prompt after `--` so a
+    // prompt starting with a dash is not parsed as a flag.
+    const args = ['--mode', 'json'];
+    if (useContext) pushOption(args, '--fork', parentSessionId);
+    pushOption(args, '--model', model);
+    if (model && options.provider) pushOption(args, '--provider', options.provider);
+    if (options.thinking) pushOption(args, '--thinking', options.thinking);
+    if (options.noSession) args.push('--no-session');
+    args.push(...extra);
+    args.push('--', prompt);
+    return { kind: 'spawn', executor: id, bin, args, stdin: '', cwd, env: {}, parse: 'pi-json', trace: true };
+  }
+
   throw Object.assign(new Error(`External executor not implemented: ${id}`), { code: 'UNKNOWN_EXECUTOR' });
 }
 
@@ -232,6 +253,52 @@ export function parseHermesChatOutput(stdout, stderr) {
   return { text: String(stdout || '').trim(), sessionId: m ? m[1] : null };
 }
 
+function piMessageText(message) {
+  if (!message) return '';
+  const content = message.content;
+  if (typeof content === 'string') return content;
+  if (Array.isArray(content)) {
+    return content
+      .filter((b) => b && b.type === 'text' && typeof b.text === 'string')
+      .map((b) => b.text)
+      .join('');
+  }
+  if (content && typeof content.text === 'string') return content.text;
+  return '';
+}
+
+/** Parse `pi --mode json` JSONL: session header id + authoritative final assistant message. */
+export function finalTextFromPiJson(raw) {
+  const src = String(raw || '');
+  let sessionId = null;
+  let text = '';
+  let parsedAny = false;
+  for (const line of src.split(/\r?\n/)) {
+    const trimmed = line.trim();
+    if (!trimmed.startsWith('{')) continue;
+    let ev;
+    try { ev = JSON.parse(trimmed); } catch { continue; }
+    parsedAny = true;
+    if (ev?.type === 'session') {
+      sessionId ||= ev.id || ev.sessionId || ev.session_id || null;
+    } else if (ev?.type === 'turn_end' || ev?.type === 'message_end') {
+      if (ev.message?.role === 'assistant') {
+        const t = piMessageText(ev.message);
+        if (t) text = t;
+      }
+    } else if (ev?.type === 'agent_end' && Array.isArray(ev.messages)) {
+      for (const m of ev.messages) {
+        if (m?.role === 'assistant') {
+          const t = piMessageText(m);
+          if (t) text = t;
+        }
+      }
+    }
+  }
+  if (!parsedAny) return { text: src.trim(), sessionId: null };
+  return { text: text.trim(), sessionId };
+}
+
 export function parseExecutorOutput(parse, raw, collectFile, stderr = '') {
   if (parse === 'claude-stream') {
     const parsed = finalTextFromClaudeStream(raw);
@@ -239,6 +306,7 @@ export function parseExecutorOutput(parse, raw, collectFile, stderr = '') {
   }
   if (parse === 'opencode-json') return finalTextFromOpencodeJson(raw);
   if (parse === 'hermes-chat') return parseHermesChatOutput(raw, stderr);
+  if (parse === 'pi-json') return finalTextFromPiJson(raw);
   if (parse === 'codex-json') {
     const sessionId = sessionIdFromCodexJson(raw);
     let text = '';

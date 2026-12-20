@@ -17,13 +17,14 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { getAdapter } from '../adapters/hosts.mjs';
 import { installMcp, uninstallMcp, inspectMcp } from '../adapters/mcp-config.mjs';
+import { registerPiSkills, unregisterPiSkills, inspectPiSkills } from '../adapters/pi.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(HERE, '..');
 export const ORCH_START = '<!-- purge-orchestration:begin -->';
 export const ORCH_END = '<!-- purge-orchestration:end -->';
 const MCP_ENTRY = 'purge-orchestration';
-const EXTERNAL_IDS = ['claude', 'codex', 'opencode', 'hermes'];
+const EXTERNAL_IDS = ['claude', 'codex', 'opencode', 'hermes', 'pi'];
 const PRESET_IDS = ['purge-ctf', 'purge-pentest'];
 
 function home() { return (process.env.HOME || process.env.USERPROFILE || os.homedir()).replace(/\\/g, '/'); }
@@ -87,6 +88,16 @@ export const HOST_ADAPTERS = Object.freeze({
     externalMethod: '`team_run` executor `claude` runs `claude -p` and extracts the final result and session id from the stream-json `result` event. Other hosts use their own executors.',
     capabilities: { freshContext: true, forkContext: true, continuable: true, parallelWorkflow: true, crossCliReview: true, nativeAgentFiles: true, nativeAgentDir: '~/.claude/agents', externalExecutors: EXTERNAL_IDS.slice() },
     notes: 'Injects ~/.claude/CLAUDE.md, registers purge-orchestration in ~/.claude.json, and installs native subagent definitions.',
+  },
+  pi: {
+    id: 'pi', label: 'Pi', adapterId: 'pi', transport: 'rules + APPEND_SYSTEM.md + MCP + settings skills mount + pi --mode json workers',
+    mcpTarget: 'pi',
+    nativeSubagents: ['pi --mode json worker (fresh session, isolated process)', 'pi --fork <session> worker (inherited context)'],
+    nativeChildMethod: 'Pi 1.x has no in-session subagent tool; use the portable task board with `pi` workers. `team_run` / `purge team run` executor `pi` launches `pi --mode json [--model <model>] -- <prompt>`; fork uses `--fork <sessionId>`. Installing this adapter writes the orchestration block to `~/.pi/agent/AGENTS.md`, appends the research contract to `~/.pi/agent/APPEND_SYSTEM.md`, registers both MCP servers in `~/.pi/agent/mcp.json`, and adds the repository `skills/` directory to `~/.pi/agent/settings.json` "skills" (Pi discovers SKILL.md recursively from it).',
+    externalAgents: EXTERNAL_IDS.slice(),
+    externalMethod: '`team_run` executor `pi` runs `pi --mode json [--model <model>] -- <prompt>` and parses the JSONL session events (session header id + final assistant message); fork uses `--fork <sessionId>`. Pi supports `--provider`/`--thinking` through options or PI_ARGS.',
+    capabilities: { freshContext: true, forkContext: true, continuable: true, parallelWorkflow: true, crossCliReview: true, nativeAgentFiles: false, skillsMount: true, externalExecutors: EXTERNAL_IDS.slice() },
+    notes: 'Injects ~/.pi/agent/AGENTS.md and ~/.pi/agent/APPEND_SYSTEM.md, registers purge / purge-orchestration in ~/.pi/agent/mcp.json, mounts the repository skills directory in ~/.pi/agent/settings.json, and uses `pi --mode json` workers. Honors $PI_CODING_AGENT_DIR.',
   },
   hermes: {
     id: 'hermes', label: 'Hermes', adapterId: 'hermes', transport: 'rules + Hermes config MCP + native delegate_task + hermes chat workers',
@@ -194,7 +205,7 @@ export function renderOrchestrationRule({ host, preset = 'general', purgeData, n
   const hostChildren = `- **${def.label} native child creation**: ${def.nativeChildMethod || def.nativeSubagents.join(', ')}`;
   const externalAgents = [
     `- ${def.externalMethod || 'Use `team_run` / `purge team run <taskId>` to launch an external worker.'}`,
-    '- Portable external executors: `claude`, `codex`, `opencode`, `hermes`. Use your host-native mechanism for in-host children; use `team_run` only when another runtime is actually needed.',
+    '- Portable external executors: `claude`, `codex`, `opencode`, `hermes`, `pi`. Use your host-native mechanism for in-host children; use `team_run` only when another runtime is actually needed.',
   ].join('\n');
   return tpl
     .replace(/\{\{HOST\}\}/g, def.label)
@@ -429,7 +440,7 @@ function readManifest(purgeData) {
 }
 
 export function installOrchestration(options = {}) {
-  const rawHosts = options.hosts || options.host || 'dsh,opencode,codex,claude,hermes';
+  const rawHosts = options.hosts || options.host || 'dsh,opencode,codex,claude,hermes,pi';
   const hosts = Array.isArray(rawHosts) ? rawHosts : String(rawHosts).split(',').map((s) => s.trim()).filter(Boolean);
   const preset = String(options.preset || 'both').toLowerCase();
   const scope = options.scope === 'project' ? 'project' : 'user';
@@ -446,6 +457,13 @@ export function installOrchestration(options = {}) {
     const ruleResult = upsertManagedBlock(file, block, { backup: options.backup !== false });
     let mcp = null;
     let dshPresets = [];
+    let skillsMount = null;
+    if (def.id === 'pi') {
+      skillsMount = registerPiSkills({
+        repoRoot, agentDir: options.piAgentDir, settingsFile: options.piSettingsFile,
+        backup: options.backup !== false,
+      });
+    }
     if (def.id === 'dsh') {
       dshPresets = installDshPresets({
         preset, purgeData, nodeBin, repoRoot, dshHome: options.dshHome || dshHome(),
@@ -470,7 +488,7 @@ export function installOrchestration(options = {}) {
     const entry = {
       host: def.id, label: def.label, scope, preset, installedAt: new Date().toISOString(),
       ruleFile: file, ruleAction: ruleResult.action, ruleBytes: ruleResult.bytes,
-      mcp, dshPresets: dshPresets.map((p) => p.dir), nativeAgents,
+      mcp, dshPresets: dshPresets.map((p) => p.dir), nativeAgents, skillsMount,
     };
     manifest.hosts[def.id] = entry;
     results.push(entry);
@@ -484,7 +502,7 @@ export function installOrchestration(options = {}) {
 }
 
 export function uninstallOrchestration(options = {}) {
-  const rawHosts = options.hosts || options.host || 'dsh,opencode,codex,claude,hermes';
+  const rawHosts = options.hosts || options.host || 'dsh,opencode,codex,claude,hermes,pi';
   const hosts = Array.isArray(rawHosts) ? rawHosts : String(rawHosts).split(',').map((s) => s.trim()).filter(Boolean);
   const scope = options.scope === 'project' ? 'project' : 'user';
   const dir = path.resolve(options.dir || process.cwd());
@@ -512,8 +530,17 @@ export function uninstallOrchestration(options = {}) {
     for (const a of manifest.hosts?.[def.id]?.nativeAgents || []) {
       try { fs.unlinkSync(a.file); } catch { /* ignore */ }
     }
+    let skills = null;
+    if (def.id === 'pi') {
+      skills = unregisterPiSkills({
+        repoRoot: options.repoRoot || REPO_ROOT,
+        skillsDir: manifest.hosts?.[def.id]?.skillsMount?.skillsDir || undefined,
+        agentDir: options.piAgentDir, settingsFile: options.piSettingsFile,
+        backup: options.backup !== false,
+      });
+    }
     delete manifest.hosts?.[def.id];
-    results.push({ host: def.id, rule, mcp });
+    results.push({ host: def.id, rule, mcp, skills });
   }
   atomicWrite(manifestFile(purgeData), JSON.stringify(manifest, null, 2) + '\n');
   return results;
@@ -541,11 +568,18 @@ export function orchestrationStatus(options = {}) {
       mcp = { mode: 'cli-bridge + snippet', snippet: entry.mcp.snippet, present: fs.existsSync(entry.mcp.snippet) };
     }
     const nativeAgents = (entry?.nativeAgents || []).map((a) => ({ ...a, present: fs.existsSync(a.file) }));
+    let skills = null;
+    if (def.id === 'pi') {
+      skills = inspectPiSkills({
+        repoRoot: options.repoRoot || REPO_ROOT,
+        agentDir: options.piAgentDir, settingsFile: options.piSettingsFile,
+      });
+    }
     hosts[def.id] = {
       id: def.id, label: def.label, transport: def.transport, capabilities: def.capabilities,
       installed: Boolean(entry), ruleFile, ruleInstalled, mcp,
       nativeAgents, nativeSubagents: def.nativeSubagents, externalMethod: def.externalMethod || null,
-      externalExecutors: def.capabilities?.externalExecutors || [],
+      externalExecutors: def.capabilities?.externalExecutors || [], skills,
     };
   }
   return { manifestFile: manifestFile(purgeData), orchestrationRoot: orchRoot(purgeData), manifest, hosts };

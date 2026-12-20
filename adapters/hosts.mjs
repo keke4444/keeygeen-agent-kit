@@ -19,6 +19,10 @@ function home() { return (process.env.HOME || process.env.USERPROFILE || '').rep
 function dshHome() { return (process.env.DSH_HOME || `${home()}/.dsh`).replace(/\\/g, '/'); }
 function xdgConfigHome() { return (process.env.XDG_CONFIG_HOME || `${home()}/.config`).replace(/\\/g, '/'); }
 function hermesHome() { return (process.env.HERMES_HOME || `${home()}/.hermes`).replace(/\\/g, '/'); }
+function piAgentDir() {
+  if (process.env.PI_CODING_AGENT_DIR) return path.resolve(String(process.env.PI_CODING_AGENT_DIR).replace(/\\/g, '/'));
+  return path.resolve(`${home()}/.pi/agent`);
+}
 /**
  * Trae product data folder. The CN build uses ~/.trae-cn, the international one ~/.trae.
  * Pick whichever exists so a single adapter covers both builds.
@@ -205,6 +209,19 @@ export const ADAPTERS = {
     projectFile: (dir) => `${dir}/AGENTS.md`,
     limit: null,
     note: 'CLI and desktop app share ~/.config/opencode/AGENTS.md ($XDG_CONFIG_HOME honored); project level AGENTS.md; --opencode-separate writes ~/.config/opencode/purge-rules.md and registers it in opencode.json instructions',
+  },
+
+  // ── Pi coding agent (earendil-works/pi) ──
+  // Pi loads context files from the agent dir + project/parent AGENTS.md and
+  // appends APPEND_SYSTEM.md to Pi's real system prompt. Project `.pi/APPEND_SYSTEM.md`
+  // takes precedence over the agent-dir file when the project is trusted.
+  pi: {
+    label: 'Pi',
+    kind: 'rules',
+    userFile: () => `${piAgentDir()}/AGENTS.md`,
+    projectFile: (dir) => `${dir}/AGENTS.md`,
+    limit: null,
+    note: 'User level $PI_CODING_AGENT_DIR/AGENTS.md (~/.pi/agent/AGENTS.md); project AGENTS.md; system prompt append ~/.pi/agent/APPEND_SYSTEM.md (project .pi/APPEND_SYSTEM.md); MCP ~/.pi/agent/mcp.json; skills ~/.pi/agent/skills, ~/.agents/skills, .pi/skills or settings.json "skills"',
   },
 
   // ── Hermes Agent (Nous Research) ──

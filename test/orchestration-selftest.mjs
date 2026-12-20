@@ -320,7 +320,7 @@ function fakeSpawn(handler) {
 const exCwd = path.join(TMP, 'exec-cwd');
 fs.mkdirSync(exCwd, { recursive: true });
 
-await t('Invocation builders emit real CLI flags and stdin for the four portable external executors', () => {
+await t('Invocation builders emit real CLI flags and stdin for the five portable external executors', () => {
   const base = { id: 'task-1', prompt: 'Do the bounded work', context: 'fresh', metadata: {}, cwd: exCwd };
   const claude = buildInvocation('claude', { ...base, executor: 'claude' }, { cwd: exCwd, model: 'sonnet', agent: 'purge-ctf' });
   eq(claude.kind, 'spawn'); eq(claude.stdin, base.prompt);
@@ -356,10 +356,19 @@ await t('Invocation builders emit real CLI flags and stdin for the four portable
   const hermesOne = buildInvocation('hermes', { ...base, executor: 'hermes' }, { cwd: exCwd, oneshot: true });
   assert(hermesOne.args.includes('-z') && !hermesOne.args.includes('--yolo'));
 
+  const pi = buildInvocation('pi', { ...base, executor: 'pi' }, { cwd: exCwd, model: 'anthropic/claude-sonnet-4', provider: 'anthropic', thinking: 'high' });
+  eq(pi.kind, 'spawn'); eq(pi.parse, 'pi-json');
+  assert(pi.args.slice(0, 2).join(' ') === '--mode json');
+  assert(pi.args.includes('--model') && pi.args.includes('anthropic/claude-sonnet-4'));
+  assert(pi.args.includes('--provider') && pi.args.includes('--thinking') && pi.args.includes('high'));
+  assert(pi.args.at(-2) === '--' && pi.args.at(-1) === base.prompt);
+  const piFork = buildInvocation('pi', { ...base, executor: 'pi', context: 'fork' }, { cwd: exCwd, parentSessionId: 'pi-session-parent-1' });
+  assert(piFork.args.includes('--fork') && piFork.args.includes('pi-session-parent-1'));
+
   for (const legacy of ['keeygeen', 'pentestgpt', 'pentestagent']) throwsCode(() => buildInvocation(legacy, { ...base, executor: legacy }, { cwd: exCwd }), 'UNKNOWN_EXECUTOR');
   const probed = probeExecutors({});
-  for (const id of ['claude', 'codex', 'opencode', 'hermes']) assert(probed[id], `probe missing ${id}`);
-  eq(Object.keys(EXTERNAL_EXECUTORS).length, 4);
+  for (const id of ['claude', 'codex', 'opencode', 'hermes', 'pi']) assert(probed[id], `probe missing ${id}`);
+  eq(Object.keys(EXTERNAL_EXECUTORS).length, 5);
 });
 
 await t('Claude stream-json run captures final result, session id, stdin and trace', async () => {
@@ -395,7 +404,7 @@ await t('Codex run reads -o file, captures thread id from JSONL and removes its 
   assert(fake.calls[0].args.includes('--json'));
 });
 
-await t('OpenCode JSON event stream and Hermes quiet chat output are parsed', async () => {
+await t('OpenCode JSON event stream, Hermes quiet chat output and Pi JSONL are parsed', async () => {
   const ocFake = fakeSpawn(() => ({
     stdout: [
       JSON.stringify({ type: 'step_start', sessionID: 'ses-oc-1', part: { type: 'step-start' } }),
@@ -416,6 +425,24 @@ await t('OpenCode JSON event stream and Hermes quiet chat output are parsed', as
   eq(parsed.sessionId, 'sid_9'); eq(parsed.text, 'answer');
   const ocParsed = parseExecutorOutput('opencode-json', JSON.stringify({ type: 'result', sessionID: 's', result: 'direct result' }));
   eq(ocParsed.text, 'direct result'); eq(ocParsed.sessionId, 's');
+
+  const piFake = fakeSpawn(() => ({
+    stdout: [
+      JSON.stringify({ type: 'session', version: 3, id: 'pi-session-77', timestamp: '2026-12-20T00:00:00.000Z', cwd: exCwd }),
+      JSON.stringify({ type: 'agent_start' }),
+      JSON.stringify({ type: 'turn_start' }),
+      JSON.stringify({ type: 'message_update', assistantMessageEvent: { type: 'text_delta', contentIndex: 0, delta: 'partial' } }),
+      JSON.stringify({ type: 'message_end', message: { role: 'assistant', content: [{ type: 'text', text: 'Pi final answer with evidence.' }] } }),
+      JSON.stringify({ type: 'turn_end', message: { role: 'assistant', content: [{ type: 'text', text: 'Pi final answer with evidence.' }] }, toolResults: [] }),
+      JSON.stringify({ type: 'agent_end', messages: [] }),
+      JSON.stringify({ type: 'agent_settled', aborted: false }),
+    ].join('\n') + '\n',
+  }));
+  const piInv = buildInvocation('pi', { id: 'p1', executor: 'pi', prompt: 'pi prompt', context: 'fresh', metadata: {}, cwd: exCwd }, { cwd: exCwd });
+  const piRun = await runInvocation(piInv, { spawn: piFake.spawn });
+  eq(piRun.ok, true, piRun.error); eq(piRun.text, 'Pi final answer with evidence.'); eq(piRun.sessionId, 'pi-session-77');
+  const piParsed = parseExecutorOutput('pi-json', JSON.stringify({ type: 'session', id: 'sess-2' }) + '\n' + JSON.stringify({ type: 'agent_end', messages: [{ role: 'assistant', content: [{ type: 'text', text: 'direct pi result' }] }] }) + '\n');
+  eq(piParsed.text, 'direct pi result'); eq(piParsed.sessionId, 'sess-2');
 });
 
 await t('Non-zero CLI exit returns a structured failure with stderr tail', async () => {
@@ -503,6 +530,8 @@ const preFiles = {
   '.zcode/AGENTS.md': '# my zcode note\n',
   '.hermes/SOUL.md': '# my hermes soul\n',
   '.hermes/config.yaml': 'model: fixture\nmcp_servers:\n  existing:\n    command: /usr/bin/example\n    args:\n    - serve\n    timeout: 180\ntheme: dark\n',
+  '.pi/agent/AGENTS.md': '# my pi note\n',
+  '.pi/agent/settings.json': '{\n  "theme": "light",\n  "skills": ["./my-skills"]\n}\n',
   '.dsh/AGENTS.md': '# my dsh note\n',
   '.codex/config.toml': 'model = "fixture"\n\n[features]\nx = true\n',
   '.claude.json': '{ "theme": "dark", "mcpServers": { "other": { "command": "x" } } }\n',
@@ -514,17 +543,18 @@ for (const [rel, content] of Object.entries(preFiles)) {
   fs.writeFileSync(fp, content, 'utf8');
 }
 let installOut;
-await t('Install orchestration for dsh, opencode, zcode, codex, claude, hermes', () => {
-  installOut = installOrchestration({ hosts: 'dsh,opencode,zcode,codex,claude,hermes', preset: 'both', purgeData: dataRoot, dshHome: path.join(fakeHome, '.dsh') });
-  eq(installOut.results.length, 6);
+await t('Install orchestration for dsh, opencode, zcode, codex, claude, hermes, pi', () => {
+  installOut = installOrchestration({ hosts: 'dsh,opencode,zcode,codex,claude,hermes,pi', preset: 'both', purgeData: dataRoot, dshHome: path.join(fakeHome, '.dsh') });
+  eq(installOut.results.length, 7);
   assert(fs.existsSync(installOut.manifestFile));
   const m = JSON.parse(fs.readFileSync(installOut.manifestFile, 'utf8'));
-  for (const h of ['dsh', 'opencode', 'zcode', 'codex', 'claude', 'hermes']) assert(m.hosts[h], `manifest missing ${h}`);
+  for (const h of ['dsh', 'opencode', 'zcode', 'codex', 'claude', 'hermes', 'pi']) assert(m.hosts[h], `manifest missing ${h}`);
 });
 await t('Rule blocks are idempotent, keep user content and contain handoff instructions', () => {
   const files = [
     ['.dsh/AGENTS.md', 'my dsh note'], ['.config/opencode/AGENTS.md', 'my opencode note'], ['.zcode/AGENTS.md', 'my zcode note'],
     ['.codex/AGENTS.md', 'my codex note'], ['.claude/CLAUDE.md', 'my claude note'], ['.hermes/SOUL.md', 'my hermes soul'],
+    ['.pi/agent/AGENTS.md', 'my pi note'],
   ];
   for (const [rel, marker] of files) {
     const s = fs.readFileSync(path.join(fakeHome, rel), 'utf8');
@@ -547,6 +577,12 @@ await t('MCP registrations are installed for Claude, Codex and OpenCode with sep
   assert(cx.includes('model = "fixture"') && cx.includes('[features]'), 'codex unrelated config lost');
   const oc = JSON.parse(fs.readFileSync(path.join(fakeHome, '.config/opencode/opencode.json'), 'utf8'));
   assert(oc.theme === 'dark' && oc.mcp.other && oc.mcp['purge-orchestration'], 'opencode MCP missing or unrelated config lost');
+  const piCfg = JSON.parse(fs.readFileSync(path.join(fakeHome, '.pi', 'agent', 'mcp.json'), 'utf8'));
+  assert(piCfg.mcpServers['purge-orchestration'] && piCfg.mcpServers['purge-orchestration'].env.PURGE_ORCH_ROOT === path.join(dataRoot, 'orchestration'), 'pi orchestration MCP missing');
+  const piSettings = JSON.parse(fs.readFileSync(path.join(fakeHome, '.pi', 'agent', 'settings.json'), 'utf8'));
+  eq(piSettings.theme, 'light', 'Pi unrelated settings lost');
+  assert(piSettings.skills.includes('./my-skills'), 'Pi user skills entry lost');
+  assert(piSettings.skills.some((s) => s.replace(/\\/g, '/').toLowerCase() === path.resolve(ROOT, 'skills').replace(/\\/g, '/').toLowerCase()), 'Pi repository skills directory not mounted');
 });
 await t('DSH adapter installs both DSH-native presets with local paths rendered and no Kali-specific backends', () => {
   for (const id of ['purge-ctf', 'purge-pentest']) {
@@ -595,9 +631,11 @@ await t('ZCode/Hermes get MCP snippets and adapters report truthful capabilities
     const j = JSON.parse(fs.readFileSync(snippet, 'utf8'));
     assert(j.mcpServers['purge-orchestration'].args[0].endsWith(path.join('orchestration', 'mcp-server.mjs')));
   }
-  for (const h of ['dsh', 'opencode', 'zcode', 'codex', 'claude', 'hermes']) {
+  for (const h of ['dsh', 'opencode', 'zcode', 'codex', 'claude', 'hermes', 'pi']) {
     assert(HOST_ADAPTERS[h] && HOST_ADAPTERS[h].capabilities.freshContext === true, `adapter ${h} capability missing`);
   }
+  eq(HOST_ADAPTERS.pi.capabilities.forkContext, true, 'Pi supports --fork');
+  eq(HOST_ADAPTERS.pi.capabilities.externalExecutors.includes('pi'), true);
   eq(HOST_ADAPTERS.opencode.capabilities.nativeAgentDir, '~/.config/opencode/agent');
   eq(HOST_ADAPTERS.hermes.capabilities.forkContext, false, 'Hermes delegate_task has no context fork');
   eq(HOST_ADAPTERS.hermes.capabilities.externalExecutors.includes('hermes'), true);
@@ -611,16 +649,18 @@ await t('ZCode/Hermes get MCP snippets and adapters report truthful capabilities
 });
 await t('Status reports installed hosts and uninstall is clean/reversible', () => {
   const st = orchestrationStatus({ purgeData: dataRoot, dshHome: path.join(fakeHome, '.dsh') });
-  for (const h of ['dsh', 'opencode', 'zcode', 'codex', 'claude', 'hermes']) {
+  for (const h of ['dsh', 'opencode', 'zcode', 'codex', 'claude', 'hermes', 'pi']) {
     assert(st.hosts[h].installed && st.hosts[h].ruleInstalled, `${h} status not installed`);
   }
+  assert(st.hosts.pi.skills?.installed === true, 'Pi skills mount not reported');
+  assert(st.hosts.pi.mcp?.installed === true, 'Pi orchestration MCP not reported');
   assert(st.hosts.dsh.mcp.present.length === 2, 'DSH preset status missing');
   assert(st.hosts.hermes.mcp.installed === true, 'Hermes config MCP status missing');
   assert(st.hosts.claude.nativeAgents.length === 2 && st.hosts.claude.nativeAgents.every((a) => a.present), 'Claude native agents not reported');
   assert(st.hosts.opencode.nativeAgents.length === 2 && st.hosts.opencode.nativeAgents.every((a) => a.present), 'OpenCode native agents not reported');
-  assert(st.hosts.claude.externalExecutors.length === 4, 'external executor list missing from status');
-  uninstallOrchestration({ hosts: 'dsh,opencode,zcode,codex,claude,hermes', purgeData: dataRoot, dshHome: path.join(fakeHome, '.dsh') });
-  for (const [rel, marker] of [['.dsh/AGENTS.md', 'my dsh note'], ['.claude/CLAUDE.md', 'my claude note'], ['.hermes/SOUL.md', 'my hermes soul'], ['.zcode/AGENTS.md', 'my zcode note']]) {
+  assert(st.hosts.claude.externalExecutors.length === 5, 'external executor list missing from status');
+  uninstallOrchestration({ hosts: 'dsh,opencode,zcode,codex,claude,hermes,pi', purgeData: dataRoot, dshHome: path.join(fakeHome, '.dsh') });
+  for (const [rel, marker] of [['.dsh/AGENTS.md', 'my dsh note'], ['.claude/CLAUDE.md', 'my claude note'], ['.hermes/SOUL.md', 'my hermes soul'], ['.zcode/AGENTS.md', 'my zcode note'], ['.pi/agent/AGENTS.md', 'my pi note']]) {
     const s = fs.readFileSync(path.join(fakeHome, rel), 'utf8');
     assert(s.includes(marker) && !s.includes(ORCH_START), `${rel} uninstall failed`);
   }
@@ -634,6 +674,11 @@ await t('Status reports installed hosts and uninstall is clean/reversible', () =
   }
   const hy = fs.readFileSync(path.join(fakeHome, '.hermes', 'config.yaml'), 'utf8');
   assert(!hy.includes('purge-orchestration') && hy.includes('  existing:') && hy.includes('model: fixture') && hy.includes('theme: dark'), 'hermes MCP uninstall failed or removed user config');
+  const piMcpAfter = JSON.parse(fs.readFileSync(path.join(fakeHome, '.pi', 'agent', 'mcp.json'), 'utf8'));
+  assert(!piMcpAfter.mcpServers['purge-orchestration'], 'pi MCP uninstall failed');
+  const piSettingsAfter = JSON.parse(fs.readFileSync(path.join(fakeHome, '.pi', 'agent', 'settings.json'), 'utf8'));
+  eq(piSettingsAfter.theme, 'light', 'Pi settings lost on uninstall');
+  assert(piSettingsAfter.skills.includes('./my-skills') && piSettingsAfter.skills.length === 1, 'Pi skills mount not removed cleanly');
 });
 for (const [k, v] of Object.entries(savedEnv)) { if (v === undefined) delete process.env[k]; else process.env[k] = v; }
 

@@ -18,7 +18,7 @@ v3.0 reorganizes the project around the orchestration method and host-specific a
 DSH assets move under adapters/dsh/, generic skills live in skills/, MCP servers live in mcp/ and
 orchestration/, and the top-level framework/ directory is gone. Kali-specific external agents
 (KeeYGeeN, PentestGPT, PentestAgent), their bridges, MCP servers and CTF runtime are not bundled.
-The portable executors are Claude Code, Codex, OpenCode and Hermes. No new third-party code is
+The portable executors are Claude Code, Codex, OpenCode, Hermes and (since v3.4.0) Pi. No new third-party code is
 vendored by v3.0.
 v3.1 adds per-host system-prompt enforcement on install: a DSH home-patch plugin using
 ctx.systemPrompt.section(), an OpenCode plugin using experimental.chat.system.transform, a Claude
@@ -37,6 +37,11 @@ verification and write-back methods) with two shared skills (`knowledge-retrieva
 scripts) and `skills/ctf-sandbox/` (GPL-3.0, kept as a separate directory with its own
 LICENSE file). No raw challenge records, flags, credentials, index databases or model
 weights are included; DSH plugin wrappers and the KeeYGeeN bridge smoke skill are not copied.
+v3.4.0 adds Pi coding agent support (`@earendil-works/pi-coding-agent` 1.x, CLI `pi`):
+`adapters/pi.mjs` (APPEND_SYSTEM.md system-prompt append bridge, settings.json skills mount),
+Pi MCP config (`~/.pi/agent/mcp.json`), rule target (`~/.pi/agent/AGENTS.md`), Pi orchestration
+adapter with repository skills mounting, and the `pi --mode json` portable external executor
+including `--fork` context and JSONL session/result parsing.
 
 Upstream project: https://github.com/ZiDuNet/dsh-purge
 Original author: HunYiSage
@@ -108,7 +113,7 @@ Upstream license: Apache License 2.0
 
 ## New in this package
 
-  adapters/hosts.mjs        26 host adapters (upstream multi-client supported only 2)
+  adapters/hosts.mjs        27 host adapters (upstream multi-client supported only 2)
   CYBER_RESEARCH.md         security-researcher handbook: capability model, engagement loop, roles, extension guide
   adapters/inject.mjs       rule injection engine (idempotent/reversible/auto-backup) + messages builder
   adapters/mcp-config.mjs   MCP config generation for 10 agents

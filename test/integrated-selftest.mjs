@@ -201,9 +201,9 @@ const saved = {};
 for (const k of ['HOME', 'USERPROFILE', 'XDG_CONFIG_HOME', 'APPDATA']) saved[k] = process.env[k];
 process.env.HOME = home; process.env.USERPROFILE = home;
 process.env.XDG_CONFIG_HOME = path.join(home, '.config'); process.env.APPDATA = path.join(home, 'AppData');
-await t('All 10 MCP targets resolve inside the overridden home', () => {
-  eq(Object.keys(MCP_TARGETS).length, 10, 'target count');
-  eq(listMcpTargets().length, 10, 'listed target count');
+await t('All 11 MCP targets resolve inside the overridden home', () => {
+  eq(Object.keys(MCP_TARGETS).length, 11, 'target count');
+  eq(listMcpTargets().length, 11, 'listed target count');
   for (const t of listMcpTargets()) {
     const p = MCP_TARGETS[t.id].file().replace(/\\/g, '/').toLowerCase();
     assert(p.startsWith(home.replace(/\\/g, '/').toLowerCase()), `${t.id} escaped temp HOME: ${p}`);
@@ -245,6 +245,16 @@ await t('OpenCode JSONC registration and Codex TOML removal are reversible', () 
   cfg = JSON.parse(fs.readFileSync(oc, 'utf8'));
   assert(cfg.mcp.other && !cfg.mcp.purge, 'opencode cleanup failed');
 
+  const piMcp = path.join(home, '.pi', 'agent', 'mcp.json');
+  fs.mkdirSync(path.dirname(piMcp), { recursive: true });
+  fs.writeFileSync(piMcp, '{ "mcpServers": { "other": { "command": "x" } } }\n', 'utf8');
+  eq(installMcp('pi', MCP, { noBackup: true }).action, 'installed');
+  cfg = JSON.parse(fs.readFileSync(piMcp, 'utf8'));
+  assert(cfg.mcpServers.other && cfg.mcpServers.purge && cfg.mcpServers.purge.args[0] === MCP, 'pi MCP entry missing or unrelated entry lost');
+  eq(uninstallMcp('pi').action, 'removed');
+  cfg = JSON.parse(fs.readFileSync(piMcp, 'utf8'));
+  assert(cfg.mcpServers.other && !cfg.mcpServers.purge, 'pi MCP cleanup failed');
+
   const cx = path.join(home, '.codex', 'config.toml');
   fs.mkdirSync(path.dirname(cx), { recursive: true });
   fs.writeFileSync(cx, 'model = "fixture"\n\n[features]\nx = true\n', 'utf8');
@@ -267,9 +277,9 @@ for (const [k, v] of Object.entries(saved)) {
 }
 
 console.log('\n=== 6. Package and docs ===');
-await t('package.json ships the v3.3 research + orchestration workbench and exposes its entry points', () => {
+await t('package.json ships the v3.4 research + orchestration workbench and exposes its entry points', () => {
   const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
-  eq(pkg.version, '3.3.0', 'version');
+  eq(pkg.version, '3.4.0', 'version');
   eq(pkg.bin.purge, 'cli/purge.mjs', 'purge bin');
   eq(pkg.bin['purge-mcp'], 'mcp/server.mjs', 'mcp bin');
   eq(pkg.bin['purge-orchestration-mcp'], 'orchestration/mcp-server.mjs', 'orchestration mcp bin');

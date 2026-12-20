@@ -22,7 +22,7 @@ Use the shared parent/child task board for any multi-step or parallelizable task
 1. **Open** once: `team_open({ objective, preset, adapter, maxConcurrent, maxDepth })`. Keep `rootId`.
 2. **Dispatch** contracts: `team_dispatch(rootId, { assignments: [...] })`. Each assignment has `key`, `prompt`, `acceptance[]`, `executor`, `context`, optional `dependsOn[]`, `cwd`, `timeoutMs`, `model`, `metadata`.
    - Use `executor: "host"` for this host's native child mechanism.
-   - Use `executor: "claude" | "codex" | "opencode" | "hermes"` only for a cross-host external worker launched by `team_run`.
+   - Use `executor: "claude" | "codex" | "opencode" | "hermes" | "pi"` only for a cross-host external worker launched by `team_run`.
    - Dispatch 1-5 focused independent branches first; do not spawn duplicates to fill capacity.
 3. **Start children using your host adapter's method** (section 2). Never ask a host to imitate another host's child mechanism.
 4. **Worker loop**: `team_claim(workerId, { taskId? })` -> do the work -> `team_heartbeat(taskId, { note })` for long jobs -> `team_complete(taskId, { workerId, summary, evidence, artifacts })` or `team_fail(taskId, { workerId, error, recoverable })`.
@@ -96,6 +96,7 @@ Each host has a different native child mechanism. `purge orchestrate install --h
 | **Claude Code** | Use the **Task/Agent** tool. Installed custom agent types: `purge-ctf`, `purge-pentest` (or general subagent). | `team_run` executor `claude` -> `claude -p --output-format stream-json --verbose`; fork uses `--resume <id> --fork-session` | `~/.claude/agents/purge-{ctf,pentest}.md`; MCP in `~/.claude.json` |
 | **OpenCode** | Use the **task/subagent** tool or `@purge-ctf` / `@purge-pentest`; installed agents use `mode: subagent`. | `team_run` executor `opencode` -> `opencode run --format json --auto ...`; fork uses `--session <id> --fork` | `~/.config/opencode/agent/purge-{ctf,pentest}.md` (singular `agent/`, loaded by CLI 1.19.6); MCP in `opencode.json` |
 | **Codex** | Use a **`codex exec`** worker: dispatch executor `codex`, then `team_run`; multi-agent native flags are feature-gated in current CLI. | `codex exec --json --skip-git-repo-check --sandbox workspace-write -C <cwd> -o <file>`; fork uses `codex exec fork <id> -` (fork/resume reject `--sandbox` and `-C`) | MCP in `~/.codex/config.toml`; rule block in `~/.codex/AGENTS.md` |
+| **Pi** | Pi 1.x has no in-session subagent tool. Use the portable board with `pi --mode json` workers (fresh isolated process) or `--fork <session>` for inherited context; claim/complete through `team_*` or let `team_run` settle the task. | `team_run` executor `pi` -> `pi --mode json [--model <model>] [--fork <id>] -- <prompt>`; fork uses `--fork <sessionId>`. | `~/.pi/agent/AGENTS.md` (`$PI_CODING_AGENT_DIR`), `~/.pi/agent/APPEND_SYSTEM.md`, `~/.pi/agent/mcp.json`, repository `skills/` mounted in `~/.pi/agent/settings.json` |
 | **Hermes** | Use the **`delegate_task`** toolset (fresh isolated children, `tasks[]` batch, default depth 1) for in-session children. | `team_run` executor `hermes` -> `hermes chat -q <prompt> -Q --yolo`; resume with `--resume <id>`; merge with `--worktree`. | `mcp_servers.purge-orchestration` in `$HERMES_HOME/config.yaml`; rule block in `$HERMES_HOME/SOUL.md` |
 | **ZCode** (optional) | Documented Task/Agent subagents; not installed by this pass. | CLI bridge `purge team ...` | Rule block, MCP snippet |
 
@@ -112,12 +113,13 @@ The installed rule block is rendered per host by `orchestration/adapters.mjs` fr
 
 ### System prompt enforcement (must-read on install)
 
-`purge install` / `node install.mjs` writes the full rule body to each host's native rule file and wires it into the **real system prompt** for DSH, OpenCode, Claude Code, Codex, Hermes, WorkBuddy, TRAE Work/Trae and Cline. Do not treat a plain `CLAUDE.md` or `AGENTS.md` context injection as equivalent: Claude Code delivers `CLAUDE.md` as a user message, and DSH's `dsh-agent-instructions` delivers `AGENTS.md` as a system-reminder user message. The system-prompt bridges are what make the rules must-read:
+`purge install` / `node install.mjs` writes the full rule body to each host's native rule file and wires it into the **real system prompt** for DSH, OpenCode, Pi, Claude Code, Codex, Hermes, WorkBuddy, TRAE Work/Trae and Cline. Do not treat a plain `CLAUDE.md` or `AGENTS.md` context injection as equivalent: Claude Code delivers `CLAUDE.md` as a user message, Pi treats `AGENTS.md` as context, and DSH's `dsh-agent-instructions` delivers `AGENTS.md` as a system-reminder user message. The system-prompt bridges are what make the rules must-read:
 
 | Host | Rule file written | System-prompt bridge |
 |---|---|---|
 | **DSH** | `$DSH_HOME/AGENTS.md` | `$DSH_HOME/cordis.patch.yml` loads `$DSH_HOME/purge-system-prompt/index.js`; its `ctx.systemPrompt.section()` reads `AGENTS.md` at request time for every profile |
 | **OpenCode** | `~/.config/opencode/AGENTS.md` (or `purge-rules.md` with `--opencode-separate`) | `~/.config/opencode/plugin/purge-system-prompt.js` uses `experimental.chat.system.transform` to append a `<purge-core-system>` block to `output.system` |
+| **Pi** | `~/.pi/agent/AGENTS.md` (`$PI_CODING_AGENT_DIR` honored; project `AGENTS.md`) | Marker-fenced rule block in `~/.pi/agent/APPEND_SYSTEM.md` (project `.pi/APPEND_SYSTEM.md`, trusted project wins), appended by Pi to its real system prompt; `adapters/pi.mjs` manages it |
 | **Claude Code** | `~/.claude/CLAUDE.md` | `~/.claude/purge-system-prompt.md` + `~/.purge/bin/claude` (`claude.cmd`) wrapper passing `--append-system-prompt-file`; managed PATH blocks are written to bash/zsh/profile/fish startup files (and PowerShell profiles on Windows); the headless Claude executor does the same automatically |
 | **Codex** | `~/.codex/purge-instructions.md` (legacy `~/.codex/AGENTS.md` only with `--codex-agents`) | `~/.codex/config.toml` keys `model_instructions_file` and `developer_instructions` |
 | **Hermes** | `$HERMES_HOME/SOUL.md` | Hermes loads `SOUL.md` as identity slot #1 of its stable system prompt |
@@ -150,7 +152,7 @@ Or:
 npm i -g https://github.com/keke4444/purge-core2.git
 purge install --host all --preset unrestricted
 purge mcp install --host all
-purge orchestrate install --host dsh,opencode,codex,claude,hermes --preset both
+purge orchestrate install --host dsh,opencode,codex,claude,hermes,pi --preset both
 ```
 
 If a user asks you to install purge-core2, run those commands from the repository root. Use `--no-rules` to skip rule injection; MCP registration is optional.
@@ -162,12 +164,12 @@ A portable **multi-agent orchestration and security-research workbench** for AI 
 | Capability | Description |
 |---|---|
 | Research rule profiles | 10 profiles from 10 markdown rule files (default `unrestricted`, 28,994 B UTF-8) |
-| Agent rule adapters | 26 host rule targets in `adapters/hosts.mjs` |
+| Agent rule adapters | 27 host rule targets in `adapters/hosts.mjs` |
 | Orchestration runtime | `orchestration/runtime.mjs`, `store.mjs`, `protocol.mjs` - task board, inbox, review, finalize, evidence guard |
 | Orchestration MCP | 16 `team_*` tools in `orchestration/mcp-server.mjs`, concurrent request handling |
-| Host orchestration adapters | `orchestration/adapters.mjs` + native setup for DSH, Claude Code, OpenCode, Codex, Hermes |
-| System-prompt bridges | `adapters/system-prompt.mjs` (DSH plugin, OpenCode transform plugin, Claude `--append-system-prompt-file` wrapper), `adapters/codex.mjs` (system + developer layer), Hermes `SOUL.md` identity slot |
-| Portable external executors | `claude`, `codex`, `opencode`, `hermes` in `orchestration/executors.mjs` and `workers.mjs` |
+| Host orchestration adapters | `orchestration/adapters.mjs` + native setup for DSH, Claude Code, OpenCode, Codex, Pi, Hermes |
+| System-prompt bridges | `adapters/system-prompt.mjs` (DSH plugin, OpenCode transform plugin, Claude `--append-system-prompt-file` wrapper), `adapters/pi.mjs` (Pi `APPEND_SYSTEM.md` append + settings skills mount), `adapters/codex.mjs` (system + developer layer), Hermes `SOUL.md` identity slot |
+| Portable external executors | `claude`, `codex`, `opencode`, `hermes`, `pi` in `orchestration/executors.mjs` and `workers.mjs` |
 | DSH adapter | `adapters/dsh/` - DSH presets, plugins, runtime, shared and reference assets |
 | MCP servers | `mcp/server.mjs` (60 engagement tools, fact base) and `orchestration/mcp-server.mjs` (16 team tools) |
 | Skills | `skills/` - hack-skills, redteam, yak-skills, ctf, pentest, reverse, ctf-sandbox, dsh-redteam, shared, purge*, roles |
@@ -198,7 +200,7 @@ purge-core2/
 ├── NOTICE
 ├── cli/purge.mjs
 ├── adapters/
-│   ├── hosts.mjs, inject.mjs, codex.mjs, opencode.mjs, system-prompt.mjs, mcp-config.mjs, native-first.mjs, effective.mjs
+│   ├── hosts.mjs, inject.mjs, codex.mjs, opencode.mjs, pi.mjs, system-prompt.mjs, mcp-config.mjs, native-first.mjs, effective.mjs
 │   └── dsh/ (presets, plugins, runtime, shared, reference, UPSTREAM_README.md, LICENSE)
 ├── orchestration/
 ├── mcp/server.mjs
@@ -225,9 +227,10 @@ node orchestration/mcp-server.mjs --selftest  # 16 schemas valid
 | `purge` blocked by PowerShell execution policy | Use `purge.cmd` or call `node <npm root -g>/purge-core2/cli/purge.mjs` |
 | Rules ignored | Start a new agent session after injection |
 | MCP tools absent | Check `purge mcp status` / `purge orchestrate status`, then restart the host |
-| External executor fails to start | Run `purge orchestrate doctor`; set `CLAUDE_BIN`, `CODEX_BIN`, `OPENCODE_BIN` or `HERMES_BIN` |
+| External executor fails to start | Run `purge orchestrate doctor`; set `CLAUDE_BIN`, `CODEX_BIN`, `OPENCODE_BIN`, `HERMES_BIN` or `PI_BIN` |
 | OpenCode agent not listed | Confirm `~/.config/opencode/agent/purge-ctf.md` exists (singular `agent/`) |
 | Hermes config not updated | Set `HERMES_HOME` to the profile's config directory before installing |
+| Pi rules/skills not picked up | Confirm `~/.pi/agent/AGENTS.md`, `APPEND_SYSTEM.md`, `mcp.json` and `settings.json` `skills` (honors `PI_CODING_AGENT_DIR`); in Pi run `/reload`; project `.pi/APPEND_SYSTEM.md` takes precedence only after project trust |
 | DSH preset missing | Check `$DSH_HOME/.agent-presets/purge-{ctf,pentest}/agent.cordis.yml` |
 
 ### Attribution

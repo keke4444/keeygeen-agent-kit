@@ -111,7 +111,7 @@ console.log('\n=== 4. Adapters ===');
 await t('≥10 host adapters', () => {
   const ids = listAdapters().map((a) => a.id);
   assert(ids.length >= 10);
-  for (const need of ['dsh', 'claude', 'codex', 'cursor', 'gemini', 'qwen', 'opencode', 'hermes', 'trae', 'copilot', 'windsurf', 'kiro', 'junie', 'amp', 'goose', 'zed', 'crush', 'droid', 'roo', 'kilo']) {
+  for (const need of ['dsh', 'claude', 'codex', 'cursor', 'gemini', 'qwen', 'opencode', 'pi', 'hermes', 'trae', 'copilot', 'windsurf', 'kiro', 'junie', 'amp', 'goose', 'zed', 'crush', 'droid', 'roo', 'kilo']) {
     assert(ids.includes(need), `adapter ${need} missing`);
   }
 });
@@ -383,9 +383,10 @@ const sysEnv = {
   DSH_HOME: path.join(sysHome, '.dsh'),
   HERMES_HOME: path.join(sysHome, '.hermes'),
   CODEX_HOME: path.join(sysHome, '.codex'),
+  PI_CODING_AGENT_DIR: path.join(sysHome, '.pi', 'agent'),
 };
 await t('CLI install injects rule files into real host system-prompt bridges', async () => {
-  const r = spawnSync(process.execPath, [path.join(ROOT, 'cli', 'purge.mjs'), 'install', '--host', 'dsh,opencode,claude,codex,hermes,workbuddy,trae,cline', '--preset', 'unrestricted', '--dir', sysWork],
+  const r = spawnSync(process.execPath, [path.join(ROOT, 'cli', 'purge.mjs'), 'install', '--host', 'dsh,opencode,claude,codex,pi,hermes,workbuddy,trae,cline', '--preset', 'unrestricted', '--dir', sysWork],
     { encoding: 'utf8', env: sysEnv });
   assert(r.status === 0, r.stderr || r.stdout);
   const full = buildRuleText('unrestricted').trim();
@@ -451,6 +452,13 @@ await t('CLI install injects rule files into real host system-prompt bridges', a
   assert(fs.readFileSync(path.join(sysHome, '.codex', 'purge-instructions.md'), 'utf8').includes('<!-- purge-core:begin -->'), 'Codex system instruction file missing');
   assert(!fs.existsSync(path.join(sysHome, '.codex', 'AGENTS.md')) || !fs.readFileSync(path.join(sysHome, '.codex', 'AGENTS.md'), 'utf8').includes('<!-- purge-core:begin -->'), 'Codex legacy user-layer block was not cleaned');
 
+  // Pi: AGENTS.md is the native context file; APPEND_SYSTEM.md appends the same contract to Pi's real system prompt.
+  assert(fs.readFileSync(path.join(sysHome, '.pi', 'agent', 'AGENTS.md'), 'utf8').includes('<!-- purge-core:begin -->'), 'Pi AGENTS.md rule missing');
+  const piAppendFile = path.join(sysHome, '.pi', 'agent', 'APPEND_SYSTEM.md');
+  const piAppend = fs.readFileSync(piAppendFile, 'utf8');
+  assert(piAppend.includes('<!-- purge-core:begin -->') && piAppend.includes(full), 'Pi APPEND_SYSTEM.md system prompt append missing rule body');
+  eq((piAppend.match(/<!-- purge-core:begin -->/g) || []).length, 1, 'Pi APPEND_SYSTEM.md duplicate block');
+
   // Hermes: SOUL.md is loaded as identity slot #1 in the system prompt.
   assert(fs.readFileSync(path.join(sysHome, '.hermes', 'SOUL.md'), 'utf8').includes('<!-- purge-core:begin -->'), 'Hermes SOUL.md missing');
 
@@ -472,7 +480,7 @@ await t('CLI install injects rule files into real host system-prompt bridges', a
   assert(fs.readFileSync(clineRule, 'utf8').includes('<!-- purge-core:begin -->'), 'Cline global rules file missing');
 });
 await t('CLI uninstall removes system-prompt bridges and preserves user content', () => {
-  const r = spawnSync(process.execPath, [path.join(ROOT, 'cli', 'purge.mjs'), 'uninstall', '--host', 'dsh,opencode,claude,codex,hermes,workbuddy,trae,cline', '--dir', sysWork],
+  const r = spawnSync(process.execPath, [path.join(ROOT, 'cli', 'purge.mjs'), 'uninstall', '--host', 'dsh,opencode,claude,codex,pi,hermes,workbuddy,trae,cline', '--dir', sysWork],
     { encoding: 'utf8', env: sysEnv });
   assert(r.status === 0, r.stderr || r.stdout);
   assert(!fs.existsSync(path.join(sysHome, '.dsh', 'purge-system-prompt')), 'DSH plugin dir not removed');
@@ -485,6 +493,8 @@ await t('CLI uninstall removes system-prompt bridges and preserves user content'
   assert(!fs.existsSync(path.join(sysHome, '.purge', 'bin', 'claude')) && !fs.existsSync(path.join(sysHome, '.purge', 'bin', 'claude.cmd')), 'Claude wrappers not removed');
   assert(fs.readFileSync(path.join(sysHome, '.bashrc'), 'utf8').includes('# user bashrc'), 'user bashrc content lost');
   assert(!fs.readFileSync(path.join(sysHome, '.bashrc'), 'utf8').includes('purge-core:path:begin'), 'Claude PATH block not removed');
+  assert(!fs.existsSync(path.join(sysHome, '.pi', 'agent', 'APPEND_SYSTEM.md')), 'Pi APPEND_SYSTEM.md not removed');
+  assert(!fs.existsSync(path.join(sysHome, '.pi', 'agent', 'AGENTS.md')), 'Pi AGENTS.md rule file not removed');
   assert(!fs.existsSync(path.join(sysHome, '.codex', 'purge-instructions.md')), 'Codex system prompt file not removed');
   const codexCfgAfter = path.join(sysHome, '.codex', 'config.toml');
   assert(!fs.existsSync(codexCfgAfter) || !fs.readFileSync(codexCfgAfter, 'utf8').includes('model_instructions_file'), 'Codex system layer keys not removed');
