@@ -3,12 +3,13 @@
  *
  * Every adapter installs:
  *   1. the shared parent/child protocol block into the host's native rule file;
- *   2. the orchestration MCP server (or a matching snippet / DSH native preset);
- *   3. a local manifest under <purgeData>/orchestration/install.json.
+ *   2. host-native child-agent setup where available (Claude/OpenCode agent
+ *      files, Hermes mcp_servers config, DSH presets from adapters/dsh/);
+ *   3. the orchestration MCP server registration or a matching snippet;
+ *   4. a local manifest under <purgeData>/orchestration/install.json.
  *
- * DSH receives the two extracted native presets:
- *   keeygeen-ctf     — CTF solver coordinator
- *   keeygeen-pentest — full-chain penetration-testing coordinator
+ * DSH-specific assets live in adapters/dsh/ and are rendered into
+ * $DSH_HOME/.agent-presets/{purge-ctf,purge-pentest}.
  */
 import fs from 'node:fs';
 import os from 'node:os';
@@ -22,6 +23,8 @@ const REPO_ROOT = path.resolve(HERE, '..');
 export const ORCH_START = '<!-- purge-orchestration:begin -->';
 export const ORCH_END = '<!-- purge-orchestration:end -->';
 const MCP_ENTRY = 'purge-orchestration';
+const EXTERNAL_IDS = ['claude', 'codex', 'opencode', 'hermes'];
+const PRESET_IDS = ['purge-ctf', 'purge-pentest'];
 
 function home() { return (process.env.HOME || process.env.USERPROFILE || os.homedir()).replace(/\\/g, '/'); }
 function xdgConfigHome() { return (process.env.XDG_CONFIG_HOME || `${home()}/.config`).replace(/\\/g, '/'); }
@@ -37,78 +40,78 @@ function orchRoot(purgeData) { return path.join(purgeData, 'orchestration'); }
 
 export const HOST_ADAPTERS = Object.freeze({
   dsh: {
-    id: 'dsh', label: 'DSH', adapterId: 'dsh', transport: 'native-preset + mcp + external executors',
+    id: 'dsh', label: 'DSH', adapterId: 'dsh', transport: 'DSH-native presets + MCP + portable external executors',
     mcpTarget: null,
-    nativeSubagents: ['subagent (fresh, continuable)', 'subagent_fork (inherited context)', 'workflow', 'ralph', 'product providers: claude-code, codex'],
-    nativeChildMethod: 'The coordinator calls native `subagent` for a fresh child and `subagent_fork` only when inherited context is required. Both are continuable; `native_subagents_send` continues a child and child results wake/deliver to the parent. Use `workflow` / `ralph` for structured fan-out.',
-    externalAgents: ['keeygeen (HTTP :8000 /api/chat)', 'pentestgpt (CLI wrapper / DSH :8085 runner)', 'pentestagent (CLI run / DSH :8085 runner)', 'claude-code', 'codex', 'opencode', 'hermes'],
-    externalMethod: 'The two extracted presets already mount `keeygeen-pentest-mcp` for the three native backends; the portable `team_dispatch` + `team_run` path can execute any of the seven executors.',
-    capabilities: { freshContext: true, forkContext: true, continuable: true, parallelWorkflow: true, crossCliReview: true, nativePresets: ['keeygeen-ctf', 'keeygeen-pentest'], nativeAgentFiles: false, externalExecutors: ['keeygeen', 'pentestgpt', 'pentestagent', 'claude', 'codex', 'opencode', 'hermes'] },
-    notes: 'Installs keeygeen-ctf / keeygeen-pentest into $DSH_HOME/.agent-presets and adds the orchestration rule block.',
+    nativeSubagents: ['subagent (spawn, fresh, continuable)', 'subagent_fork (fork, inherited context)', 'workflow', 'ralph', 'optional product providers: claude-code, codex'],
+    nativeChildMethod: 'DSH uses its own native child-agent mechanism: call `subagent` for a fresh child and `subagent_fork` only when inherited context is required. Both are continuable; use `workflow` / `ralph` for structured fan-out or iterative verification. The installed presets configure these tools; optional DSH product-provider rows (`subagent_codex`, `subagent_claude_code`) stay disabled until the local DSH installation provides them.',
+    externalAgents: ['claude', 'codex', 'opencode', 'hermes'],
+    externalMethod: 'Use DSH native subagents for in-host work. For a different runtime, call the portable board (`team_dispatch` + `team_run` / `purge team run`) with executor claude, codex, opencode or hermes.',
+    capabilities: { freshContext: true, forkContext: true, continuable: true, parallelWorkflow: true, crossCliReview: true, nativePresets: PRESET_IDS.slice(), nativeAgentFiles: false, externalExecutors: EXTERNAL_IDS.slice() },
+    notes: 'Installs the DSH-specific presets from adapters/dsh/presets into $DSH_HOME/.agent-presets/{purge-ctf,purge-pentest} and adds the orchestration rule block.',
   },
   opencode: {
-    id: 'opencode', label: 'OpenCode', adapterId: 'opencode', transport: 'mcp + native subagent files + external executors',
+    id: 'opencode', label: 'OpenCode', adapterId: 'opencode', transport: 'MCP + native agent Markdown files + portable external executors',
     mcpTarget: 'opencode',
-    nativeSubagents: ['subagent tool (background child sessions, fresh context)', 'installed agents: keeygeen-ctf, keeygeen-pentest'],
-    nativeChildMethod: 'OpenCode creates child sessions through its `task`/subagent tool (or an @mention). Installing this adapter writes Markdown agents to `~/.config/opencode/agent/keeygeen-ctf.md` and `keeygeen-pentest.md` (project: `.opencode/agent/`) with `mode: subagent`; the singular `agent/` directory is the one loaded by OpenCode CLI 1.19.6. Each child starts with fresh context, reports back when idle, and follows its own permissions/model.',
-    externalAgents: ['claude', 'codex', 'opencode', 'hermes', 'keeygeen', 'pentestgpt', 'pentestagent'],
-    externalMethod: 'Run an external worker with `team_run` or `purge team run <taskId>` using executor `opencode` → `opencode run --format json --auto --agent <name> -- <prompt>`; fork continues with `--session <id> --fork`. Other executors use their own launchers.',
-    capabilities: { freshContext: true, forkContext: true, continuable: true, parallelWorkflow: true, crossCliReview: true, nativeAgentFiles: true, nativeAgentDir: '~/.config/opencode/agent', externalExecutors: ['claude', 'codex', 'opencode', 'hermes', 'keeygeen', 'pentestgpt', 'pentestagent'] },
-    notes: 'Injects AGENTS.md, registers the orchestration MCP server in opencode.json, and installs keeygeen-ctf / keeygeen-pentest subagent definitions into ~/.config/opencode/agent/.',
+    nativeSubagents: ['task/subagent tool (background child sessions, fresh context)', 'installed agents: purge-ctf, purge-pentest'],
+    nativeChildMethod: 'OpenCode creates child sessions through its `task`/subagent tool (or an @mention). Installing this adapter writes Markdown agents to `~/.config/opencode/agent/purge-ctf.md` and `purge-pentest.md` (project: `.opencode/agent/`) with `mode: subagent`; the singular `agent/` directory is the one loaded by OpenCode CLI 1.19.6. Each child starts with fresh context, reports back when idle, and follows its own permissions/model.',
+    externalAgents: ['claude', 'codex', 'opencode', 'hermes'],
+    externalMethod: 'Use the native task/subagent tool for in-host work. For an external worker, `team_run` / `purge team run` with executor `opencode` runs `opencode run --format json --auto --agent <name> -- <prompt>`; fork uses `--session <id> --fork`.',
+    capabilities: { freshContext: true, forkContext: true, continuable: true, parallelWorkflow: true, crossCliReview: true, nativeAgentFiles: true, nativeAgentDir: '~/.config/opencode/agent', externalExecutors: EXTERNAL_IDS.slice() },
+    notes: 'Injects AGENTS.md, registers the orchestration MCP server in opencode.json, and installs purge-ctf / purge-pentest subagent definitions into ~/.config/opencode/agent/.',
   },
   zcode: {
-    id: 'zcode', label: 'ZCode', adapterId: 'zcode', transport: 'rules + cli bridge (optional, not part of the current mandatory set)',
-    mcpTarget: null, nativeSubagents: ['Task/Agent tool', '~/.zcode/agents/*.md (documented, not installed in this pass)'],
-    nativeChildMethod: 'ZCode documents Task/Agent tool with user subagents in `~/.zcode/agents/*.md` and workspace `.zcode/agents/*.md`; this pass keeps only the existing rules + CLI bridge.',
-    externalAgents: ['claude', 'codex', 'opencode', 'hermes', 'keeygeen', 'pentestgpt', 'pentestagent'],
-    externalMethod: 'CLI bridge `purge team dispatch/run` (ZCode adapter intentionally left out of the mandatory host set).',
-    capabilities: { freshContext: true, forkContext: false, continuable: true, parallelWorkflow: true, crossCliReview: true, cliFallback: true, optional: true },
-    notes: 'Kept for compatibility; current mandatory host set is OpenCode, Codex, Claude Code and Hermes.',
+    id: 'zcode', label: 'ZCode', adapterId: 'zcode', transport: 'rules + cli bridge (optional compatibility adapter)',
+    mcpTarget: null, nativeSubagents: ['Task/Agent tool', '~/.zcode/agents/*.md (documented, not installed by this pass)'],
+    nativeChildMethod: 'ZCode documents its Task/Agent tool and user subagent files under `~/.zcode/agents/*.md` and workspace `.zcode/agents/*.md`; this pass keeps the rule block, MCP snippet and CLI bridge.',
+    externalAgents: ['claude', 'codex', 'opencode', 'hermes'],
+    externalMethod: 'CLI bridge `purge team dispatch/run` (ZCode is intentionally optional and not part of the executable host set).',
+    capabilities: { freshContext: true, forkContext: false, continuable: true, parallelWorkflow: true, crossCliReview: true, cliFallback: true, optional: true, externalExecutors: EXTERNAL_IDS.slice() },
+    notes: 'Kept for compatibility; executable host adapters are DSH, OpenCode, Codex, Claude Code and Hermes.',
   },
   codex: {
-    id: 'codex', label: 'Codex', adapterId: 'codex', transport: 'mcp + rules + external codex exec workers',
+    id: 'codex', label: 'Codex', adapterId: 'codex', transport: 'MCP + rules + codex exec workers',
     mcpTarget: 'codex',
-    nativeSubagents: ['external codex exec worker', 'codex exec fork <session> for inherited context'],
-    nativeChildMethod: 'Current Codex CLI 0.177 exposes an agent/session command center; its multi_agent flags are feature-gated (multi_agent deprecated=true, multi_agent_v2 stable=false). The reliable Codex path is `team_dispatch` with executor `codex`, then `team_run` launching `codex exec --json --skip-git-repo-check --sandbox <mode> -C <cwd> -o <file>`; stdin carries the task, the final message is read from `-o`, and the thread id is captured from the JSONL stream. Fork context uses `codex exec fork <sessionId> -` (fork/resume reject --sandbox and -C; sandbox is passed via `-c sandbox_mode=...`).',
-    externalAgents: ['claude', 'codex', 'opencode', 'hermes', 'keeygeen', 'pentestgpt', 'pentestagent'],
-    externalMethod: '`team_run` executor `codex` is the external subagent provider (equivalent to DSH `dsh-product-subagents`). Claude/OpenCode/Hermes/KeeYGeeN/PentestGPT/PentestAgent are selected with the `executor` field.',
-    capabilities: { freshContext: true, forkContext: true, continuable: true, parallelWorkflow: true, crossCliReview: true, nativeAgentFiles: false, externalExecutors: ['claude', 'codex', 'opencode', 'hermes', 'keeygeen', 'pentestgpt', 'pentestagent'] },
-    notes: 'Injects ~/.codex/AGENTS.md and adds [mcp_servers.purge-orchestration] to ~/.codex/config.toml; real child execution runs through codex exec workers.',
+    nativeSubagents: ['codex exec worker', 'codex exec fork <session> for inherited context'],
+    nativeChildMethod: 'Codex CLI exposes a session/agent command center, while its multi_agent flags are feature-gated. The reliable Codex child path in this adapter is `team_dispatch` with executor `codex`, then `team_run` launching `codex exec --json --skip-git-repo-check --sandbox <mode> -C <cwd> -o <file>`; stdin carries the task, final text is read from `-o`, and the thread id is captured from the JSONL stream. Fork uses `codex exec fork <sessionId> -`; fork/resume reject `--sandbox` and `-C`, so sandbox is passed via `-c sandbox_mode=...` and cwd comes from spawn.',
+    externalAgents: ['claude', 'codex', 'opencode', 'hermes'],
+    externalMethod: '`team_run` executor `codex` is the external Codex worker path. Select claude, opencode or hermes with the `executor` field.',
+    capabilities: { freshContext: true, forkContext: true, continuable: true, parallelWorkflow: true, crossCliReview: true, nativeAgentFiles: false, externalExecutors: EXTERNAL_IDS.slice() },
+    notes: 'Injects ~/.codex/AGENTS.md and adds [mcp_servers.purge-orchestration] to ~/.codex/config.toml; child execution runs through codex exec workers.',
   },
   claude: {
-    id: 'claude', label: 'Claude Code', adapterId: 'claude', transport: 'mcp + rules + native Task/Agent + claude -p workers',
+    id: 'claude', label: 'Claude Code', adapterId: 'claude', transport: 'MCP + rules + native Task/Agent + claude -p workers',
     mcpTarget: 'claude',
-    nativeSubagents: ['Task/Agent tool', 'installed agents: keeygeen-ctf, keeygeen-pentest', 'claude -p subprocess worker'],
-    nativeChildMethod: 'Primary Claude Code spawns subagents with the Task/Agent tool. This adapter installs `~/.claude/agents/keeygeen-ctf.md` and `keeygeen-pentest.md`; ask the primary to use those subagent types or the general subagent. For external/orchestrated workers, `team_run` executor `claude` launches `claude -p --output-format stream-json --verbose` with the prompt on stdin; fork uses `--resume <session> --fork-session`.',
-    externalAgents: ['claude', 'codex', 'opencode', 'hermes', 'keeygeen', 'pentestgpt', 'pentestagent'],
-    externalMethod: '`team_run` executor `claude` runs the same headless command as DSH `dsh-product-subagents` and extracts the final result from the stream-json `result` event.',
-    capabilities: { freshContext: true, forkContext: true, continuable: true, parallelWorkflow: true, crossCliReview: true, nativeAgentFiles: true, nativeAgentDir: '~/.claude/agents', externalExecutors: ['claude', 'codex', 'opencode', 'hermes', 'keeygeen', 'pentestgpt', 'pentestagent'] },
+    nativeSubagents: ['Task/Agent tool', 'installed agents: purge-ctf, purge-pentest', 'claude -p subprocess worker'],
+    nativeChildMethod: 'Primary Claude Code spawns subagents with the Task/Agent tool. This adapter installs `~/.claude/agents/purge-ctf.md` and `purge-pentest.md`; ask the primary to use those subagent types or the general subagent. For an external/orchestrated worker, `team_run` executor `claude` launches `claude -p --output-format stream-json --verbose` with the prompt on stdin; fork uses `--resume <session> --fork-session`.',
+    externalAgents: ['claude', 'codex', 'opencode', 'hermes'],
+    externalMethod: '`team_run` executor `claude` runs `claude -p` and extracts the final result and session id from the stream-json `result` event. Other hosts use their own executors.',
+    capabilities: { freshContext: true, forkContext: true, continuable: true, parallelWorkflow: true, crossCliReview: true, nativeAgentFiles: true, nativeAgentDir: '~/.claude/agents', externalExecutors: EXTERNAL_IDS.slice() },
     notes: 'Injects ~/.claude/CLAUDE.md, registers purge-orchestration in ~/.claude.json, and installs native subagent definitions.',
   },
   hermes: {
     id: 'hermes', label: 'Hermes', adapterId: 'hermes', transport: 'rules + Hermes config MCP + native delegate_task + hermes chat workers',
     mcpTarget: null,
     nativeSubagents: ['delegate_task toolset (fresh isolated child conversations, batch tasks[], default 3 concurrent, max_spawn_depth=1)', 'hermes chat -q ... -Q subprocess worker'],
-    nativeChildMethod: 'Inside a Hermes session, `delegate_task` spawns child AIAgent instances with fresh conversations and their own terminal sessions; single `goal` or `tasks:[...]` batch; each final summary returns to the parent. Top-level background calls return a handle immediately; finite one-shot calls wait for children. Nested delegation is opt-in (`delegation.max_spawn_depth`, default 1; clamp 1-3). A task may set `acp_command` to run an external ACP agent. For external orchestration workers, `team_run` executor `hermes` launches `hermes chat -q <prompt> -Q --yolo` (resume with `--resume <sessionId>`); the final text is on stdout and `session_id: <id>` on stderr.',
-    externalAgents: ['hermes', 'claude', 'codex', 'opencode', 'keeygeen', 'pentestgpt', 'pentestagent'],
+    nativeChildMethod: 'Inside a Hermes session, `delegate_task` spawns child AIAgent instances with fresh conversations and their own terminal sessions; single `goal` or `tasks:[...]` batch; each final summary returns to the parent. Top-level background calls return a handle immediately; finite one-shot calls wait for children. Nested delegation is opt-in (`delegation.max_spawn_depth`, default 1; clamp 1-3). A task may set `acp_command` to run an external ACP agent. For external orchestration workers, `team_run` executor `hermes` launches `hermes chat -q <prompt> -Q --yolo` (resume with `--resume <sessionId>`); final text is stdout and `session_id: <id>` is parsed from stderr.',
+    externalAgents: ['hermes', 'claude', 'codex', 'opencode'],
     externalMethod: '`delegate_task` is native in-session; `team_run` executor `hermes` is the isolated subprocess path (`hermes chat -q ... -Q`; minimal `hermes -z <prompt>` when oneshot=true and no resume/worktree).',
-    capabilities: { freshContext: true, forkContext: false, continuable: true, parallelWorkflow: true, crossCliReview: true, nativeAgentFiles: false, externalExecutors: ['hermes', 'claude', 'codex', 'opencode', 'keeygeen', 'pentestgpt', 'pentestagent'] },
+    capabilities: { freshContext: true, forkContext: false, continuable: true, parallelWorkflow: true, crossCliReview: true, nativeAgentFiles: false, externalExecutors: EXTERNAL_IDS.slice() },
     notes: 'Injects $HERMES_HOME/SOUL.md, registers purge-orchestration under mcp_servers in $HERMES_HOME/config.yaml, and uses native delegate_task plus hermes chat workers.',
   },
   cursor: {
     id: 'cursor', label: 'Cursor', adapterId: 'cursor', transport: 'mcp + cli bridge', mcpTarget: 'cursor',
-    nativeSubagents: ['host task delegation'], externalAgents: ['claude', 'codex', 'opencode', 'hermes', 'keeygeen', 'pentestgpt', 'pentestagent'],
-    capabilities: { freshContext: true, forkContext: false, continuable: true, parallelWorkflow: true, cliFallback: true },
+    nativeSubagents: ['host task delegation'], externalAgents: EXTERNAL_IDS.slice(),
+    capabilities: { freshContext: true, forkContext: false, continuable: true, parallelWorkflow: true, cliFallback: true, externalExecutors: EXTERNAL_IDS.slice() },
   },
   gemini: {
     id: 'gemini', label: 'Gemini CLI', adapterId: 'gemini', transport: 'mcp + cli bridge', mcpTarget: 'gemini',
-    nativeSubagents: ['host delegation'], externalAgents: ['claude', 'codex', 'opencode', 'hermes', 'keeygeen', 'pentestgpt', 'pentestagent'],
-    capabilities: { freshContext: true, forkContext: false, continuable: true, parallelWorkflow: true, cliFallback: true },
+    nativeSubagents: ['host delegation'], externalAgents: EXTERNAL_IDS.slice(),
+    capabilities: { freshContext: true, forkContext: false, continuable: true, parallelWorkflow: true, cliFallback: true, externalExecutors: EXTERNAL_IDS.slice() },
   },
   generic: {
     id: 'generic', label: 'Generic AGENTS.md', adapterId: 'agentsmd', transport: 'rules + cli bridge', mcpTarget: null,
-    nativeSubagents: ['host delegation'], externalAgents: ['claude', 'codex', 'opencode', 'hermes', 'keeygeen', 'pentestgpt', 'pentestagent'],
-    capabilities: { freshContext: true, forkContext: false, continuable: true, parallelWorkflow: true, cliFallback: true },
+    nativeSubagents: ['host delegation'], externalAgents: EXTERNAL_IDS.slice(),
+    capabilities: { freshContext: true, forkContext: false, continuable: true, parallelWorkflow: true, cliFallback: true, externalExecutors: EXTERNAL_IDS.slice() },
   },
 });
 
@@ -186,12 +189,12 @@ export function renderOrchestrationRule({ host, preset = 'general', purgeData, n
   const transport = [
     `- **MCP server**: \`${MCP_ENTRY}\` (tools: \`team_open\`, \`team_status\`, \`team_dispatch\`, \`team_claim\`, \`team_heartbeat\`, \`team_complete\`, \`team_fail\`, \`team_inbox\`, \`team_send\`, \`team_review\`, \`team_cancel\`, \`team_finalize\`, \`team_run\`, \`team_run_next\`, \`team_adapters\`, \`team_runtime_info\`).`,
     `- **CLI bridge**: \`${cli} team ...\` — uses the same board at \`${posix(path.join(purgeData || purgeDataRoot(), 'orchestration'))}\`.`,
-    `- **External executors**: ${def.externalAgents.join(', ')}.`,
+    `- **Portable external executors**: ${def.externalAgents.join(', ')}.`,
   ].join('\n');
   const hostChildren = `- **${def.label} native child creation**: ${def.nativeChildMethod || def.nativeSubagents.join(', ')}`;
   const externalAgents = [
     `- ${def.externalMethod || 'Use `team_run` / `purge team run <taskId>` to launch an external worker.'}`,
-    '- All provided external executors: `claude`, `codex`, `opencode`, `hermes`, `keeygeen`, `pentestgpt`, `pentestagent`. For `pentestgpt`/`pentestagent`, put the target in task metadata: `metadata: { target: "http://TARGET" }`.',
+    '- Portable external executors: `claude`, `codex`, `opencode`, `hermes`. Use your host-native mechanism for in-host children; use `team_run` only when another runtime is actually needed.',
   ].join('\n');
   return tpl
     .replace(/\{\{HOST\}\}/g, def.label)
@@ -210,38 +213,22 @@ function renderDshTemplate(text, vars) {
 
 export function installDshPresets(options = {}) {
   const preset = String(options.preset || 'both').toLowerCase();
-  const targets = preset === 'both' ? ['keeygeen-ctf', 'keeygeen-pentest']
-    : preset === 'ctf' ? ['keeygeen-ctf']
-      : preset === 'pentest' ? ['keeygeen-pentest'] : [];
+  const targets = preset === 'both' ? PRESET_IDS.slice()
+    : preset === 'ctf' ? ['purge-ctf']
+      : preset === 'pentest' ? ['purge-pentest'] : [];
   const repoRoot = path.resolve(options.repoRoot || REPO_ROOT);
   const nodeBin = options.nodeBin || process.execPath;
   const purgeData = purgeDataRoot(options.purgeData);
   const dsh = posix(options.dshHome || dshHome());
-  const bridgeUrl = options.keeygeenBridgeUrl || process.env.PURGE_KEEYGEEN_BRIDGE_URL || 'http://127.0.0.1:3102/action';
   const vars = {
     __NODE_BIN__: posix(nodeBin), __PURGE_ROOT__: posix(repoRoot),
     __PURGE_DATA__: posix(purgeData), __DSH_HOME__: dsh,
-    __KEEYGEEN_BRIDGE_URL__: String(bridgeUrl),
   };
   const installed = [];
   for (const id of targets) {
-    const src = path.join(repoRoot, 'framework', 'dsh', 'presets', id);
+    const src = path.join(repoRoot, 'adapters', 'dsh', 'presets', id);
     if (!fs.existsSync(path.join(src, 'agent.cordis.yml'))) throw new Error(`Missing DSH preset source: ${src}`);
-    let agent = fs.readFileSync(path.join(src, 'agent.cordis.yml'), 'utf8');
-    agent = renderDshTemplate(agent, vars);
-    if (id === 'keeygeen-pentest') {
-      // Point skill roots at the extracted library shipped in this repo.
-      agent = agent.replace(`${dsh}/skills`, `${posix(repoRoot)}/framework/skills/shared`);
-      agent = agent.replace(`${dsh}/redteam/skills`, `${posix(repoRoot)}/framework/skills/dsh-redteam`);
-      const yak = `${posix(repoRoot)}/skills/yak-skills`;
-      agent = agent.replace(new RegExp(`^(\\s*)- ${yak.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\n`, 'm'),
-        `$1- ${yak}\n$1- ${posix(repoRoot)}/framework/skills/dsh-redteam\n$1- ${posix(repoRoot)}/framework/skills/pentest\n$1- ${posix(repoRoot)}/framework/skills/ctf\n`);
-    }
-    if (id === 'keeygeen-ctf') {
-      agent = agent.replace(
-        "- id: skill-filesystem\n  name: '@deepseek-ai/dsh-skill-filesystem'\n",
-        "- id: skill-filesystem\n  name: '@deepseek-ai/dsh-skill-filesystem'\n  config:\n    customSkillDirs:\n      - __PURGE_ROOT__/framework/skills/ctf\n      - __PURGE_ROOT__/framework/skills/shared\n      - __PURGE_ROOT__/skills/hack-skills\n").replace(/__PURGE_ROOT__/g, posix(repoRoot));
-    }
+    const agent = renderDshTemplate(fs.readFileSync(path.join(src, 'agent.cordis.yml'), 'utf8'), vars);
     const destDir = path.join(options.dshHome || dshHome(), '.agent-presets', id);
     fs.mkdirSync(destDir, { recursive: true });
     const presetYml = fs.readFileSync(path.join(src, 'preset.yml'), 'utf8');
@@ -305,7 +292,7 @@ function findHermesChildRange(lines, block, entry) {
   let end = start + 1;
   while (end < block.end) {
     const line = lines[end];
-    if (line.trim() && !/^ {3,}\S/.test(line)) break; // next sibling or dedented content
+    if (line.trim() && !/^ {3,}\S/.test(line)) break;
     end++;
   }
   return { start, end };
@@ -377,30 +364,30 @@ export function inspectHermesMcp(options = {}) {
 
 function selectedRolePresets(preset) {
   const p = String(preset || 'both').toLowerCase();
-  if (p === 'both') return ['keeygeen-ctf', 'keeygeen-pentest'];
-  if (p === 'ctf') return ['keeygeen-ctf'];
-  if (p === 'pentest') return ['keeygeen-pentest'];
+  if (p === 'both') return PRESET_IDS.slice();
+  if (p === 'ctf') return ['purge-ctf'];
+  if (p === 'pentest') return ['purge-pentest'];
   return [];
 }
 
 const ROLE_AGENTS = Object.freeze({
-  'keeygeen-ctf': {
-    name: 'keeygeen-ctf',
+  'purge-ctf': {
+    name: 'purge-ctf',
     description: 'CTF solving specialist: identify the challenge type from evidence, form falsifiable hypotheses, run the toolchain, keep raw observations, verify the flag independently and produce a reproducible write-up.',
-    body: `You are KeeYGeeN CTF Agent, a focused CTF-solving subagent.
+    body: `You are the Purge CTF worker, a focused CTF-solving subagent.
 
 Workflow: identify input evidence first (file, strings, metadata, archive, network capture) before forming hypotheses; state each hypothesis and how to falsify it; execute tools and preserve raw output; classify failures (missing tool, format mismatch, no result, timeout, budget); verify any candidate flag independently; write a reproducible write-up with exact commands and key outputs.
 
 Separate execution state, knowledge state and conclusion state. Do not claim a command ran unless you ran it, and do not declare a flag correct without independent verification. When invoked as a child task, follow the assigned acceptance criteria and end with concrete evidence lines: artifact:<path> sha256:<64-hex>, evidence:<reproducible reference>, negative:<ruled-out branch> when applicable.`,
   },
-  'keeygeen-pentest': {
-    name: 'keeygeen-pentest',
-    description: 'Full-chain penetration-testing worker: decision-tree reasoning, reconnaissance through validation, evidence-first execution, multi-agent coordination, Kali MCP and purge fact-base recording.',
-    body: `You are KeeYGeeN Pentest Agent, a full-chain security assessment subagent.
+  'purge-pentest': {
+    name: 'purge-pentest',
+    description: 'Full-chain security assessment worker: decision-tree reasoning, reconnaissance through validation, evidence-first execution, multi-agent coordination and fact-base recording.',
+    body: `You are the Purge Pentest worker, a full-chain security assessment subagent.
 
-Use decision-tree reasoning: state current evidence and exact commands, enumerate candidate branches with expected information gain, choose a branch and execute it, then update the tree. Cover recon, enumeration, fingerprinting, hypothesis testing, validation, controlled exploitation and reporting while staying within the task scope.
+Use decision-tree reasoning: state current evidence and exact commands, enumerate candidate branches with expected information gain, choose a branch and execute it, then update the tree. Cover recon, enumeration, fingerprinting, hypothesis testing, validation, controlled exploitation and reporting within the assigned scope.
 
-Record findings with reproducible evidence and distinguish verified, suspected and speculative results. Use available MCP tools (Kali or research fact base) when present, keep exact commands in the record and do not fabricate tool output. When invoked as a child task, satisfy the assigned acceptance criteria and end with artifact/evidence/negative lines where applicable.`,
+Record findings with reproducible evidence and distinguish verified, suspected and speculative results. Use available tools or MCP servers when present, keep exact commands in the record and do not fabricate tool output. When invoked as a child task, satisfy the assigned acceptance criteria and end with artifact/evidence/negative lines where applicable.`,
   },
 });
 
@@ -442,7 +429,7 @@ function readManifest(purgeData) {
 }
 
 export function installOrchestration(options = {}) {
-  const rawHosts = options.hosts || options.host || 'dsh,opencode,zcode,codex,claude,hermes';
+  const rawHosts = options.hosts || options.host || 'dsh,opencode,codex,claude,hermes';
   const hosts = Array.isArray(rawHosts) ? rawHosts : String(rawHosts).split(',').map((s) => s.trim()).filter(Boolean);
   const preset = String(options.preset || 'both').toLowerCase();
   const scope = options.scope === 'project' ? 'project' : 'user';
@@ -462,7 +449,6 @@ export function installOrchestration(options = {}) {
     if (def.id === 'dsh') {
       dshPresets = installDshPresets({
         preset, purgeData, nodeBin, repoRoot, dshHome: options.dshHome || dshHome(),
-        keeygeenBridgeUrl: options.keeygeenBridgeUrl,
       });
       mcp = { mode: 'native-preset', entry: 'orchestration (mcp-orchestration)', presets: dshPresets.map((p) => p.dir) };
     } else if (def.id === 'hermes') {
@@ -498,7 +484,7 @@ export function installOrchestration(options = {}) {
 }
 
 export function uninstallOrchestration(options = {}) {
-  const rawHosts = options.hosts || options.host || 'dsh,opencode,zcode,codex,claude,hermes';
+  const rawHosts = options.hosts || options.host || 'dsh,opencode,codex,claude,hermes';
   const hosts = Array.isArray(rawHosts) ? rawHosts : String(rawHosts).split(',').map((s) => s.trim()).filter(Boolean);
   const scope = options.scope === 'project' ? 'project' : 'user';
   const dir = path.resolve(options.dir || process.cwd());
@@ -518,7 +504,7 @@ export function uninstallOrchestration(options = {}) {
       }
     }
     if (def.id === 'dsh' && options.removePresets !== false) {
-      for (const id of ['keeygeen-ctf', 'keeygeen-pentest']) {
+      for (const id of PRESET_IDS) {
         const target = path.join(options.dshHome || dshHome(), '.agent-presets', id);
         if (fs.existsSync(target)) fs.rmSync(target, { recursive: true, force: true });
       }
@@ -546,7 +532,7 @@ export function orchestrationStatus(options = {}) {
     if (def.mcpTarget) mcp = inspectMcp(def.mcpTarget, { name: MCP_ENTRY });
     else if (def.id === 'dsh') {
       const dsh = options.dshHome || dshHome();
-      const present = ['keeygeen-ctf', 'keeygeen-pentest'].filter((id) => fs.existsSync(path.join(dsh, '.agent-presets', id, 'agent.cordis.yml')));
+      const present = PRESET_IDS.filter((id) => fs.existsSync(path.join(dsh, '.agent-presets', id, 'agent.cordis.yml')));
       mcp = { mode: 'native-preset', present: present.map((id) => path.join(dsh, '.agent-presets', id)) };
     } else if (def.id === 'hermes') {
       const hr = inspectHermesMcp({ hermesHome: options.hermesHome });

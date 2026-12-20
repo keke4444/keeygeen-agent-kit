@@ -105,7 +105,7 @@ purge team review <taskId> --reviewer <rootId> --disposition accept --note "evid
 purge team finalize <rootId> --file summary.json
 ```
 
-A coordinator dispatches bounded task contracts; workers claim tasks, submit results back to the parent inbox, and the parent accepts only reproducible evidence or requests rework. DSH additionally gets the two extracted native presets `keeygeen-ctf` and `keeygeen-pentest`. See [ORCHESTRATION.md](ORCHESTRATION.md).
+A coordinator dispatches bounded task contracts; workers claim tasks, submit results back to the parent inbox, and the parent accepts only reproducible evidence or requests rework. Each host adapter installs its own native child mechanism: DSH gets the DSH-native presets `purge-ctf` and `purge-pentest`, Claude Code gets Task/Agent custom agents, OpenCode gets `mode: subagent` agents, Codex uses `codex exec` workers and Hermes uses `delegate_task` plus `hermes chat` workers. See [ORCHESTRATION.md](ORCHESTRATION.md).
 
 ### Layer E — CLI and MCP
 

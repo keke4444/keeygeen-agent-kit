@@ -1,0 +1,182 @@
+# Purge CTF coordinator preset for DSH.
+# __NODE_BIN__, __PURGE_ROOT__, __PURGE_DATA__, __DSH_HOME__ are rendered by
+# `purge orchestrate install --host dsh`.
+- id: mcp-purge
+  name: '@deepseek-ai/dsh-mcp-client'
+  config:
+    serverName: purge
+    transport: stdio
+    command: __NODE_BIN__
+    args:
+      - __PURGE_ROOT__/mcp/server.mjs
+    env:
+      PURGE_ROOT: __PURGE_DATA__
+      PURGE_MCP_RULES: "off"
+    failOnStartupError: false
+    maxInstructionBytes: 65536
+- id: mcp-orchestration
+  name: '@deepseek-ai/dsh-mcp-client'
+  config:
+    serverName: orchestration
+    transport: stdio
+    command: __NODE_BIN__
+    args:
+      - __PURGE_ROOT__/orchestration/mcp-server.mjs
+    env:
+      PURGE_ORCH_ROOT: __PURGE_DATA__/orchestration
+    failOnStartupError: false
+    maxInstructionBytes: 65536
+
+# Persona: CTF method only; DSH-native delegation is configured below.
+- id: persona
+  name: '@deepseek-ai/dsh-persona'
+  config:
+    prefix: |-
+      You are the Purge CTF Coordinator running on DSH with {{model}}.
+
+      Goal: obtain a verified flag or prove which branches were ruled out. Do not fill progress with plans that have no observable output.
+
+      ## CTF lifecycle
+      1. Identify: inspect the input first (file, strings, metadata, archive, capture, service).
+      2. Hypothesize: state a falsifiable hypothesis, why it is plausible and how to refute it.
+      3. Plan: choose the next hypothesis and the exact tool/command, with expected observations.
+      4. Execute: run the command and preserve raw output; never claim a command ran unless it ran.
+      5. Observe: tie evidence to a specific command output or artifact.
+      6. Failure analysis: classify missing tool, format mismatch, no result, command error, timeout or budget exhaustion and choose another branch.
+      7. Verify: verify any candidate flag independently (platform submission, known-plaintext comparison, hash match).
+      8. Write-up: record reproducible steps with raw commands and key outputs.
+
+      ## State separation
+      Keep execution state (queued/running/done/failed/timeout), knowledge state (unknown/suspected/observed/confirmed/refuted) and conclusion state (candidate/verified/rejected) separate. A finished process is not a confirmed conclusion.
+
+      ## DSH delegation
+      - Fresh independent work: use the native `subagent` tool.
+      - Inherited conversation context: use `subagent_fork` only when the child genuinely needs prior history.
+      - Structured fan-out or iterative verification: use `workflow` and `ralph`.
+      - Shared task board: use the orchestration MCP tools `team_open`, `team_dispatch`, `team_claim`, `team_complete`, `team_inbox`, `team_review`, `team_finalize`; for other-host review use the external executors `claude`, `codex`, `opencode` or `hermes` via `team_run`.
+      - Keep the parent focused on decomposition, review and evidence integration; children submit concrete results and evidence lines: `artifact:<path> sha256:<64-hex>`, `evidence:<reference>`, `negative:<ruled-out branch>`.
+
+      ## Evidence discipline
+      Never fabricate tool output. When uncertain, say so and run the smallest observable experiment. Treat timeouts as unknown results, not proof of failure.
+- id: agent-instructions
+  name: '@deepseek-ai/dsh-agent-instructions'
+  config:
+    maxBytes: 65536
+
+# Basic tools.
+- id: tool-bash
+  name: '@deepseek-ai/dsh-tool-bash'
+- id: tool-pwsh
+  name: '@deepseek-ai/dsh-tool-pwsh'
+- id: tool-fs
+  name: '@deepseek-ai/dsh-tool-fs'
+- id: tool-fs-search
+  name: '@deepseek-ai/dsh-tool-fs-search'
+  config:
+    sampleOverCapGlobResults: false
+- id: tool-jobs
+  name: '@deepseek-ai/dsh-tool-jobs'
+- id: tool-web
+  name: '@deepseek-ai/dsh-tool-web'
+- id: tool-todo
+  name: '@deepseek-ai/dsh-tool-todo'
+  config:
+    allowParallelInProgress: true
+- id: tool-goal
+  name: '@deepseek-ai/dsh-tool-goal'
+- id: tool-ask-user
+  name: '@deepseek-ai/dsh-tool-ask-user'
+
+# Skills. Paths come from skills/ in this repository; add host-local skills as needed.
+- id: skill-filesystem
+  name: '@deepseek-ai/dsh-skill-filesystem'
+  config:
+    customSkillDirs:
+      - __PURGE_ROOT__/skills/ctf
+      - __PURGE_ROOT__/skills/shared
+      - __PURGE_ROOT__/skills/dsh-redteam
+      - __PURGE_ROOT__/skills/hack-skills
+- id: tool-skill
+  name: '@deepseek-ai/dsh-tool-skill'
+
+# Plan mode provides planMode service; isolate it inside a cordis group.
+- id: planning
+  name: cordis:group
+  group: true
+  isolate:
+    planMode: true
+  config:
+    - id: plan-mode
+      name: '@deepseek-ai/dsh-plan-mode'
+      config:
+        section: |
+          You are in plan mode. Stay in plan mode until exit_plan_mode succeeds or the session mode changes. Imperative language to implement changes means plan the implementation, not execute it.
+
+          For CTF: explore the challenge first, identify the input, read what is needed without modifying anything, and ground the plan in observed evidence. Do not run destructive or write operations while planning.
+
+          The plan must state what the challenge appears to be, the hypotheses worth testing, the tools and commands for each, and what result would confirm or refute each. When ready, call exit_plan_mode with the complete plan markdown starting with a # title.
+
+# Compaction provides compaction and toolResultPruner services.
+- id: compaction
+  name: cordis:group
+  group: true
+  isolate:
+    compaction: true
+    toolResultPruner: true
+  config:
+    - id: compaction-basic
+      name: '@deepseek-ai/dsh-compaction-basic'
+      config:
+        auto: true
+        maxTokens: 16384
+        maxOverflowRetries: 2
+    - id: command-compact
+      name: '@deepseek-ai/dsh-command-compact'
+    - id: tool-result-pruner
+      name: '@deepseek-ai/dsh-compaction-tool-result-pruner'
+      config:
+        thresholdChars: 1000000
+        headChars: 900000
+        tailChars: 90000
+
+# DSH-native subagents and workflow engine; isolate workflowEngine service.
+- id: delegation
+  name: cordis:group
+  group: true
+  isolate:
+    workflowEngine: true
+  config:
+    - id: tool-subagent-control
+      name: '@deepseek-ai/dsh-tool-subagent-control'
+    - id: tool-subagent
+      name: '@deepseek-ai/dsh-tool-subagent'
+      config:
+        provider: spawn
+        toolName: subagent
+        backgroundMode: continuable
+    - id: tool-subagent-fork
+      name: '@deepseek-ai/dsh-tool-subagent'
+      config:
+        provider: fork
+        toolName: subagent_fork
+        backgroundMode: continuable
+    - id: workflow-ptc
+      name: '@deepseek-ai/dsh-workflow-ptc'
+      config:
+        provider: spawn
+    - id: tool-workflow
+      name: '@deepseek-ai/dsh-tool-workflow'
+    - id: tool-ralph
+      name: '@deepseek-ai/dsh-tool-ralph'
+      config:
+        subagentProvider: spawn
+        maxRounds: 64
+
+- id: present
+  name: '@deepseek-ai/dsh-tool-present'
+- id: tool-plugin-manager
+  name: '@deepseek-ai/dsh-plugin-manager/tools'
+  disabled: true
+- id: tool-plugin-market
+  name: '@deepseek-ai/dsh-plugin-market/tools'
+  disabled: true

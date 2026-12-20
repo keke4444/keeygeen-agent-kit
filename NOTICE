@@ -8,15 +8,18 @@ with the restored v1.2 penetration toolkit (60 tools, 147 methodology documents,
 v1.5 repositions the public documentation and package metadata as an English-language Cyber Capability
 Enhancement and Penetration Testing Workbench for security researchers; preset IDs, CLI commands,
 MCP endpoints and data formats remain compatible with v1.4.
-v2.0 adds the portable parent/child orchestration runtime and extracts sanitized DSH presets,
-plugins, native multi-agent runtime, MCP servers, CTF runtime source and additional research skills
-from the author's Kali agent container into framework/. Credentials, user sessions, challenge data,
-model weights and caches are excluded. Extracted DSH red-team plugins are from dsh-redteam-model
-(https://github.com/SeaOf0/dsh-redteam-model, MIT License); the license is retained in framework/dsh/LICENSE.
-v2.1 adds executable host-specific external-agent adapters (Claude Code, Codex, OpenCode, Hermes,
-KeeYGeeN, PentestGPT, PentestAgent), native custom subagent definitions for Claude Code and OpenCode,
-a Hermes mcp_servers config installer, a restored DSH keeygeen-pentest-mcp preset row, and the
-team_run / team_run_next tools. No new third-party code is vendored by v2.1.
+v2.0 added the portable parent/child orchestration runtime and extracted sanitized DSH presets,
+plugins, native multi-agent runtime and additional research skills from the author's Kali agent
+container. Credentials, user sessions, challenge data, model weights and caches are excluded.
+Extracted DSH reference assets are from dsh-redteam-model (https://github.com/SeaOf0/dsh-redteam-model,
+MIT License); the license is retained at adapters/dsh/LICENSE.
+v2.1 added executable external-agent adapters and native custom subagent definitions.
+v3.0 reorganizes the project around the orchestration method and host-specific adapters:
+DSH assets move under adapters/dsh/, generic skills live in skills/, MCP servers live in mcp/ and
+orchestration/, and the top-level framework/ directory is gone. Kali-specific external agents
+(KeeYGeeN, PentestGPT, PentestAgent), their bridges, MCP servers and CTF runtime are not bundled.
+The portable executors are Claude Code, Codex, OpenCode and Hermes. No new third-party code is
+vendored by v3.0.
 
 Upstream project: https://github.com/ZiDuNet/dsh-purge
 Original author: HunYiSage

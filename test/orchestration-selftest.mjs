@@ -317,16 +317,15 @@ function fakeSpawn(handler) {
   };
   return { spawn, calls };
 }
-const jsonResponse = (obj, status = 200) => new Response(JSON.stringify(obj), { status, headers: { 'content-type': 'application/json' } });
 const exCwd = path.join(TMP, 'exec-cwd');
 fs.mkdirSync(exCwd, { recursive: true });
 
-await t('Invocation builders emit real CLI flags and stdin for all seven external executors', () => {
+await t('Invocation builders emit real CLI flags and stdin for the four portable external executors', () => {
   const base = { id: 'task-1', prompt: 'Do the bounded work', context: 'fresh', metadata: {}, cwd: exCwd };
-  const claude = buildInvocation('claude', { ...base, executor: 'claude' }, { cwd: exCwd, model: 'sonnet', agent: 'keeygeen-ctf' });
+  const claude = buildInvocation('claude', { ...base, executor: 'claude' }, { cwd: exCwd, model: 'sonnet', agent: 'purge-ctf' });
   eq(claude.kind, 'spawn'); eq(claude.stdin, base.prompt);
   assert(claude.args.includes('-p') && claude.args.includes('stream-json') && claude.args.includes('--verbose'));
-  assert(claude.args.includes('--agent') && claude.args.includes('keeygeen-ctf') && claude.args.includes('--model'));
+  assert(claude.args.includes('--agent') && claude.args.includes('purge-ctf') && claude.args.includes('--model'));
   const claudeFork = buildInvocation('claude', { ...base, executor: 'claude', context: 'fork' }, { cwd: exCwd, parentSessionId: 'claude-parent-1' });
   assert(claudeFork.args.includes('--resume') && claudeFork.args.includes('claude-parent-1') && claudeFork.args.includes('--fork-session'));
 
@@ -342,9 +341,9 @@ await t('Invocation builders emit real CLI flags and stdin for all seven externa
   assert(codexFork.args.includes('-c') && codexFork.args.some((a) => a.startsWith('sandbox_mode=')));
   assert(codexFork.args.includes('thread-parent-1') && codexFork.args.at(-1) === '-');
 
-  const opencode = buildInvocation('opencode', { ...base, executor: 'opencode' }, { cwd: exCwd, agent: 'keeygeen-pentest', model: 'provider/model' });
+  const opencode = buildInvocation('opencode', { ...base, executor: 'opencode' }, { cwd: exCwd, agent: 'purge-pentest', model: 'provider/model' });
   assert(opencode.args.slice(0, 3).join(' ') === 'run --format json');
-  assert(opencode.args.includes('--auto') && opencode.args.includes('--agent') && opencode.args.includes('keeygeen-pentest'));
+  assert(opencode.args.includes('--auto') && opencode.args.includes('--agent') && opencode.args.includes('purge-pentest'));
   assert(opencode.args.at(-2) === '--' && opencode.args.at(-1) === base.prompt);
   const opencodeFork = buildInvocation('opencode', { ...base, executor: 'opencode', context: 'fork' }, { cwd: exCwd, parentSessionId: 'ses-parent-1' });
   assert(opencodeFork.args.includes('--session') && opencodeFork.args.includes('ses-parent-1') && opencodeFork.args.includes('--fork'));
@@ -357,19 +356,10 @@ await t('Invocation builders emit real CLI flags and stdin for all seven externa
   const hermesOne = buildInvocation('hermes', { ...base, executor: 'hermes' }, { cwd: exCwd, oneshot: true });
   assert(hermesOne.args.includes('-z') && !hermesOne.args.includes('--yolo'));
 
-  throwsCode(() => buildInvocation('pentestgpt', { ...base, executor: 'pentestgpt' }, { cwd: exCwd }), 'EXECUTOR_INPUT');
-  const pg = buildInvocation('pentestgpt', { ...base, executor: 'pentestgpt', metadata: { target: 'http://lab.test' } }, { cwd: exCwd, backend: 'claude', resume: true });
-  assert(pg.args.includes('--goal') && pg.args.includes('http://lab.test') && pg.args.includes('--backend') && pg.args.includes('--resume'));
-  const pa = buildInvocation('pentestagent', { ...base, executor: 'pentestagent', metadata: { target: '10.0.0.5' } }, { cwd: exCwd, maxLoops: 7 });
-  assert(pa.args.slice(0, 3).join(' ') === 'run --target 10.0.0.5' && pa.args.includes('--max-loops') && pa.args.at(-1) === base.prompt);
-  const pgHttp = buildInvocation('pentestgpt', { ...base, executor: 'pentestgpt', metadata: { target: 'http://lab.test', httpPrompt: 'probe target' } }, { cwd: exCwd, transport: 'http', baseURL: 'http://127.0.0.1:8085' });
-  eq(pgHttp.kind, 'http'); eq(pgHttp.mode, 'pentestgpt'); eq(pgHttp.prompt, 'probe target');
-  throwsCode(() => buildInvocation('pentestagent', { ...base, executor: 'pentestagent', prompt: 'x'.repeat(801), metadata: { target: '10.0.0.5', httpPrompt: 'x'.repeat(801) } }, { cwd: exCwd, transport: 'http' }), 'EXECUTOR_INPUT');
-  const kg = buildInvocation('keeygeen', { ...base, id: 'kg-task', executor: 'keeygeen' }, { cwd: exCwd });
-  eq(kg.kind, 'http'); eq(kg.baseURL, 'http://127.0.0.1:8000'); eq(kg.conversationId, 'purge-kg-task');
+  for (const legacy of ['keeygeen', 'pentestgpt', 'pentestagent']) throwsCode(() => buildInvocation(legacy, { ...base, executor: legacy }, { cwd: exCwd }), 'UNKNOWN_EXECUTOR');
   const probed = probeExecutors({});
-  for (const id of ['claude', 'codex', 'opencode', 'hermes', 'keeygeen', 'pentestgpt', 'pentestagent']) assert(probed[id], `probe missing ${id}`);
-  eq(Object.keys(EXTERNAL_EXECUTORS).length, 7);
+  for (const id of ['claude', 'codex', 'opencode', 'hermes']) assert(probed[id], `probe missing ${id}`);
+  eq(Object.keys(EXTERNAL_EXECUTORS).length, 4);
 });
 
 await t('Claude stream-json run captures final result, session id, stdin and trace', async () => {
@@ -433,51 +423,6 @@ await t('Non-zero CLI exit returns a structured failure with stderr tail', async
   const inv = buildInvocation('hermes', { id: 'h2', executor: 'hermes', prompt: 'fail', context: 'fresh', metadata: {}, cwd: exCwd }, { cwd: exCwd });
   const r = await runInvocation(inv, { spawn: fake.spawn });
   eq(r.ok, false); eq(r.exitCode, 2); assert(r.error.includes('CLI exited with code 2') && r.error.includes('model unavailable'));
-});
-
-await t('KeeYGeeN HTTP executor posts /api/chat and polls background conversation to terminal answer', async () => {
-  const seen = [];
-  let convCalls = 0;
-  const fetchImpl = async (url, init = {}) => {
-    seen.push({ url: String(url), init, body: init.body ? JSON.parse(init.body) : null });
-    if (String(url).endsWith('/api/chat')) return jsonResponse({ ok: true, reply: 'background started', conversation_id: 'conv-1', model_name: 'auto' });
-    if (String(url).endsWith('/api/conversations')) {
-      convCalls++;
-      const status = convCalls === 1 ? 'running' : 'idle';
-      return jsonResponse([{ conversation_id: 'conv-1', status, messages: [{ role: 'assistant', text: status === 'idle' ? 'KeeYGeeN final answer' : 'working' }] }]);
-    }
-    throw new Error(`unexpected url ${url}`);
-  };
-  const inv = buildInvocation('keeygeen', { id: 'k1', executor: 'keeygeen', prompt: 'solve the challenge', context: 'fresh', metadata: {}, cwd: exCwd }, { cwd: exCwd });
-  const r = await runInvocation(inv, { fetch: fetchImpl, pollMs: 1, timeoutMs: 5000 });
-  eq(r.ok, true, r.error); eq(r.text, 'KeeYGeeN final answer'); eq(r.sessionId, 'conv-1');
-  assert(seen[0].url.endsWith('/api/chat')); eq(seen[0].body, { conversation_id: 'purge-k1', message: 'solve the challenge', model_mode: 'auto' });
-  assert(convCalls >= 2, 'background conversation was not polled');
-  assert(seen[0].init.headers['X-Requested-With'] === 'XMLHttpRequest');
-});
-
-await t('PentestGPT/PentestAgent HTTP runner submits /api/tasks and polls to result', async () => {
-  const seen = [];
-  let polls = 0;
-  const fetchImpl = async (url, init = {}) => {
-    seen.push({ url: String(url), method: init.method || 'GET', body: init.body ? JSON.parse(init.body) : null });
-    if (String(url).endsWith('/api/tasks') && init.method === 'POST') {
-      const body = JSON.parse(init.body);
-      return jsonResponse({ ok: true, task: { id: 'task-77', mode: body.mode, status: 'queued' } });
-    }
-    if (String(url).endsWith('/api/tasks/task-77')) {
-      polls++;
-      return jsonResponse({ ok: true, task: { id: 'task-77', mode: 'pentestagent', status: polls < 2 ? 'running' : 'completed', result: 'PentestAgent finished with evidence.' } });
-    }
-    throw new Error(`unexpected url ${url}`);
-  };
-  const inv = buildInvocation('pentestagent', {
-    id: 'p1', executor: 'pentestagent', prompt: 'full prompt', context: 'fresh', metadata: { target: 'http://lab.test', httpPrompt: 'probe the lab web app' }, cwd: exCwd,
-  }, { cwd: exCwd, transport: 'http', baseURL: 'http://127.0.0.1:8085', timeoutMs: 5000 });
-  const r = await runInvocation(inv, { fetch: fetchImpl, pollMs: 1, timeoutMs: 5000 });
-  eq(r.ok, true, r.error); eq(r.text, 'PentestAgent finished with evidence.'); eq(r.sessionId, 'task-77');
-  eq(seen[0].method, 'POST'); eq(seen[0].body, { mode: 'pentestagent', target: 'http://lab.test', params: { prompt: 'probe the lab web app' } });
-  assert(polls >= 2);
 });
 
 await t('Worker bridge claims, launches, completes and reports to parent inbox (fresh and fork)', async () => {
@@ -557,7 +502,7 @@ const preFiles = {
   '.config/opencode/AGENTS.md': '# my opencode note\n',
   '.zcode/AGENTS.md': '# my zcode note\n',
   '.hermes/SOUL.md': '# my hermes soul\n',
-  '.hermes/config.yaml': 'model: fixture\nmcp_servers:\n  keeygeen:\n    command: /usr/bin/docker\n    args:\n    - exec\n    - keeygeen\n    timeout: 180\ntheme: dark\n',
+  '.hermes/config.yaml': 'model: fixture\nmcp_servers:\n  existing:\n    command: /usr/bin/example\n    args:\n    - serve\n    timeout: 180\ntheme: dark\n',
   '.dsh/AGENTS.md': '# my dsh note\n',
   '.codex/config.toml': 'model = "fixture"\n\n[features]\nx = true\n',
   '.claude.json': '{ "theme": "dark", "mcpServers": { "other": { "command": "x" } } }\n',
@@ -603,38 +548,39 @@ await t('MCP registrations are installed for Claude, Codex and OpenCode with sep
   const oc = JSON.parse(fs.readFileSync(path.join(fakeHome, '.config/opencode/opencode.json'), 'utf8'));
   assert(oc.theme === 'dark' && oc.mcp.other && oc.mcp['purge-orchestration'], 'opencode MCP missing or unrelated config lost');
 });
-await t('DSH receives both native presets with local paths rendered', () => {
-  for (const id of ['keeygeen-ctf', 'keeygeen-pentest']) {
+await t('DSH adapter installs both DSH-native presets with local paths rendered and no Kali-specific backends', () => {
+  for (const id of ['purge-ctf', 'purge-pentest']) {
     const dir = path.join(fakeHome, '.dsh', '.agent-presets', id);
     for (const f of ['agent.cordis.yml', 'preset.yml']) assert(fs.existsSync(path.join(dir, f)), `${id}/${f} missing`);
   }
-  const ctf = fs.readFileSync(path.join(fakeHome, '.dsh', '.agent-presets', 'keeygeen-ctf', 'agent.cordis.yml'), 'utf8');
-  const pentest = fs.readFileSync(path.join(fakeHome, '.dsh', '.agent-presets', 'keeygeen-pentest', 'agent.cordis.yml'), 'utf8');
+  const ctf = fs.readFileSync(path.join(fakeHome, '.dsh', '.agent-presets', 'purge-ctf', 'agent.cordis.yml'), 'utf8');
+  const pentest = fs.readFileSync(path.join(fakeHome, '.dsh', '.agent-presets', 'purge-pentest', 'agent.cordis.yml'), 'utf8');
   assert(!/__NODE_BIN__|__PURGE_ROOT__|__PURGE_DATA__|__DSH_HOME__/.test(ctf + pentest), 'unrendered DSH placeholder');
   assert(ctf.includes('mcp-orchestration') && pentest.includes('mcp-orchestration'), 'orchestration MCP row missing');
-  assert(ctf.includes('tool-subagent-fork') || ctf.includes('subagent_fork'), 'DSH subagent_fork missing');
-  assert(pentest.includes('tool-ralph') && pentest.includes('framework/skills/dsh-redteam'), 'DSH pentest delegation/skill dirs missing');
-  assert(pentest.includes('mcp-keeygeen-pentest') && pentest.includes('keeygeen-pentest-mcp/mcp-server.js'), 'DSH keeygeen-pentest native backend MCP missing');
-  assert(pentest.includes('keeygeen-mcp-token') && pentest.includes('127.0.0.1:3102/action'), 'DSH keeygeen bridge URL/token path not rendered');
-  assert(!pentest.includes('__KEEYGEEN_BRIDGE_URL__'), 'DSH keeygeen bridge placeholder unrendered');
-  assert(fs.readFileSync(path.join(fakeHome, '.dsh', '.agent-presets', 'keeygeen-ctf', 'preset.yml'), 'utf8').includes('KeeYGeeN CTF Agent'));
+  assert(ctf.includes('mcp-purge') && pentest.includes('mcp-purge'), 'purge MCP row missing');
+  assert(ctf.includes('subagent') && ctf.includes('subagent_fork') && ctf.includes('tool-ralph'), 'DSH native delegation missing from CTF preset');
+  assert(pentest.includes('tool-ralph') && pentest.includes('skills/dsh-redteam') && pentest.includes('skills/pentest') && pentest.includes('skills/ctf'), 'DSH pentest delegation/skill dirs missing');
+  assert(pentest.includes('tool-subagent-codex') && pentest.includes('tool-subagent-claude-code'), 'optional DSH product-provider rows missing');
+  assert(!/keeygeen|pentestgpt|pentestagent|mcp-kali-server|framework\//i.test(ctf + pentest), 'DSH preset still contains environment-specific agent/Kali/framework references');
+  assert(fs.readFileSync(path.join(fakeHome, '.dsh', '.agent-presets', 'purge-ctf', 'preset.yml'), 'utf8').includes('Purge CTF Coordinator'));
+  assert(fs.readFileSync(path.join(fakeHome, '.dsh', '.agent-presets', 'purge-pentest', 'preset.yml'), 'utf8').includes('Purge Pentest Coordinator'));
 });
 await t('Claude and OpenCode receive native custom subagent definitions', () => {
-  const ctfClaude = path.join(fakeHome, '.claude', 'agents', 'keeygeen-ctf.md');
-  const pentestClaude = path.join(fakeHome, '.claude', 'agents', 'keeygeen-pentest.md');
-  const ctfOpen = path.join(fakeHome, '.config', 'opencode', 'agent', 'keeygeen-ctf.md');
-  const pentestOpen = path.join(fakeHome, '.config', 'opencode', 'agent', 'keeygeen-pentest.md');
+  const ctfClaude = path.join(fakeHome, '.claude', 'agents', 'purge-ctf.md');
+  const pentestClaude = path.join(fakeHome, '.claude', 'agents', 'purge-pentest.md');
+  const ctfOpen = path.join(fakeHome, '.config', 'opencode', 'agent', 'purge-ctf.md');
+  const pentestOpen = path.join(fakeHome, '.config', 'opencode', 'agent', 'purge-pentest.md');
   for (const f of [ctfClaude, pentestClaude, ctfOpen, pentestOpen]) assert(fs.existsSync(f), `native agent file missing: ${f}`);
   const cc = fs.readFileSync(ctfClaude, 'utf8');
-  assert(cc.includes('name: keeygeen-ctf') && cc.includes('description:') && cc.includes('CTF-solving subagent'));
+  assert(cc.includes('name: purge-ctf') && cc.includes('description:') && cc.includes('CTF-solving subagent'));
   const oc = fs.readFileSync(pentestOpen, 'utf8');
   assert(oc.includes('description:') && oc.includes('mode: subagent') && oc.includes('full-chain security assessment'));
-  assert(!fs.existsSync(path.join(fakeHome, '.config', 'opencode', 'agents', 'keeygeen-ctf.md')), 'OpenCode plural agents dir is not loaded by CLI 1.19.6');
+  assert(!fs.existsSync(path.join(fakeHome, '.config', 'opencode', 'agents', 'purge-ctf.md')), 'OpenCode plural agents dir is not loaded by CLI 1.19.6');
 });
 await t('Hermes config.yaml gets purge-orchestration under mcp_servers while preserving existing servers', () => {
   const yaml = fs.readFileSync(path.join(fakeHome, '.hermes', 'config.yaml'), 'utf8');
   assert(yaml.includes('model: fixture') && yaml.includes('theme: dark'), 'hermes unrelated config lost');
-  assert(yaml.includes('  keeygeen:') && yaml.includes('    command: /usr/bin/docker'), 'hermes existing MCP server lost');
+  assert(yaml.includes('  existing:') && yaml.includes('    command: /usr/bin/example'), 'hermes existing MCP server lost');
   assert(yaml.includes('mcp_servers:') && yaml.includes('  purge-orchestration:'), 'hermes orchestration MCP entry missing');
   assert(yaml.includes('PURGE_ORCH_ROOT') && yaml.includes('orchestration/mcp-server.mjs') && yaml.includes('timeout: 900'));
   installOrchestration({ hosts: 'hermes', preset: 'both', purgeData: dataRoot });
@@ -654,6 +600,10 @@ await t('ZCode/Hermes get MCP snippets and adapters report truthful capabilities
   eq(HOST_ADAPTERS.opencode.capabilities.nativeAgentDir, '~/.config/opencode/agent');
   eq(HOST_ADAPTERS.hermes.capabilities.forkContext, false, 'Hermes delegate_task has no context fork');
   eq(HOST_ADAPTERS.hermes.capabilities.externalExecutors.includes('hermes'), true);
+  eq(HOST_ADAPTERS.dsh.capabilities.nativePresets.join(','), 'purge-ctf,purge-pentest');
+  for (const legacy of ['keeygeen', 'pentestgpt', 'pentestagent']) {
+    assert(!HOST_ADAPTERS.claude.capabilities.externalExecutors.includes(legacy), `${legacy} should not be a portable executor`);
+  }
   for (const h of ['opencode', 'codex', 'claude', 'hermes', 'dsh']) {
     assert(HOST_ADAPTERS[h].nativeChildMethod.includes(h === 'hermes' ? 'delegate_task' : h === 'codex' ? 'codex exec' : h === 'claude' ? 'Task/Agent' : h === 'opencode' ? 'subagent tool' : 'subagent_fork'), `${h} native child method missing`);
   }
@@ -667,7 +617,7 @@ await t('Status reports installed hosts and uninstall is clean/reversible', () =
   assert(st.hosts.hermes.mcp.installed === true, 'Hermes config MCP status missing');
   assert(st.hosts.claude.nativeAgents.length === 2 && st.hosts.claude.nativeAgents.every((a) => a.present), 'Claude native agents not reported');
   assert(st.hosts.opencode.nativeAgents.length === 2 && st.hosts.opencode.nativeAgents.every((a) => a.present), 'OpenCode native agents not reported');
-  assert(st.hosts.claude.externalExecutors.length === 7, 'external executor list missing from status');
+  assert(st.hosts.claude.externalExecutors.length === 4, 'external executor list missing from status');
   uninstallOrchestration({ hosts: 'dsh,opencode,zcode,codex,claude,hermes', purgeData: dataRoot, dshHome: path.join(fakeHome, '.dsh') });
   for (const [rel, marker] of [['.dsh/AGENTS.md', 'my dsh note'], ['.claude/CLAUDE.md', 'my claude note'], ['.hermes/SOUL.md', 'my hermes soul'], ['.zcode/AGENTS.md', 'my zcode note']]) {
     const s = fs.readFileSync(path.join(fakeHome, rel), 'utf8');
@@ -677,12 +627,12 @@ await t('Status reports installed hosts and uninstall is clean/reversible', () =
   assert(!cx.includes('mcp_servers.purge-orchestration') && cx.includes('[features]'), 'codex MCP uninstall failed');
   const claude = JSON.parse(fs.readFileSync(path.join(fakeHome, '.claude.json'), 'utf8'));
   assert(claude.mcpServers.other && !claude.mcpServers['purge-orchestration'], 'claude MCP uninstall failed');
-  assert(!fs.existsSync(path.join(fakeHome, '.dsh', '.agent-presets', 'keeygeen-ctf')), 'DSH preset not removed');
-  for (const rel of ['.claude/agents/keeygeen-ctf.md', '.claude/agents/keeygeen-pentest.md', '.config/opencode/agent/keeygeen-ctf.md', '.config/opencode/agent/keeygeen-pentest.md']) {
+  assert(!fs.existsSync(path.join(fakeHome, '.dsh', '.agent-presets', 'purge-ctf')), 'DSH preset not removed');
+  for (const rel of ['.claude/agents/purge-ctf.md', '.claude/agents/purge-pentest.md', '.config/opencode/agent/purge-ctf.md', '.config/opencode/agent/purge-pentest.md']) {
     assert(!fs.existsSync(path.join(fakeHome, rel)), `${rel} not removed on uninstall`);
   }
   const hy = fs.readFileSync(path.join(fakeHome, '.hermes', 'config.yaml'), 'utf8');
-  assert(!hy.includes('purge-orchestration') && hy.includes('  keeygeen:') && hy.includes('model: fixture') && hy.includes('theme: dark'), 'hermes MCP uninstall failed or removed user config');
+  assert(!hy.includes('purge-orchestration') && hy.includes('  existing:') && hy.includes('model: fixture') && hy.includes('theme: dark'), 'hermes MCP uninstall failed or removed user config');
 });
 for (const [k, v] of Object.entries(savedEnv)) { if (v === undefined) delete process.env[k]; else process.env[k] = v; }
 

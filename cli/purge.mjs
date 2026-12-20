@@ -645,11 +645,10 @@ function readJsonPayload(required = true) {
 
 function cmdOrchestrate() {
   const sub = argv._[1] || 'status';
-  const hosts = argv.host || argv.hosts || 'dsh,opencode,zcode,codex,claude,hermes';
+  const hosts = argv.host || argv.hosts || 'dsh,opencode,codex,claude,hermes';
   const common = {
     hosts, preset: argv.preset || 'both', scope: argv.scope || 'user', dir: argv.dir,
     purgeData: dataRoot(), nodeBin: argv['node-bin'], dshHome: argv['dsh-home'], backup: argv['no-backup'] !== true,
-    keeygeenBridgeUrl: argv['bridge-url'],
     removePresets: argv['keep-presets'] !== true,
   };
   if (sub === 'adapters') {
@@ -805,12 +804,12 @@ async function cmdTeam() {
   }
   if (sub === 'run') {
     const taskId = argv._[2];
-    if (!taskId) fail('Usage: team run <taskId> [--executor claude|codex|opencode|hermes|keeygeen|pentestgpt|pentestagent] [--model name] [--cwd dir] [--agent name] [--target host] [--transport cli|http] [--base-url url] [--timeout ms]');
+    if (!taskId) fail('Usage: team run <taskId> [--executor claude|codex|opencode|hermes] [--model name] [--cwd dir] [--agent name] [--sandbox mode] [--timeout ms]');
     const options = {
       executor: argv.executor, model: argv.model, cwd: argv.cwd ? path.resolve(String(argv.cwd)) : undefined,
-      target: argv.target, timeoutMs: argv.timeout ? Number(argv.timeout) : undefined,
+      timeoutMs: argv.timeout ? Number(argv.timeout) : undefined,
       agent: argv.agent, sandbox: argv.sandbox, autoApprove: argv['auto-approve'] === true ? true : undefined,
-      baseURL: argv['base-url'], transport: argv.transport, worktree: argv.worktree === true,
+      worktree: argv.worktree === true,
       provider: argv.provider, oneshot: argv.oneshot === true, maxTurns: argv['max-turns'] ? Number(argv['max-turns']) : undefined,
     };
     const r = await runTask(runtime, taskId, options);
@@ -821,9 +820,9 @@ async function cmdTeam() {
   if (sub === 'run-next') {
     const options = {
       executor: argv.executor, model: argv.model, cwd: argv.cwd ? path.resolve(String(argv.cwd)) : undefined,
-      target: argv.target, timeoutMs: argv.timeout ? Number(argv.timeout) : undefined,
+      timeoutMs: argv.timeout ? Number(argv.timeout) : undefined,
       agent: argv.agent, sandbox: argv.sandbox, autoApprove: argv['auto-approve'] === true ? true : undefined,
-      baseURL: argv['base-url'], transport: argv.transport, worktree: argv.worktree === true,
+      worktree: argv.worktree === true,
       provider: argv.provider, oneshot: argv.oneshot === true, maxTurns: argv['max-turns'] ? Number(argv['max-turns']) : undefined,
     };
     const r = await runNext(runtime, options);
@@ -881,17 +880,17 @@ Scope declarations
 
 Multi-agent orchestration (portable parent/child task board + real external agent adapters)
   orchestrate adapters                  list host adapters, native methods and external executors
-  orchestrate doctor                    detect claude/codex/opencode/hermes/pentestgpt/pentestagent binaries
+  orchestrate doctor                    detect claude/codex/opencode/hermes binaries
   orchestrate install --host dsh,opencode,codex,claude,hermes --preset both
              installs rule block, host MCP config, native subagents (Claude/OpenCode),
-             Hermes mcp_servers config and DSH presets (including keeygeen-pentest-mcp)
+             Hermes mcp_servers config and DSH presets from adapters/dsh/presets
   orchestrate status | uninstall [--host ...]
   team open <objective> --preset ctf|pentest|both|general --adapter <host>
   team dispatch <parentId> --file assignments.json
   team claim <workerId> [--task taskId] | team heartbeat <taskId> --note "..."
   team complete <taskId> --file result.json | team fail <taskId> --error "..."
-  team run <taskId> [--executor claude|codex|opencode|hermes|keeygeen|pentestgpt|pentestagent]
-             [--cwd dir] [--model name] [--agent name] [--target host] [--transport cli|http]
+  team run <taskId> [--executor claude|codex|opencode|hermes]
+             [--cwd dir] [--model name] [--agent name] [--sandbox mode] [--worktree]
              claims the task, runs the real external agent and submits the result
   team run-next [--executor name]       run the next dependency-ready external task
   team inbox <rootId|taskId> [--since N] [--unread-only]

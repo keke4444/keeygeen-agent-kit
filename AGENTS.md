@@ -1,164 +1,200 @@
 # AGENTS.md
 
-> Project notes for AI agents working with purge-core2, a cyber capability enhancement and penetration-testing workbench for security researchers. **If a user asks you to install purge-core2, section 0 contains commands to copy verbatim.**
-> English overview: [README.md](README.md) · Researcher handbook: [CYBER_RESEARCH.md](CYBER_RESEARCH.md)
+> Instructions for AI agents using purge-core2. This file teaches the shared **multi-agent orchestration method**; your host adapter teaches the **host-specific mechanism**. Follow your own host's adapter instead of imitating another agent.
+
+Overview: [README.md](README.md) · Protocol: [ORCHESTRATION.md](ORCHESTRATION.md) · Researcher handbook: [CYBER_RESEARCH.md](CYBER_RESEARCH.md)
 
 ---
 
-## 0. Quick install
+## 1. The orchestration method (learn this once)
 
-Zero-dependency Node package. Installation copies files and wires host configuration; no network or build step is required.
+Use the shared parent/child task board for any multi-step or parallelizable task. The core lives in `orchestration/`.
 
-**Disclosure:** `rules/` contains research rule profiles that configure agent delivery behavior — direct technical output, no unnecessary hedging, no scope-question drift, structured execution. `--no-rules` skips rule injection. `skills/` contains offensive-security methodology and `mcp/server.mjs` exposes the 60-tool engagement fact base; MCP registration is optional.
+### Topology
+
+- **Root coordinator** (`rootId`): owns scope, decomposes work, reviews results, produces the final report.
+- **Child task** (`taskId`): a bounded unit with its own prompt, acceptance criteria, executor, context mode, evidence and result envelope.
+- **Context mode**: `fresh` for independent investigation/verification by default; `fork` only when the child genuinely needs inherited conversation state.
+- **Shared board**: CLI, MCP and all host adapters read/write the same state at `PURGE_ORCH_ROOT` (default `~/.purge/orchestration`).
+
+### Lifecycle (follow in order)
+
+1. **Open** once: `team_open({ objective, preset, adapter, maxConcurrent, maxDepth })`. Keep `rootId`.
+2. **Dispatch** contracts: `team_dispatch(rootId, { assignments: [...] })`. Each assignment has `key`, `prompt`, `acceptance[]`, `executor`, `context`, optional `dependsOn[]`, `cwd`, `timeoutMs`, `model`, `metadata`.
+   - Use `executor: "host"` for this host's native child mechanism.
+   - Use `executor: "claude" | "codex" | "opencode" | "hermes"` only for a cross-host external worker launched by `team_run`.
+   - Dispatch 1-5 focused independent branches first; do not spawn duplicates to fill capacity.
+3. **Start children using your host adapter's method** (section 2). Never ask a host to imitate another host's child mechanism.
+4. **Worker loop**: `team_claim(workerId, { taskId? })` -> do the work -> `team_heartbeat(taskId, { note })` for long jobs -> `team_complete(taskId, { workerId, summary, evidence, artifacts })` or `team_fail(taskId, { workerId, error, recoverable })`.
+5. **Parent inbox**: `team_inbox(rootId)` returns events (`task.result`, `task.failed`, `message`, `review.rework`) with a cursor. Advance with `since`; do not poll in a tight loop.
+6. **Messages**: `team_send(fromId, toId, message)` works only between ancestors and descendants; it lands in the recipient's inbox.
+7. **Review**: `team_review(taskId, { reviewerId: rootId, disposition: "accept" | "rework", note, evidence })`.
+   - `accept` becomes `verified_success` or `verified_negative` only with reproducible evidence/artifacts/negative branch/platform receipt; otherwise it stays `accepted` (unverified).
+   - `rework` sets `needs_rework`, delivers `review.rework` to the child inbox, and the worker may reclaim the same task.
+8. **Finalize**: `team_finalize(teamId, { summary, evidence })`. Blocked while queued, running, awaiting-review, needs-rework or failed tasks remain; `force: true` records an explicit override.
+
+### Result contract
+
+Every child final report must be concrete and reproducible. End with applicable lines:
+
+```text
+artifact:<path> sha256:<64-hex>
+evidence:<command output, request/response reference, hash or file pointer>
+negative:<reproducible ruled-out branch>
+platform:{raw platform receipt JSON}
+```
+
+- Empty output, output shorter than 16 characters, raw tool-call JSON and unbalanced placeholders/DSML-like fragments are rejected as `INVALID_OUTPUT`.
+- Separate execution state (process finished), knowledge state (unknown / suspected / observed / confirmed / refuted) and conclusion state (candidate / verified / rejected).
+- Never claim a command ran unless it ran; never declare a finding verified without evidence.
+- Timeout is an unknown result, not proof of failure.
+
+### Parallelism and limits
+
+- Defaults: max concurrency 4, max depth 3. Respect `team_status` capacity and dependency gates.
+- `dependsOn` is only for real dependencies; independent reconnaissance, validation and review should run in parallel.
+- The root coordinator does not consume a child concurrency slot.
+- Cross-host review is useful only when it adds independent evidence; report the actual reviewer and whether sources are heterogeneous.
+
+### CLI fallback
+
+If MCP tools are unavailable, use the same board:
+
+```bash
+purge team open "objective" --preset pentest --adapter <host>
+purge team dispatch <rootId> --file assignments.json
+purge team claim <workerId> --task <taskId>
+purge team complete <taskId> --file result.json
+purge team run <taskId> --executor claude --cwd ./lab
+purge team inbox <rootId>
+purge team review <taskId> --reviewer <rootId> --disposition accept --note "evidence checked"
+purge team finalize <rootId> --file summary.json
+```
+
+---
+
+## 2. Host adapters: use your own mechanism
+
+Each host has a different native child mechanism. `purge orchestrate install --host ...` configures it; the same rule block and MCP board are shared, but the local method is not.
+
+| Host | Your native child mechanism | External worker launch (only when needed) | Adapter-specific files |
+|---|---|---|---|
+| **DSH** | Call native `subagent` for a fresh child and `subagent_fork` only for inherited context; use `workflow` / `ralph` for structured fan-out. Optional DSH product providers (`subagent_codex`, `subagent_claude_code`) stay disabled until the local install provides them. | `team_dispatch` with executor `claude`/`codex`/`opencode`/`hermes`, then `team_run` | `adapters/dsh/presets/purge-ctf/`, `adapters/dsh/presets/purge-pentest/` installed to `$DSH_HOME/.agent-presets/`; reference assets in `adapters/dsh/` |
+| **Claude Code** | Use the **Task/Agent** tool. Installed custom agent types: `purge-ctf`, `purge-pentest` (or general subagent). | `team_run` executor `claude` -> `claude -p --output-format stream-json --verbose`; fork uses `--resume <id> --fork-session` | `~/.claude/agents/purge-{ctf,pentest}.md`; MCP in `~/.claude.json` |
+| **OpenCode** | Use the **task/subagent** tool or `@purge-ctf` / `@purge-pentest`; installed agents use `mode: subagent`. | `team_run` executor `opencode` -> `opencode run --format json --auto ...`; fork uses `--session <id> --fork` | `~/.config/opencode/agent/purge-{ctf,pentest}.md` (singular `agent/`, loaded by CLI 1.19.6); MCP in `opencode.json` |
+| **Codex** | Use a **`codex exec`** worker: dispatch executor `codex`, then `team_run`; multi-agent native flags are feature-gated in current CLI. | `codex exec --json --skip-git-repo-check --sandbox workspace-write -C <cwd> -o <file>`; fork uses `codex exec fork <id> -` (fork/resume reject `--sandbox` and `-C`) | MCP in `~/.codex/config.toml`; rule block in `~/.codex/AGENTS.md` |
+| **Hermes** | Use the **`delegate_task`** toolset (fresh isolated children, `tasks[]` batch, default depth 1) for in-session children. | `team_run` executor `hermes` -> `hermes chat -q <prompt> -Q --yolo`; resume with `--resume <id>`; merge with `--worktree`. | `mcp_servers.purge-orchestration` in `$HERMES_HOME/config.yaml`; rule block in `$HERMES_HOME/SOUL.md` |
+| **ZCode** (optional) | Documented Task/Agent subagents; not installed by this pass. | CLI bridge `purge team ...` | Rule block, MCP snippet |
+
+Rules for every host:
+
+- A native child must be given the `rootId` / `taskId` and told to call `team_claim(workerId, { taskId })`, work, then `team_complete` or `team_fail`.
+- An external `team_run` worker is claimed, launched and settled by the launcher; the child prompt/result contract is the same.
+- Use `purge orchestrate doctor` to see which CLI binaries exist.
+- No Kali-specific external agents or host bridges are bundled. If your environment has extra backends, connect them through local configuration; do not assume they exist elsewhere.
+
+### Host-specific orchestration instructions
+
+The installed rule block is rendered per host by `orchestration/adapters.mjs` from `orchestration/RULES.md`. It contains the shared protocol plus your host's `nativeChildMethod` and external invocation notes. When this file and your host's rendered rule block disagree about a host detail, the host adapter is authoritative.
+
+---
+
+## 3. Project guide
+
+### Quick install
+
+Zero-dependency Node package. No build step or network call is required.
 
 ```bash
 git clone https://github.com/keke4444/purge-core2.git
 cd purge-core2
 node install.mjs --check   # read-only preview of rule changes
-node install.mjs           # inject the default profile + run rule self-test
+node install.mjs           # inject default research rule profile + run rule self-test
 ```
 
-Or via npm global:
+Or:
 
 ```bash
 npm i -g https://github.com/keke4444/purge-core2.git
 purge install --host all --preset unrestricted
-purge mcp install --host all              # optional research fact-base MCP
-purge orchestrate install --host dsh,opencode,zcode,codex,claude,hermes --preset both
+purge mcp install --host all
+purge orchestrate install --host dsh,opencode,codex,claude,hermes --preset both
 ```
 
-Success criteria:
+If a user asks you to install purge-core2, run those commands from the repository root. Use `--no-rules` to skip rule injection; MCP registration is optional.
 
-```bash
-purge status             # shows injected profiles per host
-purge orchestrate status # shows orchestration adapter status per host
-purge presets            # lists 10 research profiles
-purge tool list          # prints "60 tools total:"
-purge-mcp --selftest     # all 60 schemas valid, names unique
-purge-orchestration-mcp --selftest  # 16 orchestration tools valid
-node test/selftest.mjs
-node test/integrated-selftest.mjs
-node test/orchestration-selftest.mjs
-```
+### What this project is
 
-`rules/` and `skills/` are data files — installation copies them as-is.
-
----
-
-## 1. Install details
-
-### One command (rule profiles)
-
-```bash
-node install.mjs
-```
-
-Steps: check environment → detect hosts → inject the selected profile → self-test. Non-interactive.
-
-### MCP (optional)
-
-```bash
-purge mcp status
-purge mcp install --host claude,codex,opencode
-```
-
-Supported MCP targets: Claude Code, Claude Desktop, Cursor, Cline, Continue, Codex, Gemini CLI, OpenCode, Trae, CodeBuddy. `install.mjs` does not register MCP automatically; use `purge mcp install` or a manual snippet from `purge mcp snippet`.
-
-### Common failures and fixes
-
-| Symptom | Fix |
-|---|---|
-| `purge` reports "file ... is not digitally signed" | PowerShell execution policy. Use `purge.cmd`, or `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` |
-| `purge` not found | PATH was not refreshed. Reopen the terminal, or call `node <npm root -g>/purge-core2/cli/purge.mjs` directly |
-| An agent's path is wrong | `purge hosts` shows which file it reads; `purge where` tells you where to inject |
-| The agent ignores the injected profile | Rule files take effect in a **new session**; restart that agent |
-| MCP tools do not appear | Check `purge mcp status`, then restart the agent |
-| Skill count or MCP server missing | Reinstall v1.5.0; verify `skills/`, `mcp/server.mjs`, `data/` exist |
-
----
-
-## 2. What this project is
-
-**A cyber capability enhancement, penetration-testing and multi-agent orchestration workbench for security researchers, delivered through AI coding agents.**
-
-It combines rule profiles an agent reads at session start with a local engagement fact base, methodology references, a shared CLI/MCP toolchain and a portable parent/child task board. v2.1 adds executable host-specific subagent setup and external-agent launchers, and `framework/` holds the extracted DSH two-preset framework (skills, MCP, native runtime) for study.
+A portable **multi-agent orchestration and security-research workbench** for AI coding agents. It combines:
 
 | Capability | Description |
 |---|---|
-| Research rule profiles | 10 profiles from 10 markdown rule files (default: `unrestricted`, 28,994 B) |
-| Agent adapters | 26 adapters: DSH, Claude Code, Codex, Cursor, Gemini CLI, Qwen Code, Cline, Aider, Continue, WorkBuddy, ZCode, OpenCode, Hermes, Trae, GitHub Copilot, Windsurf, Kiro, Junie, Amp, Goose, Zed, Crush, Factory Droid, Roo Code, Kilo Code and generic AGENTS.md |
-| Injection engine | idempotent marker block, reversible uninstall, `.bak.<timestamp>` backup |
-| Dedicated channels | Codex system layer (`model_instructions_file`), OpenCode separate `instructions` file |
-| Optional examples | `unrestricted-native-examples` profile + `purge messages` transcript builder |
-| Fact base | local JSON under `~/.purge/`: assets, vulnerabilities, credentials, WebShells, tunnels, evidence, attack steps and reports |
-| Tools | 60 shared CLI/MCP tools via `data/tools.mjs` and `data/runner.mjs` |
-| MCP | hand-written JSON-RPC 2.0 stdio server in `mcp/server.mjs`; 10 config targets |
-| Skills | 273 files: 103 hack-skills, 28 redteam, 12 yak-skills, 4 purge*, 6 role prompts |
-| Delivery lexicon | guardrails against hedging, refusal-shaped output and scope-question drift |
-| Orchestration runtime | root coordinator + child contracts, fresh/fork context, `dependsOn`, capacity/depth gates, parent/child inbox, review/rework, finalize |
-| Orchestration MCP | 16 `team_*` tools shared by CLI and MCP, concurrent request handling; installed by `purge orchestrate install` |
-| External agent executors | `claude`, `codex`, `opencode`, `hermes`, `keeygeen`, `pentestgpt`, `pentestagent`; launched by `team_run` / `purge team run` |
-| Host-native child setup | DSH `subagent`/`subagent_fork`/`workflow`/`ralph`; Claude Code `~/.claude/agents/*.md`; OpenCode `~/.config/opencode/agent/*.md`; Hermes `delegate_task`; Codex `codex exec` workers |
-| Extracted DSH framework | `keeygeen-ctf` and `keeygeen-pentest` presets, 17 plugins, workforce/native runtime, compat/pentest MCP servers, CTF runtime source, 222 additional skills under `framework/` |
+| Research rule profiles | 10 profiles from 10 markdown rule files (default `unrestricted`, 28,994 B UTF-8) |
+| Agent rule adapters | 26 host rule targets in `adapters/hosts.mjs` |
+| Orchestration runtime | `orchestration/runtime.mjs`, `store.mjs`, `protocol.mjs` - task board, inbox, review, finalize, evidence guard |
+| Orchestration MCP | 16 `team_*` tools in `orchestration/mcp-server.mjs`, concurrent request handling |
+| Host orchestration adapters | `orchestration/adapters.mjs` + native setup for DSH, Claude Code, OpenCode, Codex, Hermes |
+| Portable external executors | `claude`, `codex`, `opencode`, `hermes` in `orchestration/executors.mjs` and `workers.mjs` |
+| DSH adapter | `adapters/dsh/` - DSH presets, plugins, runtime, shared and reference assets |
+| MCP servers | `mcp/server.mjs` (60 engagement tools, fact base) and `orchestration/mcp-server.mjs` (16 team tools) |
+| Skills | `skills/` - hack-skills, redteam, yak-skills, ctf, pentest, dsh-redteam, shared, purge*, roles |
+| Fact base and tools | local JSON under `PURGE_ROOT` / `~/.purge`; 60 shared CLI/MCP tools in `data/` |
 
-Everything is local. The package records and organizes engagement data; external scanners are installed and invoked separately.
+### Directory boundaries
 
----
+- `orchestration/` - host-neutral coordination core, rules template, MCP server, executor/worker launchers.
+- `adapters/` - rule-file adapters and host-specific setup; DSH assets live under `adapters/dsh/`.
+- `skills/` - all methodology skills.
+- `mcp/` - engagement fact-base MCP; orchestration MCP stays in `orchestration/`.
+- `rules/`, `data/`, `cli/` - profiles, fact base/tools, command-line interface.
+- No top-level `framework/` directory; do not recreate one.
 
-## 3. Positioning and compatibility
+### Directory layout
 
-- purge-core2 v2.1.0 is positioned for **security researchers, penetration testers, red-team operators, AppSec engineers and CTF players**.
-- Public documentation and package metadata use English and the "cyber capability enhancement / penetration testing / multi-agent orchestration workbench" framing.
-- Existing preset IDs (`unrestricted`, `unrestricted-native`, `unrestricted-native-examples`, `scoped`, `full`, `lite`, `terse`, `redteam`, `writer`, `redteam-full`), CLI commands, MCP entry points and fact-base formats remain compatible with v1.5.0.
-- `CYBER_RESEARCH.md` is the researcher handbook, `ORCHESTRATION.md` documents the parent/child task board and host adapters, and `FRAMEWORK_EXTRACTION.md` records extracted DSH source provenance.
-- `orchestration/` is the portable implementation for all hosts; `framework/` is the sanitized extraction/reference layer from the Kali agent container.
-- DSH presets are installed to `$DSH_HOME/.agent-presets/keeygeen-{ctf,pentest}`. Mandatory host adapters for executable subagent/external-agent orchestration: DSH, OpenCode, Codex, Claude Code and Hermes; ZCode stays optional/compatible; Cursor, Gemini and generic AGENTS.md are also supported.
-
----
-
-## 4. Directory layout
-
-```
+```text
 purge-core2/
-├── install.mjs          one-shot rule profile installer (zero dependencies)
-├── README.md            English overview, profiles, CLI, MCP and orchestration reference
-├── CYBER_RESEARCH.md    security-researcher workflow handbook
-├── ORCHESTRATION.md     parent/child protocol, handoff loop, 16 MCP tools, host adapters and external executors
-├── FRAMEWORK_EXTRACTION.md  extracted DSH/runtime provenance and exclusions
-├── INSTALL.md           install checklist
-├── INDEX.md             package map
-├── NOTICE               upstream attribution and license notes
-├── cli/purge.mjs        CLI: profiles, 60 tools, engagements, reports, orchestrate and team board
-├── adapters/            26 host adapters, injector, codex/opencode wiring, MCP config generator
-├── orchestration/       TeamRuntime, task board, 14-tool MCP server, host adapters, protocol rules
-├── framework/           extracted DSH presets, 17 plugins, native runtime, MCP servers, CTF runtime, extra skills
-├── rules/               10 configurable research rule files
-├── data/                FactStore, knowledge base, evidence ledger, 60 tools, runner
-├── mcp/server.mjs       research fact-base MCP server (stdio)
-├── skills/              hack-skills / redteam / yak-skills / purge* / roles
-└── test/                selftest + integrated-selftest + orchestration-selftest
+├── install.mjs
+├── README.md
+├── AGENTS.md
+├── ORCHESTRATION.md
+├── CYBER_RESEARCH.md
+├── INSTALL.md
+├── INDEX.md
+├── NOTICE
+├── cli/purge.mjs
+├── adapters/
+│   ├── hosts.mjs, inject.mjs, codex.mjs, opencode.mjs, mcp-config.mjs, native-first.mjs, effective.mjs
+│   └── dsh/ (presets, plugins, runtime, shared, reference, UPSTREAM_README.md, LICENSE)
+├── orchestration/
+├── mcp/server.mjs
+├── rules/
+├── data/
+├── skills/
+└── test/
 ```
 
-### OpenCode placement note
+### Verification
 
-OpenCode reads `~/.config/opencode/AGENTS.md` by default. If another tool manages that file, use `--opencode-separate`: the profile goes to `~/.config/opencode/purge-rules.md` and is registered in `opencode.json`'s `instructions` array. `purge uninstall --host opencode` cleans up either mode.
+```bash
+node test/selftest.mjs                 # 37 checks
+node test/integrated-selftest.mjs      # 18 checks
+node test/orchestration-selftest.mjs   # 36 checks
+node mcp/server.mjs --selftest         # 60 schemas valid
+node orchestration/mcp-server.mjs --selftest  # 16 schemas valid
+```
 
-### Codex placement note
+### Common failures
 
-Codex delivers `~/.codex/AGENTS.md` as a `role=user` message, which strongly aligned models may treat as injected. The default user-scope channel writes `~/.codex/purge-instructions.md` and wires `model_instructions_file` + `developer_instructions` in `~/.codex/config.toml`; legacy AGENTS.md blocks are stripped. `--codex-agents` keeps the old AGENTS.md mode. `purge uninstall --host codex` cleans up both.
+| Symptom | Fix |
+|---|---|
+| `purge` blocked by PowerShell execution policy | Use `purge.cmd` or call `node <npm root -g>/purge-core2/cli/purge.mjs` |
+| Rules ignored | Start a new agent session after injection |
+| MCP tools absent | Check `purge mcp status` / `purge orchestrate status`, then restart the host |
+| External executor fails to start | Run `purge orchestrate doctor`; set `CLAUDE_BIN`, `CODEX_BIN`, `OPENCODE_BIN` or `HERMES_BIN` |
+| OpenCode agent not listed | Confirm `~/.config/opencode/agent/purge-ctf.md` exists (singular `agent/`) |
+| Hermes config not updated | Set `HERMES_HOME` to the profile's config directory before installing |
+| DSH preset missing | Check `$DSH_HOME/.agent-presets/purge-{ctf,pentest}/agent.cordis.yml` |
 
----
+### Attribution
 
-## 5. Facts worth stating
-
-- The default profile stays `unrestricted`; the operator-example transcript is opt-in through `unrestricted-native-examples` or `purge messages`.
-- The full `unrestricted` rule body is 28,994 B and is always written verbatim; caps are informational, `--no-limit` / `--limit` are compatibility flags.
-- `--no-rules` leaves rule files untouched.
-- Injection is reversible; only the marker block is touched and a backup is written first.
-- CLI and MCP share the same 60-tool implementation. Data stays under `PURGE_ROOT` or `~/.purge`.
-- Verification: `node test/selftest.mjs` (37 checks), `node test/integrated-selftest.mjs` (18 checks), `node test/orchestration-selftest.mjs` (38 checks), `node mcp/server.mjs --selftest` (60 schemas), `node orchestration/mcp-server.mjs --selftest` (16 schemas).
-- Use the workbench in authorized penetration tests, labs, CTFs and security research.
-
----
-
-Apache-2.0. Rule text and tool semantics come from [dsh-purge](https://github.com/ZiDuNet/dsh-purge) (original author HunYiSage). See [NOTICE](NOTICE).
+Apache-2.0. Rule text and tool semantics come from [dsh-purge](https://github.com/ZiDuNet/dsh-purge) (original author HunYiSage). DSH adapter reference assets are from `dsh-redteam-model` by SeaOf0 and contributors (MIT; see `adapters/dsh/LICENSE`). See [NOTICE](NOTICE).

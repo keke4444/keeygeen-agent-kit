@@ -1,14 +1,15 @@
 /**
  * Executable external-agent adapters for the orchestration runtime.
  *
- * Learned from the DSH container:
- *   - DSH product subagents spawn Claude Code (`claude -p --output-format stream-json --verbose`)
- *     and Codex (`codex exec --skip-git-repo-check --sandbox ... -C cwd -o file`).
- *   - The three DSH native backends are KeeYGeeN (HTTP :8000 /api/chat),
- *     PentestGPT (CLI wrapper / HTTP :8085 runner) and PentestAgent (CLI run / HTTP :8085 runner).
+ * The portable layer teaches one orchestration method but respects that each
+ * host CLI exposes a different headless invocation:
+ *   - Claude Code: `claude -p --output-format stream-json --verbose`
+ *   - Codex CLI:   `codex exec --json --skip-git-repo-check --sandbox ... -C cwd -o file`
+ *   - OpenCode:    `opencode run --format json --auto`
+ *   - Hermes:      `hermes chat -q ... -Q` (or `hermes -z` for minimal one-shot)
  *
- * This module adds the same direct invocation seams for the portable orchestration board:
- *   claude | codex | opencode | hermes | keeygeen | pentestgpt | pentestagent
+ * Host-specific assets (for example DSH presets/plugins) stay in their adapter
+ * directory. No environment-specific third-party agents are bundled here.
  */
 import fs from 'node:fs';
 import os from 'node:os';
@@ -17,12 +18,6 @@ import { spawn as nodeSpawn } from 'node:child_process';
 
 const OUTPUT_CAP = 4 * 1024 * 1024;
 const STDERR_CAP = 1024 * 1024;
-const TERMINAL_TASK_STATES = new Set([
-  'completed', 'done', 'success', 'succeeded', 'finished', 'idle',
-  'failed', 'error', 'aborted', 'cancelled', 'canceled', 'stopped', 'rejected', 'expired',
-]);
-const BACKGROUND_CONVERSATION_STATES = new Set(['running', 'pending', 'queued', 'solving']);
-const FAILED_TASK_STATES = new Set(['failed', 'error', 'aborted', 'cancelled', 'canceled', 'stopped', 'rejected', 'expired']);
 
 export const EXTERNAL_EXECUTORS = Object.freeze({
   claude: {
@@ -46,21 +41,6 @@ export const EXTERNAL_EXECUTORS = Object.freeze({
     capabilities: { fresh: true, fork: false, resume: true, structured: false, stdinPrompt: false, worktree: true, sessionIdFromStderr: true, nativeDelegation: true },
     invocation: 'hermes chat -q <prompt> -Q [--resume <id>] [--worktree] [--yolo] (or hermes -z <prompt> for a minimal one-shot)',
   },
-  keeygeen: {
-    id: 'keeygeen', label: 'KeeYGeeN CTF Agent', kind: 'http', defaultBin: null, env: 'PURGE_KEEYGEEN_URL',
-    capabilities: { fresh: true, fork: false, resume: true, structured: false, http: true, nativeBackend: 'DSH container :8000' },
-    invocation: 'POST /api/chat {conversation_id,message,model_mode}; poll /api/conversations while background',
-  },
-  pentestgpt: {
-    id: 'pentestgpt', label: 'PentestGPT', kind: 'cli', defaultBin: 'pentestgpt', binEnv: 'PENTESTGPT_BIN', versionArgs: ['--help'],
-    capabilities: { fresh: true, fork: false, resume: true, structured: false, cli: true, httpRunner: true, nativeBackend: 'DSH container :8085 / CLI wrapper' },
-    invocation: 'pentestgpt --goal <prompt> --target <target> [--backend claude|codex] [--model ...] [--run-id ...] [--resume] (or HTTP runner :8085)',
-  },
-  pentestagent: {
-    id: 'pentestagent', label: 'PentestAgent', kind: 'cli', defaultBin: 'pentestagent', binEnv: 'PENTESTAGENT_BIN', versionArgs: ['--help'],
-    capabilities: { fresh: true, fork: false, resume: false, structured: false, cli: true, httpRunner: true, nativeBackend: 'DSH container :8085 / CLI wrapper' },
-    invocation: 'pentestagent run --target <target> [--model ...] [--max-loops N] <task> (or HTTP runner :8085)',
-  },
 });
 
 function envArgs(name) {
@@ -77,12 +57,6 @@ function resolveHomeBin(p) {
 
 function pushOption(args, flag, value) {
   if (value !== undefined && value !== null && value !== '') args.push(flag, String(value));
-}
-
-export function targetForTask(task, options = {}) {
-  const target = options.target || task.metadata?.target || task.metadata?.targets || process.env.PURGE_PENTEST_TARGET;
-  if (!target) throw Object.assign(new Error(`${task.executor} requires task.metadata.target (or options.target)`), { code: 'EXECUTOR_INPUT' });
-  return String(target);
 }
 
 /** Build the exact argv/stdin/env for one external executor. Exported for tests and audit. */
@@ -144,7 +118,7 @@ export function buildInvocation(executor, task, options = {}) {
     // `hermes -z` ignores --resume/--worktree (oneshot.py only receives model,
     // provider and toolsets). Use `hermes chat -q ... -Q`, which prints the
     // final response on stdout and `session_id: <id>` on stderr, when we need
-    // resume/worktree/session capture. Minimal one-shot remains available via oneshot:true.
+    // resume/worktree/session capture. Minimal one-shot remains available.
     if (!useContext && !options.worktree && !options.maxTurns && options.oneshot === true) {
       const args = [];
       pushOption(args, '-m', model);
@@ -163,52 +137,6 @@ export function buildInvocation(executor, task, options = {}) {
     return { kind: 'spawn', executor: id, bin, args, stdin: '', cwd, env: {}, parse: 'hermes-chat', trace: true };
   }
 
-  if (id === 'pentestgpt' || id === 'pentestagent') {
-    const target = targetForTask(task, options);
-    const useHttp = options.transport === 'http' || Boolean(options.baseURL);
-    if (useHttp) {
-      const httpPrompt = String(options.httpPrompt ?? task.metadata?.httpPrompt ?? prompt);
-      if ([...httpPrompt.trim()].length > 800) {
-        throw Object.assign(new Error(`${id} HTTP runner accepts at most 800 characters; set task.metadata.httpPrompt to a shorter operator prompt`), { code: 'EXECUTOR_INPUT' });
-      }
-      const baseURL = String(options.baseURL || process.env.PURGE_PENTEST_RUNNER_URL || 'http://127.0.0.1:8085').replace(/\/$/, '');
-      return {
-        kind: 'http', executor: id, mode: id, baseURL, target, prompt: httpPrompt,
-        timeoutMs: Number(options.timeoutMs) || 600000, parse: `${id}-http`,
-      };
-    }
-    if (id === 'pentestgpt') {
-      const args = ['--goal', prompt, '--target', target];
-      if (options.backend) pushOption(args, '--backend', options.backend);
-      pushOption(args, '--model', model);
-      if (options.effort) pushOption(args, '--effort', options.effort);
-      if (options.runId) pushOption(args, '--run-id', options.runId);
-      if (options.runsRoot) pushOption(args, '--runs-root', options.runsRoot);
-      if (options.workspaceRoot) pushOption(args, '--workspace-root', options.workspaceRoot);
-      if (options.maxDecisions) pushOption(args, '--max-decisions', options.maxDecisions);
-      if (options.resume) args.push('--resume');
-      args.push(...extra);
-      return { kind: 'spawn', executor: id, bin, args, stdin: '', cwd, env: {}, parse: 'text', trace: true };
-    }
-    const args = ['run', '--target', target];
-    pushOption(args, '--model', model);
-    if (options.playbook) pushOption(args, '--playbook', options.playbook);
-    if (options.maxLoops) pushOption(args, '--max-loops', options.maxLoops);
-    if (options.report) pushOption(args, '--report', options.report);
-    args.push(...extra, prompt);
-    return { kind: 'spawn', executor: id, bin, args, stdin: '', cwd, env: {}, parse: 'text', trace: true };
-  }
-
-  if (id === 'keeygeen') {
-    const baseURL = String(options.baseURL || process.env.PURGE_KEEYGEEN_URL || 'http://127.0.0.1:8000').replace(/\/$/, '');
-    return {
-      kind: 'http', executor: id,
-      baseURL,
-      conversationId: useContext || options.resume ? parentSessionId || task.sessionId || `purge-${task.id}` : `purge-${task.id}`,
-      prompt, model: model || 'auto', timeoutMs: Number(options.timeoutMs) || 600000,
-      parse: 'keeygeen-http',
-    };
-  }
   throw Object.assign(new Error(`External executor not implemented: ${id}`), { code: 'UNKNOWN_EXECUTOR' });
 }
 
@@ -324,22 +252,23 @@ function cleanup(tempDir) {
   try { fs.rmSync(tempDir, { recursive: true, force: true }); } catch { /* ignore */ }
 }
 
-/** Run a built invocation through the real or injected spawn/fetch seam. */
+/** Run a built invocation through the real or injected spawn seam. */
 export async function runInvocation(inv, options = {}) {
   const started = Date.now();
   const timeoutMs = Math.max(1000, Number(options.timeoutMs) || 600000);
   const signal = options.signal;
-  if (inv.kind === 'http') return await runHttpInvocation(inv, { ...options, timeoutMs, started });
+  if (inv.kind !== 'spawn') {
+    cleanup(inv.tempDir);
+    return { ok: false, executor: inv.executor, exitCode: null, error: `Unsupported invocation kind: ${inv.kind}`, durationMs: Date.now() - started };
+  }
 
   const spawnFn = options.spawn || nodeSpawn;
   const traceDir = options.traceDir || path.join(os.tmpdir(), 'purge-orchestrator-traces');
   let traceFile = '';
-  if (inv.executor !== 'pentestgpt' && inv.executor !== 'pentestagent') {
-    try {
-      fs.mkdirSync(traceDir, { recursive: true });
-      traceFile = path.join(traceDir, `${inv.executor}-${Date.now()}-${process.pid}-${Math.random().toString(36).slice(2, 8)}.ndjson`);
-    } catch { traceFile = ''; }
-  }
+  try {
+    fs.mkdirSync(traceDir, { recursive: true });
+    traceFile = path.join(traceDir, `${inv.executor}-${Date.now()}-${process.pid}-${Math.random().toString(36).slice(2, 8)}.ndjson`);
+  } catch { traceFile = ''; }
   const env = { ...process.env, ...(options.env || {}), ...(inv.env || {}) };
   return await new Promise((resolve) => {
     let child;
@@ -396,143 +325,6 @@ export async function runInvocation(inv, options = {}) {
   });
 }
 
-function abortableTimeout(signal, timeoutMs) {
-  const controller = new AbortController();
-  let timedOut = false;
-  const timer = setTimeout(() => { timedOut = true; controller.abort(new Error('timeout')); }, timeoutMs);
-  timer.unref?.();
-  const onAbort = () => controller.abort(signal?.reason || new Error('aborted'));
-  if (signal?.aborted) onAbort();
-  else signal?.addEventListener('abort', onAbort, { once: true });
-  return {
-    signal: controller.signal,
-    get timedOut() { return timedOut; },
-    cleanup() { clearTimeout(timer); signal?.removeEventListener('abort', onAbort); },
-  };
-}
-
-function wait(ms, signal) {
-  return new Promise((resolve) => {
-    if (signal?.aborted) { resolve(); return; }
-    const timer = setTimeout(done, ms);
-    function done() { clearTimeout(timer); signal?.removeEventListener('abort', done); resolve(); }
-    signal?.addEventListener('abort', done, { once: true });
-  });
-}
-
-function extractHttpTaskText(task) {
-  if (!task || typeof task !== 'object') return '';
-  for (const key of ['final', 'final_response', 'finalResponse', 'result', 'output', 'summary', 'text', 'report', 'message']) {
-    const value = task[key];
-    if (typeof value === 'string' && value.trim()) return value.trim();
-    if (value && typeof value === 'object') {
-      const inner = extractHttpTaskText(value);
-      if (inner) return inner;
-    }
-  }
-  return '';
-}
-
-async function runHttpInvocation(inv, options) {
-  const fetchImpl = options.fetch || globalThis.fetch;
-  const started = options.started || Date.now();
-  const to = abortableTimeout(options.signal, inv.timeoutMs);
-  const signal = to.signal;
-  try {
-    if (inv.executor === 'keeygeen') {
-      let data;
-      try {
-        const response = await fetchImpl(`${inv.baseURL}/api/chat`, {
-          method: 'POST',
-          headers: { 'content-type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
-          body: JSON.stringify({ conversation_id: inv.conversationId, message: inv.prompt, model_mode: inv.model || 'auto' }),
-          signal,
-        });
-        try { data = await response.json(); } catch { data = null; }
-        if (!response.ok || !data || data.ok === false) {
-          return { ok: false, executor: inv.executor, exitCode: null, error: `KeeYGeeN HTTP ${response.status}: ${data?.reply || data?.error || 'request failed'}`, durationMs: Date.now() - started };
-        }
-      } catch (e) {
-        return { ok: false, executor: inv.executor, exitCode: null, error: `KeeYGeeN request failed: ${e.message}`, durationMs: Date.now() - started };
-      }
-      const initialReply = typeof data.reply === 'string' ? data.reply.trim() : '';
-      const sessionId = data.conversation_id || inv.conversationId;
-      let latest = initialReply;
-      let conversation = null;
-      try {
-        const r = await fetchImpl(`${inv.baseURL}/api/conversations`, { signal });
-        if (r.ok) {
-          const rows = await r.json();
-          conversation = Array.isArray(rows) ? rows.find((x) => x.conversation_id === sessionId) || null : null;
-        }
-      } catch { /* conversation read is best-effort when reply already exists */ }
-      const isBackground = Boolean(conversation && BACKGROUND_CONVERSATION_STATES.has(conversation.status));
-      if (isBackground) {
-        while (!signal.aborted && Date.now() - started < inv.timeoutMs) {
-          try {
-            const r = await fetchImpl(`${inv.baseURL}/api/conversations`, { signal });
-            if (r.ok) {
-              const rows = await r.json();
-              conversation = Array.isArray(rows) ? rows.find((x) => x.conversation_id === sessionId) || null : conversation;
-              const text = conversation ? [...(conversation.messages || [])].reverse().find((m) => m.role === 'assistant' && typeof m.text === 'string')?.text?.trim() : '';
-              if (text) latest = text;
-              if (conversation && TERMINAL_TASK_STATES.has(conversation.status)) break;
-            }
-          } catch { /* retry until deadline */ }
-          await wait(options.pollMs || 1500, signal);
-        }
-        if (conversation && !TERMINAL_TASK_STATES.has(conversation.status) && !signal.aborted) {
-          return { ok: false, executor: inv.executor, exitCode: null, sessionId, error: `KeeYGeeN conversation did not finish within ${inv.timeoutMs}ms`, durationMs: Date.now() - started };
-        }
-      }
-      if (!latest) return { ok: false, executor: inv.executor, exitCode: null, sessionId, error: 'KeeYGeeN returned no final reply', durationMs: Date.now() - started };
-      return { ok: true, executor: inv.executor, exitCode: 0, text: latest, sessionId, durationMs: Date.now() - started };
-    }
-
-    if (inv.executor === 'pentestgpt' || inv.executor === 'pentestagent') {
-      let submitted;
-      try {
-        const response = await fetchImpl(`${inv.baseURL}/api/tasks`, {
-          method: 'POST',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ mode: inv.mode, target: inv.target, params: { prompt: inv.prompt } }),
-          signal,
-        });
-        try { submitted = await response.json(); } catch { submitted = null; }
-        if (!response.ok || !submitted || submitted.ok === false || !submitted.task?.id || submitted.task.mode !== inv.mode) {
-          return { ok: false, executor: inv.executor, exitCode: null, error: `${inv.executor} HTTP runner rejected the task (HTTP ${response.status})`, durationMs: Date.now() - started };
-        }
-      } catch (e) {
-        return { ok: false, executor: inv.executor, exitCode: null, error: `${inv.executor} HTTP runner request failed: ${e.message}`, durationMs: Date.now() - started };
-      }
-      const taskId = String(submitted.task.id);
-      let task = submitted.task;
-      while (!signal.aborted && Date.now() - started < inv.timeoutMs) {
-        const state = String(task?.status || '').toLowerCase();
-        if (TERMINAL_TASK_STATES.has(state)) {
-          const text = extractHttpTaskText(task);
-          if (FAILED_TASK_STATES.has(state)) {
-            return { ok: false, executor: inv.executor, exitCode: null, sessionId: taskId, error: `${inv.executor} task ${taskId} ended ${state}${text ? `: ${tail(text, 1000)}` : ''}`, durationMs: Date.now() - started };
-          }
-          return { ok: true, executor: inv.executor, exitCode: 0, sessionId: taskId, text: text || JSON.stringify(task, null, 2), durationMs: Date.now() - started };
-        }
-        await wait(options.pollMs || 1000, signal);
-        if (signal.aborted) break;
-        try {
-          const r = await fetchImpl(`${inv.baseURL}/api/tasks/${encodeURIComponent(taskId)}`, { signal });
-          if (!r.ok) continue;
-          const d = await r.json();
-          if (d?.task?.id === taskId) task = d.task;
-        } catch { /* retry until deadline */ }
-      }
-      return { ok: false, executor: inv.executor, exitCode: null, sessionId: taskId, error: signal.aborted ? `${inv.executor} HTTP runner request timed out or was aborted` : `${inv.executor} task ${taskId} did not finish within ${inv.timeoutMs}ms`, durationMs: Date.now() - started };
-    }
-    return { ok: false, executor: inv.executor, exitCode: null, error: `Unsupported HTTP executor: ${inv.executor}`, durationMs: Date.now() - started };
-  } finally {
-    to.cleanup();
-  }
-}
-
 export function findExecutableSync(bin, env = process.env) {
   if (!bin) return null;
   const candidates = [resolveHomeBin(bin)];
@@ -563,12 +355,7 @@ export function probeExecutors(env = process.env) {
     const bins = [override, spec.defaultBin, ...(spec.fallbackBins || [])].filter(Boolean);
     let found = null;
     for (const b of bins) { found = findExecutableSync(b, env); if (found) break; }
-    if (spec.kind === 'http') {
-      const baseURL = (spec.id === 'keeygeen' ? env.PURGE_KEEYGEEN_URL : env[spec.env]) || 'http://127.0.0.1:8000';
-      result[spec.id] = { id: spec.id, label: spec.label, kind: 'http', available: true, endpoint: baseURL, capabilities: spec.capabilities, invocation: spec.invocation };
-    } else {
-      result[spec.id] = { id: spec.id, label: spec.label, kind: 'cli', available: Boolean(found), bin: found || override || spec.defaultBin || null, capabilities: spec.capabilities, invocation: spec.invocation };
-    }
+    result[spec.id] = { id: spec.id, label: spec.label, kind: 'cli', available: Boolean(found), bin: found || override || spec.defaultBin || null, capabilities: spec.capabilities, invocation: spec.invocation };
   }
   return result;
 }

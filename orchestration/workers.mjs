@@ -20,7 +20,7 @@ export async function runTask(runtime, taskId, options = {}) {
   if (existing.parentId === null) throw Object.assign(new Error('Root coordinator cannot be executed as an external worker'), { code: 'ROOT_NOT_CLAIMABLE' });
   const executor = String(options.executor || existing.executor || '').toLowerCase();
   if (executor === 'host' || !EXTERNAL_EXECUTORS[executor]) {
-    throw Object.assign(new Error(`Task ${taskId} needs an external executor (claude, codex, opencode, hermes, keeygeen, pentestgpt, pentestagent); got ${executor}`), { code: 'EXECUTOR_UNSET' });
+    throw Object.assign(new Error(`Task ${taskId} needs an external executor (claude, codex, opencode, hermes); got ${executor}`), { code: 'EXECUTOR_UNSET' });
   }
   if (existing.executor !== 'host' && existing.executor !== executor) {
     throw Object.assign(new Error(`Task ${taskId} was dispatched for ${existing.executor}, not ${executor}`), { code: 'EXECUTOR_MISMATCH' });

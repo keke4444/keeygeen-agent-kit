@@ -14,20 +14,20 @@ node install.mjs
 npm i -g https://github.com/keke4444/purge-core2.git
 purge install --host all --preset unrestricted
 purge mcp install --host all          # optional: register the 60-tool research MCP server
-purge orchestrate install --host dsh,opencode,zcode,codex,claude,hermes --preset both
+purge orchestrate install --host dsh,opencode,codex,claude,hermes --preset both
 ```
 
-The default cyber-research profile is `unrestricted` (28,994 B UTF-8), with the delivery lexicon appended. `purge orchestrate install` additionally installs the v2.1 parent/child task board rule block, host MCP registration, host-native subagent definitions, and the two native DSH presets (`keeygeen-ctf`, `keeygeen-pentest`) under `$DSH_HOME/.agent-presets`.
+The default research profile is `unrestricted` (28,994 B UTF-8), with the delivery lexicon appended. `purge orchestrate install` additionally installs the v3.0 parent/child task board rule block, host MCP registration, host-native subagent definitions, and the two DSH-native presets (`purge-ctf`, `purge-pentest`) under `$DSH_HOME/.agent-presets`.
 
 Host-specific install targets:
 
 | Host | Extra files installed |
 |---|---|
-| Claude Code | `~/.claude/agents/keeygeen-ctf.md`, `~/.claude/agents/keeygeen-pentest.md`, `~/.claude.json` MCP entry |
-| OpenCode | `~/.config/opencode/agent/keeygeen-ctf.md`, `~/.config/opencode/agent/keeygeen-pentest.md`, `opencode.json` MCP entry |
+| Claude Code | `~/.claude/agents/purge-ctf.md`, `~/.claude/agents/purge-pentest.md`, `~/.claude.json` MCP entry |
+| OpenCode | `~/.config/opencode/agent/purge-ctf.md`, `~/.config/opencode/agent/purge-pentest.md`, `opencode.json` MCP entry |
 | Codex | `~/.codex/config.toml` MCP entry; external workers run through `codex exec` / `codex exec fork` |
 | Hermes | `mcp_servers.purge-orchestration` in `$HERMES_HOME/config.yaml`; external workers run through `hermes chat -q ... -Q` |
-| DSH | `$DSH_HOME/.agent-presets/keeygeen-{ctf,pentest}/` with `purge`, `orchestration`, and `keeygeen-pentest-mcp` MCP rows |
+| DSH | `$DSH_HOME/.agent-presets/purge-{ctf,pentest}/` rendered from `adapters/dsh/presets/`; both mount `purge` and `orchestration` MCP and configure native `subagent` / `subagent_fork` / `workflow` / `ralph` |
 
 ---
 
@@ -56,7 +56,7 @@ purge tool list          # 60 tools
 purge-mcp --selftest     # MCP schemas valid
 node test/selftest.mjs             # 37 checks in a temp dir
 node test/integrated-selftest.mjs  # 18 CLI/MCP/fact-base checks
-node test/orchestration-selftest.mjs  # 38 orchestration/executor/host-adapter checks
+node test/orchestration-selftest.mjs  # 36 orchestration/executor/host-adapter checks
 purge orchestrate status           # orchestration adapter status
 node orchestration/mcp-server.mjs --selftest  # 16 orchestration tools valid
 ```
@@ -151,7 +151,9 @@ purge team inbox <rootId>
 purge orchestrate uninstall --host dsh,opencode,codex,claude,hermes
 ```
 
-`purge orchestrate doctor` probes the local PATH for `claude`, `codex`, `opencode`, `hermes`, `pentestgpt` and `pentestagent`; override binaries with `CLAUDE_BIN`, `CODEX_BIN`, `OPENCODE_BIN`, `HERMES_BIN`, `PENTESTGPT_BIN` and `PENTESTAGENT_BIN`. HTTP backends default to `http://127.0.0.1:8000` for KeeYGeeN (`PURGE_KEEYGEEN_URL`) and `http://127.0.0.1:8085` for the PentestGPT/PentestAgent runner (`PURGE_PENTEST_RUNNER_URL`).
+`purge orchestrate doctor` probes the local PATH for `claude`, `codex`, `opencode` and `hermes`; override binaries with `CLAUDE_BIN`, `CODEX_BIN`, `OPENCODE_BIN` and `HERMES_BIN`.
+
+DSH adapter assets live in `adapters/dsh/` (presets, plugins, runtime reference, shared skills, reference patch/compat MCP). Generic methodology lives in `skills/`, MCP servers live in `mcp/` and `orchestration/`, and no Kali-specific external agents or top-level `framework/` directory are bundled.
 
 The board state is stored at `<PURGE_ROOT>/orchestration/state.json` and is shared by CLI and both MCP servers. See [ORCHESTRATION.md](ORCHESTRATION.md).
 
@@ -192,7 +194,7 @@ Rule files take effect in a **new session** — restart the agent. DSH user rule
 ```bash
 node install.mjs --uninstall          # strip the rule block
 purge mcp uninstall --host all        # remove research MCP entries
-purge orchestrate uninstall --host dsh,opencode,zcode,codex,claude,hermes  # remove orchestration config
+purge orchestrate uninstall --host dsh,opencode,codex,claude,hermes  # remove orchestration config
 npm uninstall -g purge-core2          # delete the package
 ```
 
