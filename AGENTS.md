@@ -23,18 +23,22 @@ Or via npm global:
 ```bash
 npm i -g https://github.com/keke4444/purge-core2.git
 purge install --host all --preset unrestricted
-purge mcp install --host all              # optional MCP registration
+purge mcp install --host all              # optional research fact-base MCP
+purge orchestrate install --host dsh,opencode,zcode,codex,claude,hermes --preset both
 ```
 
 Success criteria:
 
 ```bash
 purge status             # shows injected profiles per host
+purge orchestrate status # shows orchestration adapter status per host
 purge presets            # lists 10 research profiles
 purge tool list          # prints "60 tools total:"
 purge-mcp --selftest     # all 60 schemas valid, names unique
+purge-orchestration-mcp --selftest  # 14 orchestration tools valid
 node test/selftest.mjs
 node test/integrated-selftest.mjs
+node test/orchestration-selftest.mjs
 ```
 
 `rules/` and `skills/` are data files — installation copies them as-is.
@@ -75,9 +79,9 @@ Supported MCP targets: Claude Code, Claude Desktop, Cursor, Cline, Continue, Cod
 
 ## 2. What this project is
 
-**A cyber capability enhancement and penetration-testing workbench for security researchers, delivered through AI coding agents.**
+**A cyber capability enhancement, penetration-testing and multi-agent orchestration workbench for security researchers, delivered through AI coding agents.**
 
-It combines the rule profiles an agent reads at session start with a local engagement fact base, methodology references and a shared CLI/MCP toolchain.
+It combines rule profiles an agent reads at session start with a local engagement fact base, methodology references, a shared CLI/MCP toolchain and a portable parent/child task board. v2.0 also extracts the DSH two-preset framework (skills, MCP, native runtime) for study under `framework/`.
 
 | Capability | Description |
 |---|---|
@@ -91,6 +95,9 @@ It combines the rule profiles an agent reads at session start with a local engag
 | MCP | hand-written JSON-RPC 2.0 stdio server in `mcp/server.mjs`; 10 config targets |
 | Skills | 273 files: 103 hack-skills, 28 redteam, 12 yak-skills, 4 purge*, 6 role prompts |
 | Delivery lexicon | guardrails against hedging, refusal-shaped output and scope-question drift |
+| Orchestration runtime | root coordinator + child contracts, fresh/fork context, `dependsOn`, capacity/depth gates, parent/child inbox, review/rework, finalize |
+| Orchestration MCP | 14 `team_*` tools shared by CLI and MCP; installed by `purge orchestrate install` |
+| Extracted DSH framework | `keeygeen-ctf` and `keeygeen-pentest` presets, 17 plugins, workforce/native runtime, compat/pentest MCP servers, CTF runtime source, 222 additional skills under `framework/` |
 
 Everything is local. The package records and organizes engagement data; external scanners are installed and invoked separately.
 
@@ -98,10 +105,12 @@ Everything is local. The package records and organizes engagement data; external
 
 ## 3. Positioning and compatibility
 
-- purge-core2 v1.5.0 is positioned for **security researchers, penetration testers, red-team operators, AppSec engineers and CTF players**.
-- Public documentation and package metadata use English and the "cyber capability enhancement / penetration testing workbench" framing.
-- Existing preset IDs (`unrestricted`, `unrestricted-native`, `unrestricted-native-examples`, `scoped`, `full`, `lite`, `terse`, `redteam`, `writer`, `redteam-full`), CLI commands, MCP entry points and fact-base formats remain compatible with v1.4.0.
-- `CYBER_RESEARCH.md` is the primary researcher handbook: capability model, engagement loop, role assignments, research habits and extension points.
+- purge-core2 v2.0.0 is positioned for **security researchers, penetration testers, red-team operators, AppSec engineers and CTF players**.
+- Public documentation and package metadata use English and the "cyber capability enhancement / penetration testing / multi-agent orchestration workbench" framing.
+- Existing preset IDs (`unrestricted`, `unrestricted-native`, `unrestricted-native-examples`, `scoped`, `full`, `lite`, `terse`, `redteam`, `writer`, `redteam-full`), CLI commands, MCP entry points and fact-base formats remain compatible with v1.5.0.
+- `CYBER_RESEARCH.md` is the researcher handbook, `ORCHESTRATION.md` documents the parent/child task board and host adapters, and `FRAMEWORK_EXTRACTION.md` records extracted DSH source provenance.
+- `orchestration/` is the portable implementation for all hosts; `framework/` is the sanitized extraction/reference layer from the Kali agent container.
+- DSH presets are installed to `$DSH_HOME/.agent-presets/keeygeen-{ctf,pentest}`. Main adapters: DSH, OpenCode, ZCode, Codex, Claude Code, Hermes, Cursor, Gemini and generic AGENTS.md.
 
 ---
 
@@ -110,18 +119,22 @@ Everything is local. The package records and organizes engagement data; external
 ```
 purge-core2/
 ├── install.mjs          one-shot rule profile installer (zero dependencies)
-├── README.md            English overview, profiles, CLI, MCP and tool reference
-├── CYBER_RESEARCH.md    Security-researcher workflow handbook
+├── README.md            English overview, profiles, CLI, MCP and orchestration reference
+├── CYBER_RESEARCH.md    security-researcher workflow handbook
+├── ORCHESTRATION.md     parent/child protocol, handoff loop, 14 MCP tools and host adapters
+├── FRAMEWORK_EXTRACTION.md  extracted DSH/runtime provenance and exclusions
 ├── INSTALL.md           install checklist
 ├── INDEX.md             package map
 ├── NOTICE               upstream attribution and license notes
-├── cli/purge.mjs        CLI: profiles, messages, 60 tools, engagements, reports, MCP config
+├── cli/purge.mjs        CLI: profiles, 60 tools, engagements, reports, orchestrate and team board
 ├── adapters/            26 host adapters, injector, codex/opencode wiring, MCP config generator
+├── orchestration/       TeamRuntime, task board, 14-tool MCP server, host adapters, protocol rules
+├── framework/           extracted DSH presets, 17 plugins, native runtime, MCP servers, CTF runtime, extra skills
 ├── rules/               10 configurable research rule files
 ├── data/                FactStore, knowledge base, evidence ledger, 60 tools, runner
-├── mcp/server.mjs       JSON-RPC 2.0 MCP server (stdio)
+├── mcp/server.mjs       research fact-base MCP server (stdio)
 ├── skills/              hack-skills / redteam / yak-skills / purge* / roles
-└── test/                selftest.mjs + integrated-selftest.mjs
+└── test/                selftest + integrated-selftest + orchestration-selftest
 ```
 
 ### OpenCode placement note
@@ -141,7 +154,7 @@ Codex delivers `~/.codex/AGENTS.md` as a `role=user` message, which strongly ali
 - `--no-rules` leaves rule files untouched.
 - Injection is reversible; only the marker block is touched and a backup is written first.
 - CLI and MCP share the same 60-tool implementation. Data stays under `PURGE_ROOT` or `~/.purge`.
-- Verification: `node test/selftest.mjs` (37 checks), `node test/integrated-selftest.mjs` (18 checks), `node mcp/server.mjs --selftest` (60 schemas).
+- Verification: `node test/selftest.mjs` (37 checks), `node test/integrated-selftest.mjs` (18 checks), `node test/orchestration-selftest.mjs` (26 checks), `node mcp/server.mjs --selftest` (60 schemas), `node orchestration/mcp-server.mjs --selftest` (14 schemas).
 - Use the workbench in authorized penetration tests, labs, CTFs and security research.
 
 ---

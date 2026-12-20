@@ -1,0 +1,6 @@
+# Local CPU RAG sidecar. Matches the installed Agent dependency ranges.
+sentence-transformers==6.2.0
+transformers==5.22.1
+huggingface-hub==1.33.0
+tokenizers==0.23.3
+torch==2.15.0+cpu

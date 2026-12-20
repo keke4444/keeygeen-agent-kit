@@ -1,0 +1,5 @@
+- insert:
+    - id: keeygeen-local-agent-control
+      name: '@keeygeen/dsh-local-agent-control/host-mcp'
+    - id: keeygeen-local-agent-ui
+      name: '@keeygeen/dsh-local-agent-control'

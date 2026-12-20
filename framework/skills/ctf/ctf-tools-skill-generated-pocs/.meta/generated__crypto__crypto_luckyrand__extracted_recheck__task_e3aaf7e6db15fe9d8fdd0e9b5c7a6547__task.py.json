@@ -1,0 +1,24 @@
+{
+  "id": "generated/crypto/crypto_luckyrand__extracted_recheck__task_e3aaf7e6db15fe9d8fdd0e9b5c7a6547__task.py",
+  "rel_path": "generated/crypto/crypto_luckyrand__extracted_recheck__task_e3aaf7e6db15fe9d8fdd0e9b5c7a6547__task.py",
+  "tier": "generated",
+  "category": "crypto",
+  "tags": [
+    "ctf",
+    "archive",
+    "crypto_luckyrand"
+  ],
+  "pinned": false,
+  "risk": "low",
+  "source": "archive_export",
+  "use_count": 0,
+  "success_count": 0,
+  "fail_count": 0,
+  "last_used_at": null,
+  "last_result": null,
+  "last_copied_to": null,
+  "last_use_note": "",
+  "notes": "????? LuckyRand ?????????????????????\n已自动脱敏实例 URL/IP、路径、flag、cookie/token/password；复用前请检查配置区参数。",
+  "created_at": "2026-07-05T19:16:47+08:00",
+  "updated_at": "2026-07-05T19:16:47+08:00"
+}

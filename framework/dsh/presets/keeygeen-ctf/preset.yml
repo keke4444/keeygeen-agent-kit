@@ -1,0 +1,4 @@
+id: keeygeen-ctf
+name: 【KeeYGeeN】KeeYGeeN CTF Agent
+description: CTF 解题专用 Agent：题目识别、假设驱动、工具链执行、证据可追溯、Flag 独立验证、Write-up 生成。不追求"看起来在做"，只追求"拿到 flag 或明确知道为什么拿不到"。
+order: 100

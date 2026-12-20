@@ -4,9 +4,14 @@
 
 > **Cyber Capability Enhancement & Penetration Testing Workbench for Security Researchers**
 >
-> A local-first toolkit that brings structured security methodology, configurable research rule profiles, a 60-tool engagement fact base, 147 methodology references and an MCP server into the AI coding agents security researchers already use.
+> A local-first toolkit that brings structured security methodology, configurable research rule profiles, a portable **parent/child multi-agent orchestration runtime**, extracted DSH presets, a 60-tool engagement fact base, 147+ methodology references and MCP servers into the AI coding agents security researchers already use.
 
-Version **1.5.0** keeps the complete v1.4 engine and toolchain, and repositions the project around cyber capability enhancement, penetration testing and security research workflows. Existing preset IDs, CLI commands, MCP entry points and data formats remain compatible.
+Version **2.0.0** adds the multi-agent orchestration layer and extracted DSH framework while keeping all v1.5 rule IDs, CLI commands, fact-base formats and MCP endpoints compatible:
+
+- **Portable team board** — root coordinator, task contracts, fresh/fork workers, `dependsOn`, capacity/depth limits, parent inbox, child inbox, review/rework and finalize gates.
+- **Cross-host orchestration MCP** — 14 `team_*` tools available to Claude Code, Codex, OpenCode, DSH, Cursor, Gemini and any MCP host; CLI fallback works everywhere including ZCode and Hermes.
+- **Extracted DSH presets** — `keeygeen-ctf` and `keeygeen-pentest` rendered into `$DSH_HOME/.agent-presets` with native `subagent` / `subagent_fork` / `workflow` / `ralph` coordination.
+- **Reference framework extraction** — DSH plugins, native runtime, MCP servers, CTF runtime source and additional methodology under `framework/`, sanitized of secrets and user data.
 
 Built for security researchers, penetration testers, red-team operators, AppSec engineers, CTF players and blue-team analysts working in authorized labs, assessments, engagements and research environments.
 
@@ -21,6 +26,7 @@ Built for security researchers, penetration testers, red-team operators, AppSec 
 | A durable engagement memory | Local JSON fact base for assets, findings, credentials, footholds, evidence, attack steps and reports |
 | Fast access to methodology | 147 security methodology documents covering web, cloud, AD, mobile, binary, network and AI/ML security |
 | One toolchain across agents | Shared 60-tool implementation exposed through both CLI and MCP |
+| Parallel research without lost handoffs | Parent/child task board with inbox events, dependency gates, review/rework and verified result envelopes |
 | Low-friction installation | Zero dependencies, Node ≥ 18, reversible rule injection with backups |
 
 The toolkit records and organizes research work; it does not replace external scanners or execute attacks by itself. Use the rule profiles and methodology library only in environments where you are responsible for the testing or research activity.
@@ -59,14 +65,16 @@ node install.mjs --uninstall                    # strip the injected block
 npm i -g https://github.com/keke4444/purge-core2.git
 purge install --host all                # inject the research rule profile
 purge mcp install --host all            # optional: register the 60-tool MCP server
+purge orchestrate install --host dsh,opencode,zcode,codex,claude,hermes --preset both
 ```
 
-Two commands are installed:
+Commands installed with the package:
 
 | Command | Purpose |
 |---|---|
-| `purge` | CLI for rule profiles, messages, 60 tools, engagements, reports and MCP configuration |
-| `purge-mcp` | MCP server over stdio (`node mcp/server.mjs`) |
+| `purge` | CLI for rule profiles, 60 tools, engagements, reports, `orchestrate` adapter install and `team` task board |
+| `purge-mcp` | Research fact-base MCP server over stdio (`node mcp/server.mjs`) |
+| `purge-orchestration-mcp` | Multi-agent orchestration MCP server over stdio (`node orchestration/mcp-server.mjs`) |
 
 Upgrade an existing install with `npm i -g`.
 
@@ -77,8 +85,11 @@ purge status                    # per-agent rule profile status
 purge prompt --preset unrestricted | wc -c
 purge tool list                 # "60 tools total:"
 purge-mcp --selftest            # all 60 schemas valid, names unique
+purge-orchestration-mcp --selftest  # 14 orchestration tools valid
+purge orchestrate status        # host adapter integration status
 node test/selftest.mjs          # 37 rule and injector checks
 node test/integrated-selftest.mjs  # 18 merged CLI/MCP/fact-base/skills checks
+node test/orchestration-selftest.mjs  # 26 orchestration, adapter and handoff checks
 ```
 
 For agents and automated environment setup, the install commands are deterministic and non-interactive.
@@ -94,11 +105,40 @@ For agents and automated environment setup, the install commands are determinist
 | Agent adapters | 26 | DSH, Claude Code, Codex, Cursor, Gemini CLI, Qwen Code, Cline, Aider, Continue, WorkBuddy, ZCode, OpenCode, Hermes, Trae, GitHub Copilot, Windsurf, Kiro, Junie, Amp, Goose, Zed, Crush, Factory Droid, Roo Code, Kilo Code and generic AGENTS.md |
 | Engagement tools | 60 | One implementation shared by CLI and MCP, organized into 10 domains |
 | Security roles | 6 | Lead planner plus recon, assess, vuln-scan, exploit and internal operators |
-| Methodology library | 147 docs / 273 files | 103 hack-skills playbooks, 28 red-team workflows, 12 Yaklang skills, 4 purge process skills and 6 role prompts |
+| Methodology library | 147 core docs / 273 files + extracted additions | 103 hack-skills playbooks, 28 red-team workflows, 12 Yaklang skills, 4 purge process skills and 6 role prompts; `framework/skills/` adds 150 unique DSH red-team skills, 37 CTF skills, 31 pentest skills and 4 shared skills |
+| Multi-agent orchestration | 14 MCP tools / 6 primary host adapters | Root coordinator + child tasks, parent/child inbox, dependencies, capacity/depth gates, review/rework, finalize |
+| Extracted DSH framework | 2 native presets / 17 plugins / runtime reference | `keeygeen-ctf`, `keeygeen-pentest`, workforce/runtime sources, MCP servers and CTF runtime source under `framework/` |
 | MCP configuration targets | 10 | Claude Code, Claude Desktop, Cursor, Cline, Continue, Codex, Gemini CLI, OpenCode, Trae and CodeBuddy |
 | Fact-base storage | Local JSON | Assets, findings, footholds, evidence, chain steps, knowledge base and reports under `~/.purge/` |
 
-Detailed research workflows and use cases are in [CYBER_RESEARCH.md](CYBER_RESEARCH.md).
+Detailed research workflows and use cases are in [CYBER_RESEARCH.md](CYBER_RESEARCH.md). Multi-agent coordination is documented in [ORCHESTRATION.md](ORCHESTRATION.md), and extracted source provenance is documented in [FRAMEWORK_EXTRACTION.md](FRAMEWORK_EXTRACTION.md).
+
+---
+
+## Multi-agent orchestration (v2.0)
+
+```bash
+purge orchestrate install --host dsh,opencode,zcode,codex,claude,hermes --preset both
+purge team open "Assess the lab web application" --preset pentest --adapter dsh
+purge team dispatch <rootId> --file assignments.json
+purge team inbox <rootId>
+purge team review <taskId> --reviewer <rootId> --disposition accept --note "evidence checked"
+purge team finalize <rootId> --file summary.json
+```
+
+| Handoff stage | MCP tool | Outcome |
+|---|---|---|
+| Open coordinator | `team_open` | Team + root coordinator task |
+| Dispatch child contracts | `team_dispatch` | Queued tasks with acceptance, `dependsOn`, fresh/fork context |
+| Worker pull/claim | `team_claim` | Running task with full prompt + evidence contract |
+| Progress | `team_heartbeat` | Liveness and progress note |
+| Child returns result | `team_complete` | `awaiting_review` + `task.result` event in parent inbox |
+| Parent receives | `team_inbox` | Bounded result envelope, cursor for incremental polling |
+| Parent ↔ child messages | `team_send` / `team_inbox` | `message` events restricted to ancestors/descendants |
+| Parent reviews | `team_review` | `verified_success` / `verified_negative` / `accepted` / `needs_rework` |
+| Close coordinator | `team_finalize` | Gated final report; blocks on unresolved tasks |
+
+DSH additionally receives the two native extracted presets and uses its native `subagent` / `subagent_fork` / `workflow` / `ralph` tools. OpenCode, Codex and Claude Code receive MCP registration and rule blocks. ZCode and Hermes receive rule blocks plus an MCP snippet and the shared CLI bridge, so the same parent/child board works across hosts. See [ORCHESTRATION.md](ORCHESTRATION.md) for the full protocol and host matrix.
 
 ---
 
@@ -262,17 +302,21 @@ See [CYBER_RESEARCH.md](CYBER_RESEARCH.md) for the full researcher handbook. Cor
 purge-core2/
 ├── README.md              English overview and reference
 ├── CYBER_RESEARCH.md      Security-researcher workflow handbook
+├── ORCHESTRATION.md       Parent/child multi-agent orchestration and host adapters
+├── FRAMEWORK_EXTRACTION.md Extracted DSH/agent runtime provenance and exclusions
 ├── INSTALL.md             Installation and troubleshooting checklist
 ├── INDEX.md               Package map
 ├── NOTICE                 Upstream attribution and license notes
 ├── install.mjs            One-shot rule profile installer
-├── cli/purge.mjs          CLI entry point
+├── cli/purge.mjs          CLI: profiles, tools, 60-tool fact base, orchestrate and team commands
 ├── adapters/              Agent adapters, injector, Codex/OpenCode and MCP config wiring
+├── orchestration/         Portable task board runtime, 14-tool MCP server, host adapters, rules
+├── framework/             Extracted DSH presets, plugins, native runtime, MCP servers, CTF runtime, extra skills
 ├── rules/                 10 configurable research rule files
 ├── data/                  Fact base, knowledge base, evidence ledger, 60 tools, runner
-├── mcp/server.mjs         MCP server over stdio
-├── skills/                Methodology library and role prompts
-└── test/                  Rule, injector and integrated regression suites
+├── mcp/server.mjs         Research fact-base MCP server over stdio
+├── skills/                Core methodology library and role prompts
+└── test/                  Rule, injector, integrated and orchestration regression suites
 ```
 
 ---
@@ -280,14 +324,17 @@ purge-core2/
 ## Verification
 
 ```bash
-node test/selftest.mjs              # 37 rule and injector checks
-node test/integrated-selftest.mjs   # 18 CLI, MCP, fact-base and skill checks
-node mcp/server.mjs --selftest      # 60 schemas valid, names unique
-purge status                         # per-agent injection status
+node test/selftest.mjs                 # 37 rule and injector checks
+node test/integrated-selftest.mjs      # 18 CLI, MCP, fact-base and skill checks
+node test/orchestration-selftest.mjs   # 26 orchestration, adapter and handoff checks
+node mcp/server.mjs --selftest         # 60 schemas valid, names unique
+node orchestration/mcp-server.mjs --selftest  # 14 orchestration tools valid
+purge status                            # per-agent rule profile status
+purge orchestrate status                # per-agent orchestration adapter status
 ```
 
 ---
 
 ## License and attribution
 
-Apache-2.0. Rule text and fact-base/tool semantics are adapted from [dsh-purge](https://github.com/ZiDuNet/dsh-purge) (original author HunYiSage). `skills/hack-skills` and `skills/yak-skills` retain their MIT licenses. See [NOTICE](NOTICE) and [LICENSE](LICENSE).
+Apache-2.0. Rule text and fact-base/tool semantics are adapted from [dsh-purge](https://github.com/ZiDuNet/dsh-purge) (original author HunYiSage). `skills/hack-skills` and `skills/yak-skills` retain their MIT licenses. Extracted DSH red-team plugins are from `dsh-redteam-model` (SeaOf0 and contributors, MIT); see `framework/dsh/LICENSE`. See [NOTICE](NOTICE) and [LICENSE](LICENSE).

@@ -1,0 +1,6 @@
+interface:
+  display_name: "指纹提取与批量验证"
+  short_description: "精确指纹提取、同类资产扩展、批量验证与 grouped finding。"
+  default_prompt: "使用 $fingerprint-batch-validation 把当前已验证的问题扩展到同类资产。"
+policy:
+  allow_implicit_invocation: true

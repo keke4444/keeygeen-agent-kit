@@ -1,0 +1,6 @@
+interface:
+  display_name: "AI 代理与自动化挖洞工作流"
+  short_description: "AI 代理、skills、MCP、hooks、settings 与自动化挖洞工作流。"
+  default_prompt: "使用 $ai-agent-security-automation 设计当前流程的本地 AI 自动化方案。"
+policy:
+  allow_implicit_invocation: true

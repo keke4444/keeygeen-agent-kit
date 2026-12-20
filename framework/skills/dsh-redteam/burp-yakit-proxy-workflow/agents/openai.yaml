@@ -1,0 +1,6 @@
+interface:
+  display_name: "Burp 与 Yakit 抓包流程"
+  short_description: "Burp、Yakit、全局代理、上游代理、静态资源与批量验证流程。"
+  default_prompt: "使用 $burp-yakit-proxy-workflow 搭建或排查当前目标的抓包与重放流程。"
+policy:
+  allow_implicit_invocation: true

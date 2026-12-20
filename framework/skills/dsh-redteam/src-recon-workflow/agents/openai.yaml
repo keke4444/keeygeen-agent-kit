@@ -1,0 +1,6 @@
+interface:
+  display_name: "SRC 信息收集路线"
+  short_description: "SRC 信息收集、范围判断、资产扩展与优先级排序。"
+  default_prompt: "使用 $src-recon-workflow 梳理当前授权目标的 SRC 信息收集路线。"
+policy:
+  allow_implicit_invocation: true

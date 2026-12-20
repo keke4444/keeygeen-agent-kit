@@ -1,0 +1,6 @@
+interface:
+  display_name: "Vue 路由守卫与源码泄露测试"
+  short_description: "Vue 路由守卫、本地权限篡改、路由拼接与源码泄露测试。"
+  default_prompt: "使用 $vue-route-source-leak-testing 分析当前 Vue 站点的路由守卫与源码泄露问题。"
+policy:
+  allow_implicit_invocation: true

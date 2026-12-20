@@ -1,0 +1,6 @@
+interface:
+  display_name: "高危入口链路测试"
+  short_description: "高危入口链路：OA、CMS、框架、中间件、上传、XXE、SSRF、数据库与命令执行。"
+  default_prompt: "使用 $high-risk-entry-chain-testing 梳理当前目标的高危入口链路。"
+policy:
+  allow_implicit_invocation: true

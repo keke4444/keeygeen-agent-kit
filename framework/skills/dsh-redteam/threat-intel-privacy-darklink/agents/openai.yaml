@@ -1,0 +1,6 @@
+interface:
+  display_name: "威胁情报、隐私合规与暗链"
+  short_description: "威胁情报、暗链、疑似被黑、隐私合规与泄露情报整理。"
+  default_prompt: "使用 $threat-intel-privacy-darklink 整理当前目标的威胁情报、暗链或隐私合规线索。"
+policy:
+  allow_implicit_invocation: true

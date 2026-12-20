@@ -1,0 +1,6 @@
+interface:
+  display_name: "脆弱资产与接管测试"
+  short_description: "弱资产、默认口令、老后台、第三方服务接管与脆弱入口测试。"
+  default_prompt: "使用 $weak-asset-takeover-testing 排查当前目标的脆弱资产与接管面。"
+policy:
+  allow_implicit_invocation: true

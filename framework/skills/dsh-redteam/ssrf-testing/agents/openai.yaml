@@ -1,0 +1,6 @@
+interface:
+  display_name: "SSRF 测试"
+  short_description: "SSRF、回调验证、PDF 渲染、文件导入、元数据与内网访问测试。"
+  default_prompt: "使用 $ssrf-testing 测试当前目标的 SSRF 面。"
+policy:
+  allow_implicit_invocation: true

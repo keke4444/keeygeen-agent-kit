@@ -28,6 +28,11 @@ import {
   setSystemLayer, unsetSystemLayer, inspectSystemLayer, agentsFile as codexAgentsFile,
 } from '../adapters/codex.mjs';
 import { ToolRunner, TOOLS, ROLES, toolsByDomain, rolePrompt } from '../data/runner.mjs';
+import { TeamRuntime } from '../orchestration/runtime.mjs';
+import {
+  installOrchestration, uninstallOrchestration, orchestrationStatus, HOST_ADAPTERS,
+} from '../orchestration/adapters.mjs';
+import { PROTOCOL_VERSION as ORCH_PROTOCOL_VERSION, PRESETS as ORCH_PRESETS } from '../orchestration/protocol.mjs';
 import {
   MCP_TARGETS, listMcpTargets, installMcp, uninstallMcp, inspectMcp, snippetFor,
 } from '../adapters/mcp-config.mjs';
@@ -623,6 +628,184 @@ async function cmdMcp() {
   if (sub === 'install' || sub === 'uninstall') log('\nTakes effect after restarting the corresponding agent.');
 }
 
+// ─────────────────────────────────────────────── orchestration adapter install
+function readJsonPayload(required = true) {
+  let raw = null;
+  if (argv.file) raw = fs.readFileSync(path.resolve(String(argv.file)), 'utf8');
+  else if (argv.json) raw = String(argv.json);
+  if (raw === null) {
+    if (required) fail('Provide --file <json> or --json <json>');
+    return {};
+  }
+  try { return JSON.parse(raw); }
+  catch (e) { fail(`Invalid JSON payload: ${e.message}`); }
+}
+
+function cmdOrchestrate() {
+  const sub = argv._[1] || 'status';
+  const hosts = argv.host || argv.hosts || 'dsh,opencode,zcode,codex,claude,hermes';
+  const common = {
+    hosts, preset: argv.preset || 'both', scope: argv.scope || 'user', dir: argv.dir,
+    purgeData: dataRoot(), nodeBin: argv['node-bin'], dshHome: argv['dsh-home'], backup: argv['no-backup'] !== true,
+    removePresets: argv['keep-presets'] !== true,
+  };
+  if (sub === 'adapters') {
+    log(`Orchestration protocol v${ORCH_PROTOCOL_VERSION} — host adapters:`);
+    for (const a of Object.values(HOST_ADAPTERS)) {
+      log(`  ${a.id.padEnd(10)} ${a.label.padEnd(16)} transport=${a.transport}`);
+      log(`             native: ${a.nativeSubagents.join(', ')}`);
+    }
+    return;
+  }
+  if (sub === 'install') {
+    const r = installOrchestration(common);
+    for (const h of r.results) {
+      ok(`${h.label}: rule ${h.ruleAction} ${h.ruleFile}`);
+      if (h.mcp?.mode === 'mcp') ok(`${h.label}: MCP ${h.mcp.action} ${h.mcp.file}`);
+      else if (h.mcp?.mode === 'native-preset') ok(`${h.label}: ${h.dshPresets.length} native preset(s) installed`);
+      else ok(`${h.label}: ${h.mcp.mode} (${h.mcp.snippet || 'CLI'})`);
+    }
+    log(`\nManifest: ${r.manifestFile}`);
+    log(`Board root: ${r.orchestrationRoot}`);
+    return;
+  }
+  if (sub === 'uninstall') {
+    const r = uninstallOrchestration(common);
+    for (const h of r) log(`  ${h.host}: rule ${h.rule.action}${h.mcp?.action ? `, mcp ${h.mcp.action}` : ''}`);
+    return;
+  }
+  if (sub === 'status') {
+    const s = orchestrationStatus({ purgeData: dataRoot(), dir: argv.dir, dshHome: argv['dsh-home'] });
+    log(`Orchestration board: ${s.orchestrationRoot}`);
+    for (const h of Object.values(s.hosts)) {
+      const marks = `${h.ruleInstalled ? 'rules✓' : 'rules·'}${h.mcp ? ` ${h.mcp.installed || h.mcp.present?.length || h.mcp.present ? 'mcp✓' : 'mcp·'}` : ''}`;
+      log(`  ${h.installed ? '✓' : '·'} ${h.id.padEnd(10)} ${h.label.padEnd(16)} ${marks}`);
+      if (h.ruleFile) log(`      ${h.ruleFile}`);
+    }
+    return;
+  }
+  fail('Usage: orchestrate adapters|install|status|uninstall [--host dsh,opencode,zcode,codex,claude,hermes] [--preset ctf|pentest|both|general]');
+}
+
+// ─────────────────────────────────────────────── portable multi-agent team board
+function cmdTeam() {
+  const sub = argv._[1] || 'help';
+  const runtime = new TeamRuntime({ root: argv['orch-root'] || path.join(dataRoot(), 'orchestration') });
+  const kvEvidence = (value) => value
+    ? String(value).split('||').map((s) => s.trim()).filter(Boolean)
+    : [];
+
+  if (sub === 'open') {
+    const objective = argv._.slice(2).join(' ').trim();
+    if (!objective) fail('Usage: team open <objective> [--preset ctf|pentest|both|general] [--adapter <host>] [--name name] [--max-concurrent 4] [--max-depth 3]');
+    const r = runtime.openTeam({
+      objective, name: argv.name, preset: argv.preset || 'general', adapter: argv.adapter || 'generic',
+      maxConcurrent: argv['max-concurrent'], maxDepth: argv['max-depth'],
+    });
+    log(JSON.stringify({ teamId: r.team.id, rootId: r.root.id, preset: r.team.preset, maxConcurrent: r.team.maxConcurrent, maxDepth: r.team.maxDepth }, null, 2));
+    return;
+  }
+  if (sub === 'list') {
+    log(JSON.stringify(runtime.listTeams(), null, 2));
+    return;
+  }
+  if (sub === 'status') {
+    const id = argv._[2];
+    if (!id) { log(JSON.stringify(runtime.listTeams(), null, 2)); return; }
+    log(JSON.stringify(runtime.status(id), null, 2));
+    return;
+  }
+  if (sub === 'dispatch') {
+    const parentId = argv._[2];
+    if (!parentId) fail('Usage: team dispatch <parentId> --file assignments.json [--objective text] [--request-id id]');
+    const payload = readJsonPayload();
+    const input = Array.isArray(payload) ? { assignments: payload } : payload;
+    if (argv.objective && !input.objective) input.objective = argv.objective;
+    if (argv['request-id'] && !input.requestId) input.requestId = argv['request-id'];
+    log(JSON.stringify(runtime.dispatch(parentId, input), null, 2));
+    return;
+  }
+  if (sub === 'next') {
+    log(JSON.stringify(runtime.nextWork({ executor: argv.executor, limit: argv.limit }), null, 2));
+    return;
+  }
+  if (sub === 'claim') {
+    const workerId = argv._[2] || argv.worker;
+    if (!workerId) fail('Usage: team claim <workerId> [--task taskId] [--executor name]');
+    const task = runtime.claim(workerId, { taskId: argv.task || argv._[3], executor: argv.executor });
+    if (!task) { log(JSON.stringify({ task: null, note: 'No dependency-ready queued task is available' }, null, 2)); return; }
+    log(JSON.stringify(task, null, 2));
+    return;
+  }
+  if (sub === 'heartbeat') {
+    const taskId = argv._[2];
+    if (!taskId) fail('Usage: team heartbeat <taskId> [--worker id] [--note text]');
+    log(JSON.stringify(runtime.heartbeat(taskId, { workerId: argv.worker, note: argv.note }), null, 2));
+    return;
+  }
+  if (sub === 'complete') {
+    const taskId = argv._[2];
+    if (!taskId) fail('Usage: team complete <taskId> --file result.json');
+    const payload = readJsonPayload();
+    if (argv.worker && !payload.workerId) payload.workerId = argv.worker;
+    if (argv.summary && !payload.summary) payload.summary = argv.summary;
+    if (argv.evidence && !payload.evidence) payload.evidence = kvEvidence(argv.evidence);
+    if (argv.artifact) payload.artifacts = [...(payload.artifacts || []), ...String(argv.artifact).split('||').filter(Boolean)];
+    log(JSON.stringify(runtime.complete(taskId, payload), null, 2));
+    return;
+  }
+  if (sub === 'fail') {
+    const taskId = argv._[2];
+    if (!taskId) fail('Usage: team fail <taskId> --error "reason" [--recoverable]');
+    const payload = argv.file || argv.json ? readJsonPayload() : {};
+    if (argv.error) payload.error = argv.error;
+    if (argv.worker) payload.workerId = argv.worker;
+    if (argv.recoverable) payload.recoverable = true;
+    log(JSON.stringify(runtime.fail(taskId, payload), null, 2));
+    return;
+  }
+  if (sub === 'inbox') {
+    const ownerId = argv._[2];
+    if (!ownerId) fail('Usage: team inbox <rootId|taskId> [--since N] [--unread-only] [--no-mark-read]');
+    log(JSON.stringify(runtime.inbox(ownerId, {
+      since: argv.since, unreadOnly: argv['unread-only'] === true, markRead: argv['no-mark-read'] !== true,
+    }), null, 2));
+    return;
+  }
+  if (sub === 'send') {
+    const fromId = argv._[2], toId = argv._[3];
+    const message = argv.message || argv._.slice(4).join(' ');
+    if (!fromId || !toId || !message) fail('Usage: team send <fromId> <toId> <message>');
+    log(JSON.stringify(runtime.send(fromId, toId, message, { kind: argv.kind }), null, 2));
+    return;
+  }
+  if (sub === 'review') {
+    const taskId = argv._[2];
+    if (!taskId) fail('Usage: team review <taskId> --reviewer <parentId> --disposition accept|rework [--note text]');
+    const payload = { reviewerId: argv.reviewer || argv['reviewer-id'], disposition: argv.disposition, note: argv.note, evidence: kvEvidence(argv.evidence) };
+    if (argv.file || argv.json) Object.assign(payload, readJsonPayload(), payload);
+    log(JSON.stringify(runtime.review(taskId, payload), null, 2));
+    return;
+  }
+  if (sub === 'cancel') {
+    const taskId = argv._[2];
+    if (!taskId) fail('Usage: team cancel <taskId> [--by <parentId>] [--reason text]');
+    log(JSON.stringify(runtime.cancel(taskId, { cancelledBy: argv.by || argv.reviewer, reason: argv.reason }), null, 2));
+    return;
+  }
+  if (sub === 'finalize') {
+    const teamId = argv._[2];
+    if (!teamId) fail('Usage: team finalize <teamId> --file summary.json [--force]');
+    const payload = readJsonPayload();
+    if (argv.summary && !payload.summary) payload.summary = argv.summary;
+    if (argv.evidence && !payload.evidence) payload.evidence = kvEvidence(argv.evidence);
+    if (argv.force) payload.force = true;
+    log(JSON.stringify(runtime.finalize(teamId, payload), null, 2));
+    return;
+  }
+  fail('Usage: team open|list|status|dispatch|next|claim|heartbeat|complete|fail|inbox|send|review|cancel|finalize');
+}
+
 // ─────────────────────────────────────────────── help
 function cmdHelp() {
   log(`purge v${VERSION} — cyber capability enhancement and pentest workbench for security researchers
@@ -650,6 +833,21 @@ Research rule profiles
 
 Scope declarations
   scope      scope management   scope add <target> --note "..."  |  scope list  |  scope clear
+
+Multi-agent orchestration (portable parent/child task board)
+  orchestrate adapters                  list host adapters and capabilities
+  orchestrate install --host dsh,opencode,zcode,codex,claude,hermes --preset both
+             installs the orchestration rule block, MCP registration/snippet and DSH presets
+  orchestrate status | uninstall [--host ...]
+  team open <objective> --preset ctf|pentest|both|general --adapter <host>
+  team dispatch <parentId> --file assignments.json
+  team claim <workerId> [--task taskId] | team heartbeat <taskId> --note "..."
+  team complete <taskId> --file result.json | team fail <taskId> --error "..."
+  team inbox <rootId|taskId> [--since N] [--unread-only]
+  team send <fromId> <toId> <message>
+  team review <taskId> --reviewer <parentId> --disposition accept|rework --note "..."
+  team cancel <taskId> --by <parentId> --reason "..." | team finalize <teamId> --file summary.json
+  team list | team status [teamId] | team next [--executor name]
 
 MCP integration
   mcp list        list supported agents and config locations
@@ -697,6 +895,7 @@ const COMMANDS = {
   open: cmdOpen, use: cmdUse, ls: cmdLs, list: cmdLs,
   asset: cmdAsset, vuln: cmdVuln, chain: cmdChain,
   report: cmdReport, stats: cmdStats, mcp: cmdMcp,
+  orchestrate: cmdOrchestrate, team: cmdTeam,
   tool: cmdTool, roles: cmdRoles,
   kb: () => { const r = new ToolRunner({ dataRoot: dataRoot() }); log(JSON.stringify(r.kb.stats(), null, 2)); },
   where: () => log(suggestTarget(path.resolve(argv.dir || process.cwd()))),

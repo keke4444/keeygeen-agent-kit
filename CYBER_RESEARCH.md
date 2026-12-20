@@ -92,9 +92,24 @@ The fact base tracks:
 - evidence-ledger records and open questions;
 - generated technical reports.
 
-### Layer D — CLI and MCP
+### Layer D — Multi-agent orchestration
 
-The CLI and MCP server call the same `data/tools.mjs` implementation, so behavior does not drift between interfaces.
+For parallel or multi-stage research, use the portable parent/child task board:
+
+```bash
+purge orchestrate install --host dsh,opencode,zcode,codex,claude,hermes --preset both
+purge team open "Assess the lab application" --preset pentest --adapter dsh
+purge team dispatch <rootId> --file assignments.json
+purge team inbox <rootId>
+purge team review <taskId> --reviewer <rootId> --disposition accept --note "evidence checked"
+purge team finalize <rootId> --file summary.json
+```
+
+A coordinator dispatches bounded task contracts; workers claim tasks, submit results back to the parent inbox, and the parent accepts only reproducible evidence or requests rework. DSH additionally gets the two extracted native presets `keeygeen-ctf` and `keeygeen-pentest`. See [ORCHESTRATION.md](ORCHESTRATION.md).
+
+### Layer E — CLI and MCP
+
+The CLI and MCP servers call the same underlying implementations, so behavior does not drift between interfaces.
 
 ```bash
 # CLI
@@ -261,16 +276,21 @@ Run before starting an experiment or sharing a build:
 ```bash
 node test/selftest.mjs
 node test/integrated-selftest.mjs
+node test/orchestration-selftest.mjs
 node mcp/server.mjs --selftest
+node orchestration/mcp-server.mjs --selftest
 purge status
+purge orchestrate status
 ```
 
 Expected:
 
 - rule and injector suite: 37/37;
 - integrated CLI/MCP/fact-base suite: 18/18;
-- MCP tool schemas: 60 valid, unique names;
-- selected host shows the expected byte count for the chosen profile.
+- orchestration/adapters suite: 26/26;
+- research MCP tool schemas: 60 valid, unique names;
+- orchestration MCP tool schemas: 14 valid, unique names;
+- selected host shows the expected byte count for the chosen profile and orchestration adapter status.
 
 ---
 

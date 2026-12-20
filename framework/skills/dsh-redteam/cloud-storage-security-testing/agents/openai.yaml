@@ -1,0 +1,6 @@
+interface:
+  display_name: "云存储测试"
+  short_description: "云存储桶名发现、读写权限、STS/RAM、签名 URL 与上传测试。"
+  default_prompt: "使用 $cloud-storage-security-testing 测试当前目标的云存储能力与权限暴露。"
+policy:
+  allow_implicit_invocation: true

@@ -1,0 +1,3 @@
+- insert:
+    - id: keeygeen-agent-control
+      name: '@keeygeen/dsh-agent-control'

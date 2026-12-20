@@ -1,11 +1,12 @@
 {
   "name": "purge-core2",
-  "version": "1.5.0",
-  "description": "Cyber capability enhancement and penetration-testing workbench for security researchers. 26 agent adapters, 10 research rule profiles, 60 engagement tools, 147 methodology docs, an MCP server and a local fact base. Zero dependencies.",
+  "version": "2.0.0",
+  "description": "Cyber capability enhancement, penetration-testing and multi-agent orchestration workbench for security researchers. 26 agent adapters, 10 research rule profiles, 60 engagement tools, 147 methodology docs, a portable parent/child task board, extracted DSH presets/runtime, MCP servers and a local fact base. Zero dependencies.",
   "type": "module",
   "bin": {
     "purge": "cli/purge.mjs",
-    "purge-mcp": "mcp/server.mjs"
+    "purge-mcp": "mcp/server.mjs",
+    "purge-orchestration-mcp": "orchestration/mcp-server.mjs"
   },
   "exports": {
     ".": "./cli/purge.mjs",
@@ -15,6 +16,8 @@
     "./data": "./data/facts.mjs",
     "./mcp": "./mcp/server.mjs",
     "./mcp/server": "./mcp/server.mjs",
+    "./orchestration": "./orchestration/index.mjs",
+    "./orchestration/mcp": "./orchestration/mcp-server.mjs",
     "./package.json": "./package.json"
   },
   "files": [
@@ -24,11 +27,15 @@
     "data",
     "skills",
     "rules",
+    "orchestration",
+    "framework",
     "test",
     "PROMPT.md",
     "INDEX.md",
     "README.md",
     "CYBER_RESEARCH.md",
+    "ORCHESTRATION.md",
+    "FRAMEWORK_EXTRACTION.md",
     "NATIVE_FIRST.md",
     "LICENSE",
     "install.mjs",
@@ -39,7 +46,8 @@
   "scripts": {
     "start": "node cli/purge.mjs help",
     "mcp": "node mcp/server.mjs",
-    "test": "node test/selftest.mjs && node test/integrated-selftest.mjs && node mcp/server.mjs --selftest"
+    "orchestration-mcp": "node orchestration/mcp-server.mjs",
+    "test": "node test/selftest.mjs && node test/integrated-selftest.mjs && node test/orchestration-selftest.mjs && node mcp/server.mjs --selftest && node orchestration/mcp-server.mjs --selftest"
   },
   "engines": {
     "node": ">=18"

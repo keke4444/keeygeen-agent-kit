@@ -1,0 +1,6 @@
+interface:
+  display_name: "JS 逆向与自动化加解密"
+  short_description: "JS 逆向、请求签名、自动化加解密、JSRPC 与 CloudX 流程。"
+  default_prompt: "使用 $js-reverse-automation 分析当前目标的 JS 签名或加解密逻辑。"
+policy:
+  allow_implicit_invocation: true

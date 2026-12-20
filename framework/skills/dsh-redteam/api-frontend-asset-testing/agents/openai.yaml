@@ -1,0 +1,6 @@
+interface:
+  display_name: "前后端分离与接口资产测试"
+  short_description: "前后端分离、JS 提取、接口分组、调试页与第三方 key 测试。"
+  default_prompt: "使用 $api-frontend-asset-testing 分析当前前后端分离站点或接口型目标。"
+policy:
+  allow_implicit_invocation: true

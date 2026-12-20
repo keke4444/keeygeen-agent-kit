@@ -1,0 +1,6 @@
+interface:
+  display_name: "LDSK SRC 融合工作流"
+  short_description: "融合 SRC 漏洞挖掘、红队、云、AD、代码审计与报告收口的中文总控 skill。"
+  default_prompt: "使用 $ldsk-src 梳理当前授权安全研究目标的漏洞挖掘与红队验证路线。"
+policy:
+  allow_implicit_invocation: true

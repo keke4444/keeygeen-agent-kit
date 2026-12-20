@@ -1,0 +1,41 @@
+{
+  "name": "@keeygeen/dsh-native-runtime",
+  "version": "0.7.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./client-host.js",
+    "./host": "./host.mjs",
+    "./client": "./client.js"
+  },
+  "files": [
+    "*.mjs",
+    "*.js",
+    "cordis.patch.yml",
+    "README.md",
+    "runtime-patches",
+    "install.py",
+    "rollback.py",
+    "settings.mjs",
+    "core-patches",
+    "system-deps",
+    "tool-requirements.txt",
+    "python-deps"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-conversation",
+        "@deepseek-ai/dsh-client-ui-workspace",
+        "@deepseek-ai/dsh-api-gateway",
+        "@deepseek-ai/dsh-client-connection"
+      ]
+    }
+  },
+  "description": "KeeYGeeN 原生持续会话与多 Agent 任务运行管理"
+}

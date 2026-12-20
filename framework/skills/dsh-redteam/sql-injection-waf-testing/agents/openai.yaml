@@ -1,0 +1,6 @@
+interface:
+  display_name: "SQL 注入与 WAF 绕过测试"
+  short_description: "SQL 注入、排序注入、WAF 绕过、multipart、chunked 与工具联动。"
+  default_prompt: "使用 $sql-injection-waf-testing 测试当前参数的 SQL 注入与 WAF 绕过可能性。"
+policy:
+  allow_implicit_invocation: true

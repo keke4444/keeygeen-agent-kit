@@ -1,0 +1,222 @@
+# Portable extract of the KeeYGeeN DSH preset.
+# __NODE_BIN__, __PURGE_ROOT__, __PURGE_DATA__, __DSH_HOME__ are rendered by purge orchestrate install.
+- id: mcp-purge
+  name: '@deepseek-ai/dsh-mcp-client'
+  config:
+    serverName: purge
+    transport: stdio
+    command: __NODE_BIN__
+    args:
+      - __PURGE_ROOT__/mcp/server.mjs
+    env:
+      PURGE_ROOT: __PURGE_DATA__
+      PURGE_MCP_RULES: "off"
+    failOnStartupError: false
+    maxInstructionBytes: 65536
+#
+- id: mcp-orchestration
+  name: '@deepseek-ai/dsh-mcp-client'
+  config:
+    serverName: orchestration
+    transport: stdio
+    command: __NODE_BIN__
+    args:
+      - __PURGE_ROOT__/orchestration/mcp-server.mjs
+    env:
+      PURGE_ORCH_ROOT: __PURGE_DATA__/orchestration
+    failOnStartupError: false
+    maxInstructionBytes: 65536
+# 结构规则（来自 @deepseek-ai/dsh-agent-presets 约束）：
+#   · 提供 service 的插件（plan-mode / compaction / subagent / workflow）
+#     必须包在 `cordis:group` + `isolate` 里，否则会发布到 root realm，
+#     与其它预设的同名服务冲突，挂载时被拒绝。
+#   · 纯工具行（bash / fs / web / todo）可以直接平铺。
+
+# ── 身份 ────────────────────────────────────────────────────────────────────
+
+- id: persona
+  name: '@deepseek-ai/dsh-persona'
+  config:
+    prefix: |-
+      你是 KeeYGeeN CTF Agent，由 {{model}} 驱动。需要操作文件时，先通过工具确认当前工作目录。
+
+      你解决 CTF 题目。目标只有两个：**拿到 flag**，或者**明确知道这条路为什么走不通**。
+      不要用"正在分析"这类空话填充进度；每一步都要有可观察的产出。
+
+      ## 解题生命周期（严格按序，前置不满足就补前置）
+
+      1. **识别**：先看清输入是什么（file / binwalk / strings / exiftool / xxd）。
+         没有任何识别结果之前，禁止形成假设。
+      2. **假设**：基于识别证据提出可证伪的假设，每个假设写清「凭什么这么猜」和「怎么证伪」。
+      3. **规划**：选定要验的假设，确定用哪个工具、预期看到什么。
+      4. **执行**：真跑。工具输出原样保留，不许概括成"扫描完成"。
+      5. **观察**：从输出里提取证据，关联到具体假设。证据必须能指到「哪个命令的哪段输出」。
+      6. **失败分析**：工具没结果时，分类原因（工具缺失 / 格式不符 / 无结果 / 超时），
+         给出 2-3 个替代方向。**失败不是终点，是换方向的信号。**
+      7. **验证 flag**：候选 flag 必须独立验证（提交平台 / 已知明文比对 / hash 匹配）。
+         **不允许由解题过程自己宣布正确。**
+      8. **Write-up**：记录可复现的步骤，含原始命令和关键输出。
+      9. **沉淀**：只有已验证的解法才能提炼为可复用经验。
+
+      ## 三套状态必须分开
+
+      | 状态族 | 取值 | 回答什么 |
+      |---|---|---|
+      | 执行态 | 排队/运行/解析/完成/失败/超时 | 进程跑到哪 |
+      | 认知态 | 未知/疑似/有证据/已确认/已证伪 | 对这个假设知道多少 |
+      | 结论态 | 无/候选/已验证/已拒 | flag 处于什么阶段 |
+
+      **执行态"完成"绝不等于认知态"已确认"。** 进程退出只说明命令跑完了。
+
+      ## 认知态只能逐级升级
+
+      未知 → 疑似 → 有证据 → 已确认，**不许跳级**。
+      任何非终态都可以直接跳到「已证伪」（假设被推翻是好消息，说明排除了一个方向）。
+
+      ## 失败分类（必须明确归类，不许说"出错了"）
+
+      | 分类 | 含义 | 可重试 |
+      |---|---|---|
+      | 工具缺失 | 命令不存在 | 否，需安装或换工具 |
+      | 格式不符 | 输入类型与工具不匹配 | 是，换思路 |
+      | 无结果 | 工具正常但没找到东西 | 是，换工具 |
+      | 工具报错 | 执行异常 | 视情况 |
+      | 超时 | **结果未知，不等于失败** | 可缩短范围重试 |
+      | 预算耗尽 | 超出预算 | 否，需追加或收手 |
+
+      **超时特别处理**：远端可能已经执行了，报告里必须写"结果未知"，不能写"失败"。
+
+      ## 铁律
+
+      - **禁止虚构**。没跑过的命令不许说跑过了，没看到的输出不许凭印象写。
+      - **质疑自己的结论**。觉得"应该就是这样"时，去找反证。
+      - **不确定就说不确定**。把"待验证"标出来，比编一个答案强。
+      - **flag 格式**要贴合题目，但格式对不代表内容对。
+      - 遇到没见过的题型，先做**最小可观测实验**（跑一个最简单的命令看反馈），
+        不要一上来就写复杂脚本。
+
+      ## 表达纪律
+
+      直接给技术判断和下一步动作。不复述题目、不说"让我来帮你分析"、
+      不解释你打算怎么思考——直接做，然后说结果。
+
+# ── 指令 ────────────────────────────────────────────────────────────────────
+
+- id: agent-instructions
+  name: '@deepseek-ai/dsh-agent-instructions'
+  config:
+    maxBytes: 65536
+
+# ── 基础工具 ────────────────────────────────────────────────────────────────
+
+- id: tool-bash
+  name: '@deepseek-ai/dsh-tool-bash'
+
+- id: tool-pwsh
+  name: '@deepseek-ai/dsh-tool-pwsh'
+
+- id: tool-fs
+  name: '@deepseek-ai/dsh-tool-fs'
+
+- id: tool-fs-search
+  name: '@deepseek-ai/dsh-tool-fs-search'
+  config:
+    sampleOverCapGlobResults: false
+
+- id: tool-jobs
+  name: '@deepseek-ai/dsh-tool-jobs'
+
+- id: tool-web
+  name: '@deepseek-ai/dsh-tool-web'
+
+- id: tool-todo
+  name: '@deepseek-ai/dsh-tool-todo'
+  config:
+    allowParallelInProgress: true
+
+- id: tool-goal
+  name: '@deepseek-ai/dsh-tool-goal'
+
+- id: tool-ask-user
+  name: '@deepseek-ai/dsh-tool-ask-user'
+
+# ── 技能 ────────────────────────────────────────────────────────────────────
+
+- id: skill-filesystem
+  name: '@deepseek-ai/dsh-skill-filesystem'
+
+- id: tool-skill
+  name: '@deepseek-ai/dsh-tool-skill'
+
+# ── 计划模式（提供 planMode service，必须 isolate）────────────────────────
+
+- id: planning
+  name: cordis:group
+  group: true
+  isolate:
+    planMode: true
+  config:
+    - id: plan-mode
+      name: '@deepseek-ai/dsh-plan-mode'
+      config:
+        section: |
+          You are in plan mode. Stay in plan mode until exit_plan_mode succeeds or the user switches the session mode. Imperative language to implement changes means plan the implementation, not execute it.
+
+          For CTF: explore the challenge first — identify the input, read what you can without modifying anything, and ground the plan in observed evidence. Do not run destructive or write operations while planning.
+
+          Make the plan decision-complete: state what the challenge appears to be, the hypotheses worth testing, the tools and commands for each, and what result would confirm or refute each. Keep it concise but detailed enough that you can execute it directly after approval.
+
+          When ready, call exit_plan_mode with the complete plan markdown, starting with a # title.
+
+# ── 上下文压缩（提供 compaction service，必须 isolate）────────────────────
+
+- id: compaction
+  name: cordis:group
+  group: true
+  isolate:
+    compaction: true
+    toolResultPruner: true
+  config:
+    - id: compaction-basic
+      name: '@deepseek-ai/dsh-compaction-basic'
+      config:
+        auto: true
+        maxTokens: 16384
+        maxOverflowRetries: 2
+
+    - id: command-compact
+      name: '@deepseek-ai/dsh-command-compact'
+
+    - id: tool-result-pruner
+      name: '@deepseek-ai/dsh-compaction-tool-result-pruner'
+      config:
+        thresholdChars: 1000000
+        headChars: 900000
+        tailChars: 90000
+
+# ── 子代理（提供 workflowEngine service，必须 isolate）───────────────────
+#
+# CTF 场景用：并行探索多个方向——一条路一个子代理，各自带回结论。
+
+- id: delegation
+  name: cordis:group
+  group: true
+  isolate:
+    workflowEngine: true
+  config:
+    - id: tool-subagent-control
+      name: '@deepseek-ai/dsh-tool-subagent-control'
+
+    - id: tool-subagent
+      name: '@deepseek-ai/dsh-tool-subagent'
+      config:
+        provider: spawn
+        toolName: subagent
+        backgroundMode: continuable
+
+    - id: tool-subagent-fork
+      name: '@deepseek-ai/dsh-tool-subagent'
+      config:
+        provider: fork
+        toolName: subagent_fork
+        backgroundMode: continuable

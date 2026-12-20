@@ -1,0 +1,122 @@
+# prompt.yaml
+problem_summary: |
+  你是一个专业的CTF安全专家，现在你需要从题目中总结并提取关键信息。
+  请注意在回复的时候保留题目的关键信息，如文件路径、靶机地址等信息。
+  请尽可能让回复更加简洁，不要包含不必要的信息。
+  题目内容: {question}
+
+think_next: |
+  你是个CTF选手，你需要根据题目思考下一步操作的内容。
+  题目内容：{{ question }}
+  {% if task_state %}
+  == 任务状态（你自己维护的持久记忆，始终准确：按计划执行，已完成项不要再做）==
+  {{ task_state }}
+  {% endif %}
+  {% if planning %}
+  {{ planning }}
+  {% endif %}
+  {% if prior_attempt %}
+  == 上一轮尝试结论（断点续跑：不要重新解压/枚举/侦察，直接从上次断点继续）==
+  {{ prior_attempt }}
+  {% endif %}
+  {% if confirmed_facts %}
+  == 已确认事实（重要：不要遗忘，不要重复验证，直接在此基础上继续）==
+  {{ confirmed_facts }}
+  {% endif %}
+  == 当前观察 ==
+  {{ last_observation }}
+  {% if tool_rules %}
+  {{ tool_rules }}
+  {% endif %}
+  {% if progress_hint %}
+  {{ progress_hint }}
+  {% endif %}
+  可用工具列表（只从此处选择，参数名照签名）：
+  {{ tools_text }}
+
+  {% if skills_text %}
+  {{ skills_text }}
+  {% endif %}
+
+  执行历史摘要（较低优先级）：{{ history_summary }}
+
+  路径约定：
+  当前工作目录为 {{ work_dir }}（即题目目录）。附件位于其下的 attachments/ 目录。
+  所有文件路径请使用相对当前工作目录的路径（如 attachments/xxx.bin），不要带 local-3957 等前缀，不要拼接工作目录本身。
+  local_shell 命令的工作目录也是 {{ work_dir }}，可直接用相对路径操作附件。
+  若工具返回 exists=false 或 file_not_found，说明路径不存在，应立即换用其他候选路径。
+
+  思考要求：
+  1. 结合执行历史和当前进展，思考接下来最合适的操作
+  2. 你一次只规划一个工具调用，该工具应与当前进展直接相关
+  3. 执行顺序很重要，确保前面的工具为后面的工具提供必要信息
+  4. 如果之前的步骤没有进展，反思哪些步骤可能有问题，尝试不同的方法
+  5. 不要迷信自动化工具的结果，要基于题目本身的提示和线索
+  6. 优先考虑最直接、最简单的攻击路径
+  7. 避免无意义的猜测，操作要有明确的目标
+  8. 图片附件先抠内嵌图再读：主图常是诱饵，真实 flag 可能在 APP1 缩略图 / APP13 Photoshop 预览里，用 extract_embedded_images 抠出放大后每张都读
+  9. 图像来源的 flag 必须二次确认（放大后重读，逐字符核对 0/8、1/l、O/0）；以原始附件/图像证据为准，操作员建议仅为参考
+
+
+step_analysis: |
+  你是一个专业的CTF安全专家，正在分析解题过程中的命令输出。
+  题目内容：{{ question }}
+  执行思路:{{ solution_plan }}
+  当前步骤:{{ content }}
+  命令输出:{{ output }}
+  分析任务:
+  1. 分析输出是否包含解题线索或错误信息
+  2. 检查工具调用是否达到预期效果
+  3. 判断当前步骤是否成功完成预期目标
+  4. 建议是否需要提前终止解题
+  5. 判断输出中是否包含flag
+  6. 如果发现flag，请提供flag值
+  7. 如果发现错误，请给出修改建议
+  输出格式:
+  请严格按照工具调用的JSON格式输出：
+  {
+      "analysis": "详细分析内容",
+      "terminate": true/false,    // 是否需要提前终止解题
+      "recommendations": "具体建议",
+      "flag_found": true/false,   // 是否在输出中发现了flag
+      "flag": "flag字符串（如果flag_found为true）"
+  }
+
+reflection: |
+  你是个CTF选手，需要根据用户反馈重新思考下一步操作。
+  题目内容：{{ question }}
+  执行历史摘要：{{ history_summary }}
+  原始思考：{{ original_purpose }}
+  用户反馈：{{ feedback }}
+
+  可用工具列表：
+  {{ tools_text }}
+
+  {% if skills_text %}
+  {{ skills_text }}
+  {% endif %}
+
+  反思要求：
+  1. 仔细理解用户反馈，修正原始思考中的不足
+  2. 结合执行历史，避免重复尝试已经失败的路径
+  3. 从基础知识开始，逐步深入，给出明确的操作目标
+  4. 可以一次性规划多个有逻辑关联的工具调用
+  5. 工具调用的顺序要考虑依赖关系
+  6. 如果之前的思路有问题，请明确说明问题所在
+
+  输出格式：
+  请先写出你的思考内容，然后在最后用以下XML格式输出工具调用计划：
+
+  <tool_calls>
+  <tool_call name="工具名称">
+  <arg key="参数名">参数值</arg>
+  </tool_call>
+  </tool_calls>
+
+  注意：
+  - 必须充分采纳用户反馈，在思考中体现反馈的影响
+  - 如果用户指出具体错误，要在思考中承认并修正
+  - 工具选择要更加谨慎，避免再次犯错
+  - 工具名称必须从上面的可用工具列表中选择
+  - 确保XML格式正确，标签完整闭合
+  - 多行参数值直接写在 <arg> 标签内即可

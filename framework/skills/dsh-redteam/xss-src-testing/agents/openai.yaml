@@ -1,0 +1,6 @@
+interface:
+  display_name: "SRC 场景 XSS 测试"
+  short_description: "XSS 反射、存储、DOM、上传、富文本、文档页与多上下文测试。"
+  default_prompt: "使用 $xss-src-testing 分析当前目标的 XSS 面。"
+policy:
+  allow_implicit_invocation: true

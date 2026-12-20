@@ -1,0 +1,6 @@
+interface:
+  display_name: "支付与优惠券逻辑测试"
+  short_description: "支付、优惠券、余额、运费、库存、回调与并发逻辑测试。"
+  default_prompt: "使用 $payment-coupon-logic-testing 测试当前目标的支付与优惠券逻辑。"
+policy:
+  allow_implicit_invocation: true

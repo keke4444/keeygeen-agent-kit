@@ -1,0 +1,6 @@
+interface:
+  display_name: "微信小程序测试"
+  short_description: "微信小程序抓包、F12 调试、影子小程序、接口与并发逻辑测试。"
+  default_prompt: "使用 $wechat-miniprogram-testing 测试当前授权目标的微信小程序。"
+policy:
+  allow_implicit_invocation: true

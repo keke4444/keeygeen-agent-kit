@@ -1,0 +1,103 @@
+import { LlmAdapter } from '@deepseek-ai/dsh-llm';
+import { KeeYGeeNAdapter, PentestAdapter } from './adapter.js';
+import { promises as fs } from 'node:fs';
+import path from 'node:path';
+
+export const inject = ['connection','webServer','sessions','llm','agents','systemPrompt','agentPresets','agentDefaultModel'];
+const PRESETS = new Set(['keeygeen-ctf','pentestgpt','pentestagent']);
+const PRIVATE_PROVIDER = 'keeygeen-local-agent';
+const ended = new Set(['completed','failed','aborted','cancelled','stopped','rejected','expired','done','error']);
+export async function apply(ctx) { try { return await initialize(ctx); } catch(e) { await fs.writeFile('/tmp/keeygeen-control-init-error.log',e.stack||String(e)); throw e; } }
+async function initialize(ctx) {
+  const file = path.join(process.env.DSH_HOME || path.join(process.env.HOME || '/home/kali','.dsh'),'keeygeen-agent-control.json');
+  let records = {}; try { records = JSON.parse(await fs.readFile(file,'utf8')); } catch(e) { if(e.code !== 'ENOENT') throw e; }
+  let writes = Promise.resolve();
+  const save = () => { const bytes = JSON.stringify(records,null,2); const pending = writes.then(async()=>{ await fs.mkdir(path.dirname(file),{recursive:true}); await fs.writeFile(file+'.tmp',bytes,{mode:0o600}); await fs.rename(file+'.tmp',file); }); writes=pending.catch(()=>{}); return pending; };
+  let panelToken=''; try { panelToken=(await fs.readFile('/home/kali/.pentest-panel-token','utf8')).trim(); } catch(e) { if(e.code!=='ENOENT')throw e; }
+  const panelHeaders=panelToken?{'X-Panel-Token':panelToken}:{};
+  const adapters = { 'keeygeen-ctf': new KeeYGeeNAdapter(), pentestgpt: new PentestAdapter({mode:'pentestgpt',headers:panelHeaders}), pentestagent: new PentestAdapter({mode:'pentestagent',headers:panelHeaders}) };
+  const locks = new Set();
+  const state = id => records[id] ||= {engine:'dsh',modelMode:'backend',model:'',prompt:'',category:'misc',task:null};
+  const session = id => { const s=ctx.sessions.get(id); if(!s) throw new Error('请先打开当前会话，再重试。'); return s; };
+  const preset = id => { const s=session(id); const selected=s.snapshotEvents().filter(e=>e.type==='agent-preset/selected').at(-1)?.data?.agentPreset; return selected || s.header.agentPreset; };
+  const active = r => r.task && !ended.has(r.task.status);
+  async function snapshot(id,refresh=false) {
+    const pid=preset(id), r=state(id), adapter=adapters[pid];
+    let backend={available:false,name:pid||'未选择预设',reason:'当前预设没有本地 Agent 适配器'};
+    if(adapter) { try { const h=await adapter.health(); backend={available:h.connected===true && h.installed!==false,name:pid,approvalRequired:pid==='pentestgpt',installationEvidence:h.installationEvidence,runnableVerified:h.runnableVerified}; } catch(e){ backend.reason=e.message; } }
+    if(refresh && r.task?.handle && adapter) {
+      try {const t=await adapter.status(r.task.handle);r.task={...r.task,handle:t.handle||r.task.handle,status:t.state,terminal:t.terminal,summary:JSON.stringify(t.task||{}).slice(0,16000),error:null};await save();}
+      catch(e){r.task={...r.task,error:e.message};}
+    }
+    const model=ctx.agentDefaultModel.currentSelection();
+    return {sessionId:id,presetId:pid,...r,backend,defaultModel:model,capabilities:{modelOverride:pid==='keeygeen-ctf',prompt:true,toolSelection:false,guidance:pid==='keeygeen-ctf'},tools:[]};
+  }
+  async function start(id,input,signal) {
+    const pid=preset(id),r=state(id); if(!adapters[pid])throw new Error('该预设尚未接入本地后端');
+    if(r.engine!=='local')throw new Error('请先选择本地 Agent 执行引擎');
+    if(active(r))throw new Error('当前会话已有本地任务，请先停止或等待完成');
+    r.task={status:'submitting',handle:null,submittedAt:Date.now()};await save();
+    try {
+      const current=ctx.agentDefaultModel.currentSelection();
+      const prompt=[r.prompt,input.prompt,input.description].filter(Boolean).join('\n\n');
+      const handle=pid==='keeygeen-ctf'
+        ? await adapters[pid].submit({name:input.name||'DSH-'+id.slice(-12)+'-'+Date.now(),category:({web:'Web',pwn:'Pwn',reverse:'Reverse',crypto:'Crypto',misc:'Misc',forensics:'Forensics'})[String(input.category||r.category||'misc').toLowerCase()]||'Misc',description:input.description||'',prompt,url:input.url||'',model:r.modelMode==='dsh'?current.model:r.model}, {signal})
+        : await adapters[pid].submit({target:input.url||input.name||input.description,prompt}, {signal});
+      r.task={handle,status:handle.state||'submitted',taskId:handle.taskId,workspace:handle.workspace,submittedAt:Date.now(),error:null}; await save();return snapshot(id);
+    } catch(e){r.task={...r.task,status:e.mutationOutcome==='unknown'?'submission-unknown':'failed',error:e.message};await save();throw e;}
+  }
+  async function action(args,signal) {
+    if(!args||typeof args.sessionId!=='string')throw new Error('sessionId is required');
+    const id=args.sessionId;session(id);const pid=preset(id),r=state(id),adapter=adapters[pid];
+    if(['read','health'].includes(args.action))return snapshot(id);
+    if(args.action==='status')return snapshot(id,true);
+    if(locks.has(id))throw new Error('上一个操作尚未结束，请稍后重试');locks.add(id);
+    try {
+      if(args.action==='configure') {
+        if(active(r)||ctx.agents.get(id)?.status==='running')throw new Error('任务运行中不能切换执行配置');
+        const x=args.settings||{};
+        if(x.engine!==undefined&&!['dsh','local'].includes(x.engine))throw new Error('无效执行引擎');
+        if(x.modelMode!==undefined&&!['backend','dsh'].includes(x.modelMode))throw new Error('无效模型模式');
+        if(x.engine==='local'){const v=await snapshot(id);if(!v.backend.available)throw new Error(v.backend.reason||'后端不可用');}
+        for(const k of ['engine','modelMode','model','prompt'])if(x[k]!==undefined){if(typeof x[k]!=='string'||x[k].length>32000)throw new Error('无效配置 '+k);r[k]=x[k];}
+        if(pid!=='keeygeen-ctf')r.modelMode='backend';await save();return snapshot(id);
+      }
+      if(args.action==='start')return await start(id,args,signal);
+      if(args.action==='stop'){
+        if(!r.task?.handle)throw new Error('无可停止的已关联任务');
+        const result=await adapter.stop(r.task.handle,{signal});r.task={...r.task,status:result.state,stopResult:result};await save();return snapshot(id);
+      }
+      if(args.action==='guidance'){
+        if(!args.message)return {message:'选择执行引擎并保存后，普通对话输入会交给所选 Agent。本地任务也可通过本面板明确提交。模型跟随仅支持 KeeYGeeN 的模型名称，不传密钥；PentestGPT/PentestAgent 使用后端配置。附件暂不桥接，工具开关不受当前后端支持。停止响应仅代表请求已提交，请继续检查任务状态。'};
+        if(!r.task?.handle)throw new Error('无已关联任务');
+        await adapter.guidance(r.task.handle,args.message,{signal});return snapshot(id,true);
+      }
+      if(args.action==='tools'){if(!adapter)throw new Error('无后端');return adapter.tools({signal});}
+      throw new Error('未知操作');
+    } finally {locks.delete(id);}
+  }
+  ctx.connection.fetch.register({path:'/api/keeyAgentControl/action',methods:['POST'],requestBody:'buffered',fetch:async(request)=>{
+    let message;
+    try { message=await request.json(); const value=await action(message?.payload?.args,request.signal); return Response.json({type:'server-response',rpcId:message.rpcId,result:{ok:true,value}}); }
+    catch(e){return Response.json({type:'server-response',rpcId:message?.rpcId||'',result:{ok:false,error:{code:e.code||'AGENT_CONTROL_ERROR',message:e.message,details:{mutationOutcome:e.mutationOutcome||null}}}});}
+  }});
+  class LocalBackendRoute extends LlmAdapter {
+    providerInfo(){return {id:PRIVATE_PROVIDER,name:'本地 Agent 桥接'};}
+    async resolveModel(provider,model){return {provider,id:model,name:model,inputModalities:['text']};}
+    async *stream(options) {
+      const id=options.sessionId; if(!id)throw new Error('Local Agent route requires session identity');
+      const r=state(id),pid=preset(id);
+      if(options.messages.some(m=>m.role==='user'&&Array.isArray(m.content)&&m.content.some(b=>b.type==='image'||b.type==='file')))throw new Error('本地桥接暂不支持 DSH 附件，请通过后端支持的题目 URL 提交。');
+      const last=[...options.messages].reverse().find(m=>m.role==='user');
+      const text=typeof last?.content==='string'?last.content:(last?.content||[]).filter(b=>b.type==='text').map(b=>b.text).join('\n');
+      let result;
+      if(active(r)&&r.task.handle){if(pid!=='keeygeen-ctf')throw new Error('该本地 Agent 不支持运行中追加消息，请在控制面板管理任务');await adapters[pid].guidance(r.task.handle,text,{signal:options.signal});result=await snapshot(id,true);}
+      else result=await start(id,{description:text,prompt:pid==='keeygeen-ctf'?(options.system||''):'',category:r.category||'misc'},options.signal);
+      const output='本地 Agent 已接收任务。\n\n执行后端：'+pid+'\n任务：'+(result.task?.taskId||result.task?.workspace||'正在登记')+'\n状态：'+result.task?.status+'\n\n请在「Agent 控制」页签查看实时状态和结果，或停止该任务。';
+      yield {type:'block-start',index:0,blockType:'text'};yield {type:'text-delta',index:0,text:output};yield {type:'block-end',index:0,block:{type:'text',text:output}};yield {type:'finish',reason:{kind:'stop'}};
+    }
+  }
+  ctx.systemPrompt.section({name:'keeygeen:session-instructions',order:950,interpolate:false,text:()=>{const agent=ctx.agents.currentInitiator();return agent?records[agent.id]?.prompt||'':'';}});
+  ctx.llm.registerAdapter([PRIVATE_PROVIDER],new LocalBackendRoute());
+  ctx.on('agent/request',async({agent},next)=>{const config=await next();const r=records[agent.id];if(r?.engine!=='local')return config;return {provider:PRIVATE_PROVIDER,model:preset(agent.id)};});
+}

@@ -1,0 +1,6 @@
+interface:
+  display_name: "OAuth 与 SSO 测试"
+  short_description: "OAuth2、SSO、redirect_uri、state、code、token 与账户绑定测试。"
+  default_prompt: "使用 $oauth-sso-testing 测试当前目标的 OAuth2 或 SSO 登录流程。"
+policy:
+  allow_implicit_invocation: true

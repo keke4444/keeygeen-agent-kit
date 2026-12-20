@@ -1,0 +1,6 @@
+interface:
+  display_name: "安全学习与成长路线"
+  short_description: "安全学习路线、靶场输出、SRC 实战、简历与面试成长。"
+  default_prompt: "使用 $security-career-roadmap 规划当前阶段的安全学习与成长路线。"
+policy:
+  allow_implicit_invocation: true

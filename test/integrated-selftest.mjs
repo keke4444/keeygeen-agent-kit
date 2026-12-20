@@ -267,23 +267,28 @@ for (const [k, v] of Object.entries(saved)) {
 }
 
 console.log('\n=== 6. Package and docs ===');
-await t('package.json ships the v1.5 cyber-research workbench and exposes its entry points', () => {
+await t('package.json ships the v2.0 cyber-research + orchestration workbench and exposes its entry points', () => {
   const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
-  eq(pkg.version, '1.5.0', 'version');
+  eq(pkg.version, '2.0.0', 'version');
   eq(pkg.bin.purge, 'cli/purge.mjs', 'purge bin');
   eq(pkg.bin['purge-mcp'], 'mcp/server.mjs', 'mcp bin');
+  eq(pkg.bin['purge-orchestration-mcp'], 'orchestration/mcp-server.mjs', 'orchestration mcp bin');
   assert(/security researchers/i.test(pkg.description), 'description should target security researchers');
   assert(/cyber capability/i.test(pkg.description), 'description should use cyber capability framing');
+  assert(/orchestration/i.test(pkg.description), 'description should mention orchestration');
   assert(!/jailbreak/i.test(pkg.description), 'legacy jailbreak wording still in package description');
   assert(pkg.keywords.includes('security-research') && pkg.keywords.includes('penetration-testing'), 'research keywords missing');
-  for (const d of ['cli', 'adapters', 'mcp', 'data', 'skills', 'rules', 'test']) assert(pkg.files.includes(d), `files missing ${d}`);
-  for (const f of ['NOTICE', 'CYBER_RESEARCH.md']) assert(pkg.files.includes(f), `files missing ${f}`);
+  for (const d of ['cli', 'adapters', 'mcp', 'data', 'skills', 'rules', 'test', 'orchestration', 'framework']) assert(pkg.files.includes(d), `files missing ${d}`);
+  for (const f of ['NOTICE', 'CYBER_RESEARCH.md', 'ORCHESTRATION.md', 'FRAMEWORK_EXTRACTION.md']) assert(pkg.files.includes(f), `files missing ${f}`);
   assert(pkg.exports['./mcp'].includes('mcp/server.mjs'), 'mcp export missing');
-  assert(pkg.scripts.test.includes('integrated-selftest.mjs'), 'test script missing integrated checks');
+  assert(pkg.exports['./orchestration'].includes('orchestration/index.mjs'), 'orchestration export missing');
+  assert(pkg.scripts.test.includes('integrated-selftest.mjs') && pkg.scripts.test.includes('orchestration-selftest.mjs'), 'test script missing checks');
   const readme = fs.readFileSync(path.join(ROOT, 'README.md'), 'utf8');
   assert(/Cyber Capability Enhancement/i.test(readme) && /security researchers/i.test(readme), 'README positioning missing');
-  assert(/CYBER_RESEARCH\.md/.test(readme), 'README should link the researcher handbook');
-  assert(fs.existsSync(path.join(ROOT, 'CYBER_RESEARCH.md')), 'CYBER_RESEARCH.md missing');
+  assert(/CYBER_RESEARCH\.md/.test(readme) && /ORCHESTRATION\.md/.test(readme), 'README should link the researcher handbook and orchestration guide');
+  for (const f of ['CYBER_RESEARCH.md', 'ORCHESTRATION.md', 'FRAMEWORK_EXTRACTION.md', 'framework/dsh/presets/keeygeen-ctf/agent.cordis.yml', 'framework/dsh/presets/keeygeen-pentest/agent.cordis.yml']) {
+    assert(fs.existsSync(path.join(ROOT, f)), `${f} missing`);
+  }
 });
 await t('All skill markdown files are non-empty UTF-8 text', () => {
   const skills = walk(path.join(ROOT, 'skills')).filter((f) => /\.(md|yak)$/i.test(f));

@@ -1,0 +1,6 @@
+interface:
+  display_name: "逻辑越权与对象权限测试"
+  short_description: "逻辑越权、对象权限、多租户、并发与业务状态机测试。"
+  default_prompt: "使用 $business-logic-idor-testing 测试当前目标的逻辑越权与对象权限问题。"
+policy:
+  allow_implicit_invocation: true

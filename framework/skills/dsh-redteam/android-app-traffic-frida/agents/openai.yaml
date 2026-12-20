@@ -1,0 +1,6 @@
+interface:
+  display_name: "Android 抓包与 Frida"
+  short_description: "Android 抓包、证书信任、检测绕过、Magisk/LSPosed 与 Frida hook。"
+  default_prompt: "使用 $android-app-traffic-frida 分析当前 Android 目标的抓包与逆向路径。"
+policy:
+  allow_implicit_invocation: true

@@ -1,0 +1,9 @@
+同解析名后缀：
+
+　　PHP：.php .php2 .php3 .php4 .php5 .php6 .php7 .php空格 .phtml .pgif
+　　　　 .shtml .htaccess .phar .inc 
+
+　　ASP：.asp .aspx .config .ashx .asmx .aspq .axd .cshtm .cshtml .rem .soap
+　　　　 .vbhtm .vbhtml .asa .cer .shtml
+
+　　JSP：.jsp .jspx .jsw .jsv .sjspf .wss .do .action

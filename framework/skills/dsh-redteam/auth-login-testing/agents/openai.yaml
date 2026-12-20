@@ -1,0 +1,6 @@
+interface:
+  display_name: "登录注册与身份流程测试"
+  short_description: "登录口、注册、验证码、短信、找回密码、扫码登录与会话处理。"
+  default_prompt: "使用 $auth-login-testing 测试当前授权目标的登录注册与身份流程。"
+policy:
+  allow_implicit_invocation: true

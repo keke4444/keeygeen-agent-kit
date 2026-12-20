@@ -1,0 +1,6 @@
+interface:
+  display_name: "护网流量分析"
+  short_description: "护网告警、攻击流量、设备联动与攻击链研判。"
+  default_prompt: "使用 $hvv-traffic-analysis 分析当前护网流量或告警样本。"
+policy:
+  allow_implicit_invocation: true

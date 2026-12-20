@@ -1,0 +1,6 @@
+interface:
+  display_name: "实战反馈价值筛选器"
+  short_description: "基于真实结果筛选可回写优化点，拒绝经验堆砌。"
+  default_prompt: "使用 $combat-learning-value-refiner 评估本次实战结果，仅输出通过价值门槛的 skill 增强建议。"
+policy:
+  allow_implicit_invocation: true

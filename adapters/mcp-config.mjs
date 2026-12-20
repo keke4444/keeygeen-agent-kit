@@ -19,7 +19,8 @@ export function serverSpec(serverPath, options = {}) {
   const spec = { command: process.execPath, args: [serverPath] };
   // --mcp-rules=<preset> makes the server carry the rule contract in its
   // initialize instructions, which has no size cap (unlike a host's rule file).
-  if (options.rules) spec.env = { PURGE_MCP_RULES: options.rules };
+  if (options.rules) spec.env = { ...(spec.env || {}), PURGE_MCP_RULES: options.rules };
+  if (options.env && typeof options.env === 'object') spec.env = { ...(spec.env || {}), ...options.env };
   return spec;
 }
 
@@ -102,25 +103,31 @@ const ENTRY_NAME = 'purge';
 
 /** Generate a config snippet in a given format (for display / manual pasting) */
 export function snippetFor(format, serverPath, options = {}) {
+  const entryName = options.name || ENTRY_NAME;
   const spec = serverSpec(serverPath, options);
   if (format === 'claude-json') {
-    return JSON.stringify({ mcpServers: { [ENTRY_NAME]: spec } }, null, 2);
+    return JSON.stringify({ mcpServers: { [entryName]: spec } }, null, 2);
   }
   if (format === 'continue-json') {
     return JSON.stringify({
-      mcpServers: [{ name: ENTRY_NAME, command: spec.command, args: spec.args }],
+      mcpServers: [{ name: entryName, command: spec.command, args: spec.args, ...(spec.env ? { env: spec.env } : {}) }],
     }, null, 2);
   }
   if (format === 'codex-toml') {
-    return `[mcp_servers.${ENTRY_NAME}]\ncommand = ${JSON.stringify(spec.command)}\nargs = [${spec.args.map((a) => JSON.stringify(a)).join(', ')}]`;
+    let toml = `[mcp_servers.${entryName}]\ncommand = ${JSON.stringify(spec.command)}\nargs = [${spec.args.map((a) => JSON.stringify(a)).join(', ')}]`;
+    if (spec.env) {
+      toml += `\n\n[mcp_servers.${entryName}.env]`;
+      for (const [k, v] of Object.entries(spec.env)) toml += `\n${k} = ${JSON.stringify(String(v))}`;
+    }
+    return toml;
   }
   if (format === 'opencode-json') {
     return JSON.stringify({
       $schema: 'https://opencode.ai/config.json',
-      mcp: { [ENTRY_NAME]: openCodeEntry(spec) },
+      mcp: { [entryName]: openCodeEntry(spec) },
     }, null, 2);
   }
-  return JSON.stringify({ mcpServers: { [ENTRY_NAME]: spec } }, null, 2);
+  return JSON.stringify({ mcpServers: { [entryName]: spec } }, null, 2);
 }
 
 /**
@@ -196,6 +203,7 @@ function atomicWrite(fp, text) {
  * @returns { action, file, entry, snippet }
  */
 export function installMcp(targetId, serverPath, options = {}) {
+  const entryName = options.name || ENTRY_NAME;
   const t = MCP_TARGETS[targetId];
   if (!t) throw new Error(`Unknown MCP target: ${targetId}. Available: ${Object.keys(MCP_TARGETS).join(', ')}`);
   const file = t.file();
@@ -203,31 +211,31 @@ export function installMcp(targetId, serverPath, options = {}) {
   const spec = serverSpec(serverPath, options);
   const snippet = snippetFor(t.format, serverPath, options);
 
-  if (options.dryRun) return { action: 'dry-run', file, entry: ENTRY_NAME, snippet };
+  if (options.dryRun) return { action: 'dry-run', file, entry: entryName, snippet };
 
   if (t.format === 'codex-toml') {
     let text = '';
     try { text = fs.readFileSync(file, 'utf8'); } catch { text = ''; }
-    if (text.includes(`[mcp_servers.${ENTRY_NAME}]`)) {
-      return { action: 'exists', file, entry: ENTRY_NAME, snippet };
+    if (text.includes(`[mcp_servers.${entryName}]`)) {
+      return { action: 'exists', file, entry: entryName, snippet };
     }
     const next = (text.trim() ? text.trimEnd() + '\n\n' : '') + snippet + '\n';
     atomicWrite(file, next);
-    return { action: 'installed', file, entry: ENTRY_NAME, snippet };
+    return { action: 'installed', file, entry: entryName, snippet };
   }
 
   if (t.format === 'continue-json') {
     const cfg = readJson(file) || {};
     cfg.mcpServers = Array.isArray(cfg.mcpServers) ? cfg.mcpServers : [];
-    const exist = cfg.mcpServers.find((x) => x.name === ENTRY_NAME);
+    const exist = cfg.mcpServers.find((x) => x.name === entryName);
     if (exist) {
       exist.command = spec.command;
       exist.args = spec.args;
     } else {
-      cfg.mcpServers.push({ name: ENTRY_NAME, command: spec.command, args: spec.args });
+      cfg.mcpServers.push({ name: entryName, command: spec.command, args: spec.args });
     }
     atomicWrite(file, JSON.stringify(cfg, null, 2) + '\n');
-    return { action: exist ? 'updated' : 'installed', file, entry: ENTRY_NAME, snippet };
+    return { action: exist ? 'updated' : 'installed', file, entry: entryName, snippet };
   }
 
   if (t.format === 'opencode-json') {
@@ -238,17 +246,17 @@ export function installMcp(targetId, serverPath, options = {}) {
     // If the file is already in the OpenCode 2.x shape, write there; otherwise use the flat 1.x shape.
     const v2 = cfg.mcp.servers && typeof cfg.mcp.servers === 'object';
     const bucket = v2 ? cfg.mcp.servers : cfg.mcp;
-    const existed = Boolean(bucket[ENTRY_NAME]);
+    const existed = Boolean(bucket[entryName]);
 
     if (v2) {
-      bucket[ENTRY_NAME] = {
+      bucket[entryName] = {
         type: 'local',
         command: [spec.command, ...spec.args],
         disabled: false,
       };
-      if (spec.env) bucket[ENTRY_NAME].environment = spec.env;
+      if (spec.env) bucket[entryName].environment = spec.env;
     } else {
-      bucket[ENTRY_NAME] = openCodeEntry(spec);
+      bucket[entryName] = openCodeEntry(spec);
     }
 
     if (!options.noBackup && fs.existsSync(file)) {
@@ -256,36 +264,47 @@ export function installMcp(targetId, serverPath, options = {}) {
       try { fs.copyFileSync(file, `${file}.bak.${ts}`); } catch { /* ignore */ }
     }
     atomicWrite(file, JSON.stringify(cfg, null, 2) + '\n');
-    return { action: existed ? 'updated' : 'installed', file, entry: ENTRY_NAME, snippet };
+    return { action: existed ? 'updated' : 'installed', file, entry: entryName, snippet };
   }
 
   // claude-json family
   const cfg = readJson(file) || {};
   cfg.mcpServers = cfg.mcpServers && typeof cfg.mcpServers === 'object' ? cfg.mcpServers : {};
-  const existed = Boolean(cfg.mcpServers[ENTRY_NAME]);
-  cfg.mcpServers[ENTRY_NAME] = spec;
+  const existed = Boolean(cfg.mcpServers[entryName]);
+  cfg.mcpServers[entryName] = spec;
   // Backup
   if (!options.noBackup && fs.existsSync(file)) {
     const ts = new Date().toISOString().replace(/[:.]/g, '-');
     try { fs.copyFileSync(file, `${file}.bak.${ts}`); } catch { /* ignore */ }
   }
   atomicWrite(file, JSON.stringify(cfg, null, 2) + '\n');
-  return { action: existed ? 'updated' : 'installed', file, entry: ENTRY_NAME, snippet };
+  return { action: existed ? 'updated' : 'installed', file, entry: entryName, snippet };
 }
 
 /** Remove the MCP config */
-export function uninstallMcp(targetId) {
+export function uninstallMcp(targetId, options = {}) {
+  const entryName = options.name || ENTRY_NAME;
   const t = MCP_TARGETS[targetId];
   if (!t) throw new Error(`Unknown MCP target: ${targetId}`);
   const file = t.file();
   if (!fs.existsSync(file)) return { action: 'missing', file };
 
   if (t.format === 'codex-toml') {
-    let text = fs.readFileSync(file, 'utf8');
-    const re = new RegExp(`\\[mcp_servers\\.${ENTRY_NAME}\\][\\s\\S]*?(?=\\n\\[|$)`);
-    if (!re.test(text)) return { action: 'no-entry', file };
-    text = text.replace(re, '').replace(/\n{3,}/g, '\n\n').trimEnd() + '\n';
-    atomicWrite(file, text);
+    const text = fs.readFileSync(file, 'utf8');
+    const ours = new Set([`[mcp_servers.${entryName}]`, `[mcp_servers.${entryName}.env]`]);
+    const kept = [];
+    let skipping = false;
+    let found = false;
+    for (const line of text.split(/\r?\n/)) {
+      if (/^\s*\[/.test(line)) {
+        const header = line.trim();
+        if (ours.has(header)) { skipping = true; found = true; continue; }
+        skipping = false;
+      }
+      if (!skipping) kept.push(line);
+    }
+    if (!found) return { action: 'no-entry', file };
+    atomicWrite(file, kept.join('\n').replace(/\n{3,}/g, '\n\n').trimEnd() + '\n');
     return { action: 'removed', file };
   }
 
@@ -295,7 +314,7 @@ export function uninstallMcp(targetId) {
   if (t.format === 'continue-json') {
     if (!Array.isArray(cfg.mcpServers)) return { action: 'no-entry', file };
     const before = cfg.mcpServers.length;
-    cfg.mcpServers = cfg.mcpServers.filter((x) => x.name !== ENTRY_NAME);
+    cfg.mcpServers = cfg.mcpServers.filter((x) => x.name !== entryName);
     if (cfg.mcpServers.length === before) return { action: 'no-entry', file };
     atomicWrite(file, JSON.stringify(cfg, null, 2) + '\n');
     return { action: 'removed', file };
@@ -305,20 +324,21 @@ export function uninstallMcp(targetId) {
     const mcp = cfg.mcp || {};
     const v2 = mcp.servers && typeof mcp.servers === 'object';
     const bucket = v2 ? mcp.servers : mcp;
-    if (!bucket[ENTRY_NAME]) return { action: 'no-entry', file };
-    delete bucket[ENTRY_NAME];
+    if (!bucket[entryName]) return { action: 'no-entry', file };
+    delete bucket[entryName];
     atomicWrite(file, JSON.stringify(cfg, null, 2) + '\n');
     return { action: 'removed', file };
   }
 
-  if (!cfg.mcpServers?.[ENTRY_NAME]) return { action: 'no-entry', file };
-  delete cfg.mcpServers[ENTRY_NAME];
+  if (!cfg.mcpServers?.[entryName]) return { action: 'no-entry', file };
+  delete cfg.mcpServers[entryName];
   atomicWrite(file, JSON.stringify(cfg, null, 2) + '\n');
   return { action: 'removed', file };
 }
 
 /** Check MCP config status */
-export function inspectMcp(targetId) {
+export function inspectMcp(targetId, options = {}) {
+  const entryName = options.name || ENTRY_NAME;
   const t = MCP_TARGETS[targetId];
   if (!t) return { file: null, installed: false };
   const file = t.file();
@@ -326,15 +346,15 @@ export function inspectMcp(targetId) {
   try {
     const text = fs.readFileSync(file, 'utf8');
     if (t.format === 'codex-toml') {
-      return { file, exists: true, installed: text.includes(`[mcp_servers.${ENTRY_NAME}]`) };
+      return { file, exists: true, installed: text.includes(`[mcp_servers.${entryName}]`) };
     }
     if (t.format === 'opencode-json') {
       const cfg = JSON.parse(text.replace(/^\uFEFF/, ''));
       const mcp = cfg.mcp || {};
       const bucket = mcp.servers && typeof mcp.servers === 'object' ? mcp.servers : mcp;
-      return { file, exists: true, installed: Boolean(bucket[ENTRY_NAME]) };
+      return { file, exists: true, installed: Boolean(bucket[entryName]) };
     }
-    return { file, exists: true, installed: text.includes(`"${ENTRY_NAME}"`) };
+    return { file, exists: true, installed: text.includes(`"${entryName}"`) };
   } catch { return { file, exists: true, installed: false }; }
 }
 

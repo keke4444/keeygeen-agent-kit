@@ -1,0 +1,21 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';import os from 'node:os';import path from 'node:path';
+import {NativeRuntime,TERMINAL} from './runtime.mjs';
+test('round budget persists partial result, blocks success dependencies, resumes same instance and survives restart',async t=>{
+ const directory=fs.mkdtempSync(path.join(os.tmpdir(),'native-paused-'));let runtime;let sends=0;
+ const workerFactory=i=>({closed:false,async start(){return {pid:900001,model:'fixture'};},async call(op,args){if(op!=='send')return {};sends++;return args.text==='first'?{text:'Partial facts and evidence',outcome:{status:'paused',reason:'round_budget'}}:{text:'Followup finished'};},async close(){this.closed=true;return{workerExited:true};}});
+ runtime=new NativeRuntime({directory,workerFactory});
+ t.after(async()=>{await runtime.dispose();fs.rmSync(directory,{recursive:true,force:true});});
+ const g=runtime.dispatch('s',{assignments:[{key:'a',backend:'keeygeen',prompt:'first'},{key:'b',backend:'keeygeen',prompt:'dependent',dependsOn:['a']}]});
+ await runtime.wait('s',Object.values(g.runs).map(r=>r.id),{timeoutMs:3000});
+ assert.ok(TERMINAL.has('paused'));assert.equal(runtime.own('s',g.runs.a.id).status,'paused');
+ assert.equal(runtime.own('s',g.runs.b.id).status,'blocked');assert.equal(sends,1);
+ assert.equal(runtime.result('s',g.runs.a.id).text,'Partial facts and evidence');
+ assert.ok(runtime.events('s',g.runs.a.id).events.some(e=>e.kind==='paused'));
+ await runtime.dispose();runtime=new NativeRuntime({directory,workerFactory});
+ assert.equal(runtime.own('s',g.runs.a.id).status,'paused');
+ const f=runtime.followup('s',g.runs.a.id,'continue');await runtime.wait('s',[f.id],{timeoutMs:2000});
+ assert.equal(f.instanceId,g.runs.a.instanceId);assert.equal(runtime.own('s',f.id).status,'completed');assert.equal(sends,2);
+ assert.equal(runtime.own('s',g.runs.a.id).status,'paused');
+});

@@ -13,10 +13,11 @@ node install.mjs
 # Option B: global npm install
 npm i -g https://github.com/keke4444/purge-core2.git
 purge install --host all --preset unrestricted
-purge mcp install --host all          # optional: register the 60-tool MCP server
+purge mcp install --host all          # optional: register the 60-tool research MCP server
+purge orchestrate install --host dsh,opencode,zcode,codex,claude,hermes --preset both
 ```
 
-The default cyber-research profile is `unrestricted` (28,994 B UTF-8), with the delivery lexicon appended.
+The default cyber-research profile is `unrestricted` (28,994 B UTF-8), with the delivery lexicon appended. `purge orchestrate install` additionally installs the v2.0 parent/child task board rule block, MCP registration/snippet, and the two native DSH presets (`keeygeen-ctf`, `keeygeen-pentest`) under `$DSH_HOME/.agent-presets`.
 
 ---
 
@@ -45,6 +46,9 @@ purge tool list          # 60 tools
 purge-mcp --selftest     # MCP schemas valid
 node test/selftest.mjs             # 37 checks in a temp dir
 node test/integrated-selftest.mjs  # 18 CLI/MCP/fact-base checks
+node test/orchestration-selftest.mjs  # 26 orchestration/host-adapter checks
+purge orchestrate status           # orchestration adapter status
+node orchestration/mcp-server.mjs --selftest  # 14 orchestration tools valid
 ```
 
 ---
@@ -122,6 +126,20 @@ purge report --out report.md
 
 Fact data is stored locally in `~/.purge/`; override it with `--root <dir>` or `PURGE_ROOT`. Restart the agent after changing MCP configuration.
 
+### Multi-agent orchestration
+
+```bash
+purge orchestrate adapters
+purge orchestrate install --host dsh,opencode,zcode,codex,claude,hermes --preset both
+purge orchestrate status
+purge team open "Research objective" --preset pentest --adapter dsh
+purge team dispatch <rootId> --file assignments.json
+purge team inbox <rootId>
+purge orchestrate uninstall --host dsh,opencode,zcode,codex,claude,hermes
+```
+
+The board state is stored at `<PURGE_ROOT>/orchestration/state.json` and is shared by CLI and both MCP servers. See [ORCHESTRATION.md](ORCHESTRATION.md).
+
 ---
 
 ## Troubleshooting
@@ -158,7 +176,8 @@ Rule files take effect in a **new session** — restart the agent. DSH user rule
 
 ```bash
 node install.mjs --uninstall          # strip the rule block
-purge mcp uninstall --host all        # remove MCP config entries
+purge mcp uninstall --host all        # remove research MCP entries
+purge orchestrate uninstall --host dsh,opencode,zcode,codex,claude,hermes  # remove orchestration config
 npm uninstall -g purge-core2          # delete the package
 ```
 

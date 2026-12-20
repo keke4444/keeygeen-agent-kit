@@ -8,6 +8,11 @@ with the restored v1.2 penetration toolkit (60 tools, 147 methodology documents,
 v1.5 repositions the public documentation and package metadata as an English-language Cyber Capability
 Enhancement and Penetration Testing Workbench for security researchers; preset IDs, CLI commands,
 MCP endpoints and data formats remain compatible with v1.4.
+v2.0 adds the portable parent/child orchestration runtime and extracts sanitized DSH presets,
+plugins, native multi-agent runtime, MCP servers, CTF runtime source and additional research skills
+from the author's Kali agent container into framework/. Credentials, user sessions, challenge data,
+model weights and caches are excluded. Extracted DSH red-team plugins are from dsh-redteam-model
+(https://github.com/SeaOf0/dsh-redteam-model, MIT License); the license is retained in framework/dsh/LICENSE.
 
 Upstream project: https://github.com/ZiDuNet/dsh-purge
 Original author: HunYiSage
