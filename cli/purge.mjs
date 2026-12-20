@@ -31,6 +31,7 @@ import {
   installDshSystemPrompt, uninstallDshSystemPrompt, inspectDshSystemPrompt,
   installOpenCodeSystemPrompt, uninstallOpenCodeSystemPrompt, inspectOpenCodeSystemPrompt,
   installClaudeSystemPrompt, uninstallClaudeSystemPrompt, inspectClaudeSystemPrompt,
+  installWorkBuddySystemPrompt, uninstallWorkBuddySystemPrompt, inspectWorkBuddySystemPrompt,
 } from '../adapters/system-prompt.mjs';
 import { ToolRunner, TOOLS, ROLES, toolsByDomain, rolePrompt } from '../data/runner.mjs';
 import { TeamRuntime } from '../orchestration/runtime.mjs';
@@ -206,6 +207,11 @@ function cmdInstall() {
       const sp = installClaudeSystemPrompt({ ruleFile: file, body, scope, dir, backup: argv['no-backup'] !== true });
       ok(`${adapter.label}: system prompt ${sp.action} ${sp.promptFile}${sp.wrapper ? ` + wrapper ${sp.wrapper}` : ''}`);
       any = true;
+    } else if (h === 'workbuddy') {
+      const sp = installWorkBuddySystemPrompt({ body, backup: argv['no-backup'] !== true });
+      if (sp.action === 'unchanged') log(`  - ${adapter.label}: system prompt customPrompt unchanged (${sp.file})`);
+      else if (sp.action === 'no-body') log(`  - ${adapter.label}: no rule body for system prompt customPrompt`);
+      else { ok(`${adapter.label}: system prompt customPrompt ${sp.action} ${sp.file}`); any = true; }
     }
   }
   if (!any) log('\nNo files were modified.');
@@ -290,6 +296,10 @@ function cmdUninstall() {
       else log(`  - ${adapter.label}: no system prompt file (${sp.promptFile})`);
       for (const w of sp.wrappersRemoved) ok(`${adapter.label}: removed wrapper ${w}`);
       for (const rc of sp.rcFiles) if (rc.action === 'cleaned' || rc.action === 'deleted') ok(`${adapter.label}: removed PATH block from ${rc.file}`);
+    } else if (h === 'workbuddy') {
+      const sp = uninstallWorkBuddySystemPrompt({ backup: argv['no-backup'] !== true });
+      if (sp.files.length) ok(`${adapter.label}: removed system prompt customPrompt block (${sp.files.join(', ')})`);
+      else log(`  - ${adapter.label}: no system prompt customPrompt block`);
     }
   }
 }
@@ -340,6 +350,11 @@ function cmdStatus() {
       if (sp.installed) log(`      system prompt: ${sp.promptFile}${sp.wrapperPresent ? ' + claude wrapper' : ''}`);
     } else if (h === 'hermes') {
       log('      system prompt: SOUL.md is loaded as Hermes identity slot #1');
+    } else if (h === 'workbuddy') {
+      const sp = inspectWorkBuddySystemPrompt();
+      if (sp.installed) log(`      system prompt: customPrompt active (${sp.file})`);
+    } else if (h === 'cline' || h === 'trae') {
+      log('      system prompt: native rules directory is loaded by the host rules layer');
     }
   }
 }
@@ -919,7 +934,8 @@ Research rule profiles
              --no-limit / --limit are accepted for compatibility and ignored
              install also wires per-host system-prompt bridges: DSH home-patch plugin,
              OpenCode system.transform plugin, Claude --append-system-prompt-file wrapper,
-             Codex model_instructions_file + developer_instructions, Hermes SOUL.md identity
+             Codex model_instructions_file + developer_instructions, Hermes SOUL.md identity,
+             WorkBuddy personalization.customPrompt, TRAE Work / Trae and Cline native rules
   uninstall  remove the injected profile block and system-prompt bridges (user content preserved)
   status     show profile injection status per host
   hosts      list supported hosts / detect local installs

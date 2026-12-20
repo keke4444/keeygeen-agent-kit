@@ -96,7 +96,7 @@ See [adapters/dsh/README.md](adapters/dsh/README.md).
 
 ## System prompt enforcement
 
-`purge install` / `node install.mjs` does not merely write a rule file that the host may treat as optional context. For the five primary hosts it enforces the rule body into the real system prompt using that host's own extension point:
+`purge install` / `node install.mjs` does not merely write a rule file that the host may treat as optional context. For the primary hosts plus WorkBuddy, TRAE Work and Cline it enforces the rule body into the real system prompt using that host's own extension point:
 
 | Host | Native rule file | System-prompt mechanism installed |
 |---|---|---|
@@ -105,8 +105,11 @@ See [adapters/dsh/README.md](adapters/dsh/README.md).
 | **Claude Code** | `~/.claude/CLAUDE.md` | `CLAUDE.md` is only context in Claude Code. Install also writes `~/.claude/purge-system-prompt.md` and a `~/.purge/bin/claude` (plus `claude.cmd`) wrapper that injects `--append-system-prompt-file`; the headless `team_run` executor also adds this flag automatically |
 | **Codex** | `~/.codex/purge-instructions.md` (legacy `~/.codex/AGENTS.md` via `--codex-agents`) | `~/.codex/config.toml`: `model_instructions_file` + `developer_instructions` (true system + developer layer); legacy AGENTS.md block is stripped to avoid a duplicate user-role copy |
 | **Hermes** | `$HERMES_HOME/SOUL.md` | Hermes loads `SOUL.md` as identity slot #1 inside its stable system prompt; no extra hook is required |
+| **WorkBuddy** | `~/.workbuddy/AGENTS.md` (`$WORKBUDDY_CONFIG_DIR` / `~/.workbuddy-ai` supported) | Install appends the rule block into `personalization.customPrompt` in `~/.workbuddy/app/app-config.json` (legacy fallback `~/.workbuddy/settings.json`), WorkBuddy's system-prompt identity slot; the user's own custom prompt and other config keys are preserved |
+| **TRAE Work / Trae** | `~/.trae-cn/user_rules/purge.md` (international `~/.trae/user_rules/purge.md`); project `.trae/rules/purge.md` | Native TRAE Work/Trae rules directory loaded at the system/rules layer. Project `AGENTS.md`/`CLAUDE.md` are optional and need the desktop import toggle; native rules do not |
+| **Cline (VS Code)** | `~/.cline/rules/purge.md`; project `.clinerules/purge.md` | Cline Rules are injected into Cline's system prompt before every request (global and workspace rules combined; workspace wins conflicts); `~/.cline/rules` is the current global rules directory |
 
-Other rule adapters keep writing their own native rule files (`~/.gemini/GEMINI.md`, `~/.cursor/AGENTS.md`, `.cursor/rules/purge.mdc`, and so on); whether those files enter a system prompt or a context message is defined by that host. `purge status` reports the installed system-prompt bridge for DSH, OpenCode, Claude Code, Codex and Hermes. Project-scope installs write project rule files and, for OpenCode/Claude, project-local bridge files; the DSH home patch is global and points at the selected `AGENTS.md`. Uninstall removes the hooks/plugins/wrappers and restores user content.
+Other rule adapters keep writing their own native rule files (`~/.gemini/GEMINI.md`, `~/.cursor/AGENTS.md`, `.cursor/rules/purge.mdc`, and so on); whether those files enter a system prompt or a context message is defined by that host. `purge status` reports the installed system-prompt bridge for DSH, OpenCode, Claude Code, Codex, Hermes and WorkBuddy, and flags the native rules layer for TRAE Work and Cline. Project-scope installs write project rule files and, for OpenCode/Claude/WorkBuddy, the bridge files; the DSH home patch is global and points at the selected `AGENTS.md`. Uninstall removes the hooks/plugins/wrappers/customPrompt block and restores user content.
 
 ---
 

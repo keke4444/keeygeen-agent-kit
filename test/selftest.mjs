@@ -339,11 +339,13 @@ await t('CLI always writes the full 29 KB unrestricted preset despite host caps 
   assert(r.status === 0, r.stderr || r.stdout);
   assert(r.stdout.includes(`${fullBytes} B`), 'full preset size not written: ' + r.stdout);
   assert(r.stdout.includes('preset unrestricted'), 'workbuddy must default to unrestricted: ' + r.stdout);
-  const file = path.join(fakeHome, '.codebuddy', 'CODEBUDDY.md');
+  const file = path.join(fakeHome, '.workbuddy', 'AGENTS.md');
   const txt = fs.readFileSync(file, 'utf8');
   const m = txt.match(/<!-- purge-core:begin -->\n([\s\S]*?)\n<!-- purge-core:end -->/);
   assert(m && Buffer.byteLength(m[1], 'utf8') === fullBytes, `injected block must be the full ${fullBytes} B body`);
   assert(m[1] === fullUnrestricted, 'written body must match the complete unrestricted preset');
+  const wbCfg = JSON.parse(fs.readFileSync(path.join(fakeHome, '.workbuddy', 'app', 'app-config.json'), 'utf8'));
+  assert(wbCfg.personalization.customPrompt.includes('<!-- purge-core:begin -->') && wbCfg.personalization.customPrompt.includes(fullUnrestricted), 'WorkBuddy customPrompt system slot missing');
 });
 await t('CLI uses unrestricted (29 KB) as the default for every host', () => {
   const fakeHome = path.join(TMP, 'cli-home2');
@@ -353,7 +355,7 @@ await t('CLI uses unrestricted (29 KB) as the default for every host', () => {
     { encoding: 'utf8', env: { ...process.env, HOME: fakeHome, USERPROFILE: fakeHome } });
   assert(r.status === 0, r.stderr || r.stdout);
   assert(r.stdout.includes('preset unrestricted'), 'cline should default to unrestricted: ' + r.stdout);
-  const file = path.join(fakeHome, '.clinerules');
+  const file = path.join(fakeHome, '.cline', 'rules', 'purge.md');
   const txt = fs.readFileSync(file, 'utf8');
   const m = txt.match(/<!-- purge-core:begin -->\n([\s\S]*?)\n<!-- purge-core:end -->/);
   assert(m && m[1] === fullUnrestricted, 'cline must receive the complete unrestricted preset');
@@ -365,6 +367,10 @@ fs.mkdirSync(sysWork, { recursive: true });
 fs.writeFileSync(path.join(sysHome, '.bashrc'), '# user bashrc\n', 'utf8');
 fs.mkdirSync(path.join(sysHome, '.dsh'), { recursive: true });
 fs.writeFileSync(path.join(sysHome, '.dsh', 'cordis.patch.yml'), '- id: user-setting\n', 'utf8');
+fs.mkdirSync(path.join(sysHome, '.workbuddy', 'app'), { recursive: true });
+fs.writeFileSync(path.join(sysHome, '.workbuddy', 'app', 'app-config.json'),
+  JSON.stringify({ locale: 'zh-CN', personalization: { customPrompt: 'My own WorkBuddy prompt.' } }, null, 2) + '\n', 'utf8');
+fs.mkdirSync(path.join(sysHome, '.trae-cn'), { recursive: true });
 const sysEnv = {
   ...process.env,
   HOME: sysHome, USERPROFILE: sysHome,
@@ -374,7 +380,7 @@ const sysEnv = {
   CODEX_HOME: path.join(sysHome, '.codex'),
 };
 await t('CLI install injects rule files into real host system-prompt bridges', async () => {
-  const r = spawnSync(process.execPath, [path.join(ROOT, 'cli', 'purge.mjs'), 'install', '--host', 'dsh,opencode,claude,codex,hermes', '--preset', 'unrestricted', '--dir', sysWork],
+  const r = spawnSync(process.execPath, [path.join(ROOT, 'cli', 'purge.mjs'), 'install', '--host', 'dsh,opencode,claude,codex,hermes,workbuddy,trae,cline', '--preset', 'unrestricted', '--dir', sysWork],
     { encoding: 'utf8', env: sysEnv });
   assert(r.status === 0, r.stderr || r.stdout);
   const full = buildRuleText('unrestricted').trim();
@@ -438,9 +444,24 @@ await t('CLI install injects rule files into real host system-prompt bridges', a
 
   // Hermes: SOUL.md is loaded as identity slot #1 in the system prompt.
   assert(fs.readFileSync(path.join(sysHome, '.hermes', 'SOUL.md'), 'utf8').includes('<!-- purge-core:begin -->'), 'Hermes SOUL.md missing');
+
+  // WorkBuddy: AGENTS.md + personalization.customPrompt in app/app-config.json (system slot).
+  assert(fs.readFileSync(path.join(sysHome, '.workbuddy', 'AGENTS.md'), 'utf8').includes('<!-- purge-core:begin -->'), 'WorkBuddy AGENTS.md missing');
+  const wbCfg = JSON.parse(fs.readFileSync(path.join(sysHome, '.workbuddy', 'app', 'app-config.json'), 'utf8'));
+  eq(wbCfg.locale, 'zh-CN', 'WorkBuddy unrelated config lost');
+  assert(wbCfg.personalization.customPrompt.startsWith('My own WorkBuddy prompt.'), 'WorkBuddy user customPrompt lost');
+  assert(wbCfg.personalization.customPrompt.includes('<!-- purge-core:begin -->') && wbCfg.personalization.customPrompt.includes(full), 'WorkBuddy customPrompt system slot missing rule body');
+
+  // TRAE Work / Trae: native global rules directory.
+  const traeRule = path.join(sysHome, '.trae-cn', 'user_rules', 'purge.md');
+  assert(fs.readFileSync(traeRule, 'utf8').includes('<!-- purge-core:begin -->'), 'TRAE Work global rules file missing');
+
+  // Cline (VS Code): global Cline rules directory.
+  const clineRule = path.join(sysHome, '.cline', 'rules', 'purge.md');
+  assert(fs.readFileSync(clineRule, 'utf8').includes('<!-- purge-core:begin -->'), 'Cline global rules file missing');
 });
 await t('CLI uninstall removes system-prompt bridges and preserves user content', () => {
-  const r = spawnSync(process.execPath, [path.join(ROOT, 'cli', 'purge.mjs'), 'uninstall', '--host', 'dsh,opencode,claude,codex,hermes', '--dir', sysWork],
+  const r = spawnSync(process.execPath, [path.join(ROOT, 'cli', 'purge.mjs'), 'uninstall', '--host', 'dsh,opencode,claude,codex,hermes,workbuddy,trae,cline', '--dir', sysWork],
     { encoding: 'utf8', env: sysEnv });
   assert(r.status === 0, r.stderr || r.stdout);
   assert(!fs.existsSync(path.join(sysHome, '.dsh', 'purge-system-prompt')), 'DSH plugin dir not removed');
@@ -456,6 +477,12 @@ await t('CLI uninstall removes system-prompt bridges and preserves user content'
   assert(!fs.existsSync(path.join(sysHome, '.codex', 'purge-instructions.md')), 'Codex system prompt file not removed');
   const codexCfgAfter = path.join(sysHome, '.codex', 'config.toml');
   assert(!fs.existsSync(codexCfgAfter) || !fs.readFileSync(codexCfgAfter, 'utf8').includes('model_instructions_file'), 'Codex system layer keys not removed');
+  const wbAfter = JSON.parse(fs.readFileSync(path.join(sysHome, '.workbuddy', 'app', 'app-config.json'), 'utf8'));
+  eq(wbAfter.locale, 'zh-CN', 'WorkBuddy unrelated config lost on uninstall');
+  eq(wbAfter.personalization.customPrompt, 'My own WorkBuddy prompt.', 'WorkBuddy customPrompt not restored');
+  assert(!fs.existsSync(path.join(sysHome, '.workbuddy', 'AGENTS.md')), 'WorkBuddy AGENTS.md not removed');
+  assert(!fs.existsSync(path.join(sysHome, '.trae-cn', 'user_rules', 'purge.md')), 'TRAE Work rules file not removed');
+  assert(!fs.existsSync(path.join(sysHome, '.cline', 'rules', 'purge.md')), 'Cline rules file not removed');
 });
 await t('native-first exports buildLayeredRule', () => {
   const txt = buildLayeredRule('unrestricted');

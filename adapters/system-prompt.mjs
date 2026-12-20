@@ -10,6 +10,8 @@
  *                 experimental.chat.system.transform
  *   - Claude Code: persistent --append-system-prompt-file wrapper (CLAUDE.md
  *                 itself is delivered as a user message, not a system prompt)
+ *   - WorkBuddy:  personalization.customPrompt in app/app-config.json
+ *                 (WorkBuddy's system-prompt identity slot)
  *   - Hermes:     SOUL.md is already the identity slot in the system prompt
  *   - Codex:      handled by adapters/codex.mjs (model_instructions_file +
  *                 developer_instructions)
@@ -26,6 +28,18 @@ export const PATH_END = '# purge-core:path:end';
 function home() { return (process.env.HOME || process.env.USERPROFILE || os.homedir()).replace(/\\/g, '/'); }
 function dshHome(input) { return path.resolve(String(input || process.env.DSH_HOME || `${home()}/.dsh`)); }
 function xdgConfigHome() { return (process.env.XDG_CONFIG_HOME || `${home()}/.config`).replace(/\\/g, '/'); }
+function workbuddyHome(input) {
+  if (input) return path.resolve(String(input));
+  for (const env of ['WORKBUDDY_CONFIG_DIR', 'CODEBUDDY_CONFIG_DIR']) {
+    if (process.env[env]) return path.resolve(String(process.env[env]).replace(/\\/g, '/'));
+  }
+  const h = home();
+  for (const name of ['.workbuddy', '.workbuddy-ai']) {
+    const dir = `${h}/${name}`;
+    try { if (fs.existsSync(dir)) return path.resolve(dir); } catch { /* ignore */ }
+  }
+  return path.resolve(`${h}/.workbuddy`);
+}
 function posix(p) { return String(p).replace(/\\/g, '/'); }
 function escapeRe(s) { return String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }
 
@@ -369,4 +383,110 @@ export function inspectClaudeSystemPrompt(options = {}) {
   const promptPresent = fs.existsSync(promptFile) && fs.readFileSync(promptFile, 'utf8').trim().length > 0;
   const wrapperPresent = scope === 'user' && (fs.existsSync(wrapper) || fs.existsSync(cmdWrapper));
   return { installed: promptPresent && (scope === 'project' || wrapperPresent), promptFile, wrapper, cmdWrapper, promptPresent, wrapperPresent };
+}
+
+// ─────────────────────────────────────────────── WorkBuddy
+
+const WB_BEGIN = '<!-- purge-core:begin -->';
+const WB_END = '<!-- purge-core:end -->';
+
+function workbuddyConfigTargets(options = {}) {
+  const wh = workbuddyHome(options.workbuddyHome);
+  const appConfig = path.join(wh, 'app', 'app-config.json');
+  const settings = path.join(wh, 'settings.json');
+  return { home: wh, appConfig, settings };
+}
+
+function injectPromptText(existing, body) {
+  const block = `${WB_BEGIN}\n${String(body).replace(/\r\n/g, '\n').trimEnd()}\n${WB_END}`;
+  const text = String(existing || '');
+  const re = new RegExp(`${escapeRe(WB_BEGIN)}[\\s\\S]*?${escapeRe(WB_END)}`, 'm');
+  if (re.test(text)) return text.replace(re, block);
+  return text.trim() ? `${text.replace(/\s+$/, '')}\n\n${block}` : block;
+}
+
+function stripPromptText(existing) {
+  const text = String(existing || '');
+  const re = new RegExp(`\\n?${escapeRe(WB_BEGIN)}[\\s\\S]*?${escapeRe(WB_END)}\\n?`, 'm');
+  if (!re.test(text)) return { changed: false, text };
+  return { changed: true, text: text.replace(re, '').trim() };
+}
+
+function readJsonObject(file) {
+  if (!fs.existsSync(file)) return { exists: false, data: {} };
+  const raw = fs.readFileSync(file, 'utf8');
+  let data;
+  try { data = JSON.parse(raw); } catch { throw new Error(`WorkBuddy config is not valid JSON: ${file}`); }
+  if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Error(`WorkBuddy config is not a JSON object: ${file}`);
+  return { exists: true, data };
+}
+
+function writeJsonBackup(file, data, existed, backup) {
+  if (existed && backup !== false) {
+    const ts = new Date().toISOString().replace(/[:.]/g, '-');
+    backupFile(file, ts);
+  }
+  atomicWrite(file, JSON.stringify(data, null, 2) + '\n');
+}
+
+/**
+ * WorkBuddy's system prompt identity slot is `personalization.customPrompt`
+ * in `<HOME>/app/app-config.json` (legacy fallback: `<HOME>/settings.json`).
+ * The rule body is appended between purge-core markers, preserving the user's
+ * own custom prompt. The native AGENTS.md file is written separately by
+ * `purge install`.
+ */
+export function installWorkBuddySystemPrompt(options = {}) {
+  const targets = workbuddyConfigTargets(options);
+  const body = String(options.body || '').trim();
+  if (!body) return { action: 'no-body', file: targets.appConfig };
+  const target = fs.existsSync(targets.appConfig) ? targets.appConfig
+    : (fs.existsSync(targets.settings) ? targets.settings : targets.appConfig);
+  const { exists, data } = readJsonObject(target);
+  const personalization = data.personalization && typeof data.personalization === 'object' && !Array.isArray(data.personalization)
+    ? data.personalization : {};
+  const before = typeof personalization.customPrompt === 'string' ? personalization.customPrompt : '';
+  const next = injectPromptText(before, body);
+  if (next === before && data.personalization === personalization) {
+    // Even when the prompt text is unchanged, make sure the field exists in memory.
+  }
+  personalization.customPrompt = next;
+  data.personalization = personalization;
+  if (exists && next === before) return { action: 'unchanged', file: target, home: targets.home };
+  writeJsonBackup(target, data, exists, options.backup);
+  return { action: exists ? 'updated' : 'installed', file: target, home: targets.home, field: 'personalization.customPrompt' };
+}
+
+export function uninstallWorkBuddySystemPrompt(options = {}) {
+  const targets = workbuddyConfigTargets(options);
+  const removed = [];
+  for (const file of [targets.appConfig, targets.settings]) {
+    if (!fs.existsSync(file)) continue;
+    let data;
+    try { data = JSON.parse(fs.readFileSync(file, 'utf8')); } catch { continue; }
+    if (!data || typeof data !== 'object' || !data.personalization || typeof data.personalization.customPrompt !== 'string') continue;
+    const r = stripPromptText(data.personalization.customPrompt);
+    if (!r.changed) continue;
+    if (r.text) data.personalization.customPrompt = r.text;
+    else delete data.personalization.customPrompt;
+    if (Object.keys(data.personalization).length === 0) delete data.personalization;
+    const ts = new Date().toISOString().replace(/[:.]/g, '-');
+    if (options.backup !== false) backupFile(file, ts);
+    atomicWrite(file, JSON.stringify(data, null, 2) + '\n');
+    removed.push(file);
+  }
+  return { action: removed.length ? 'removed' : 'no-entry', files: removed, home: targets.home };
+}
+
+export function inspectWorkBuddySystemPrompt(options = {}) {
+  const targets = workbuddyConfigTargets(options);
+  for (const file of [targets.appConfig, targets.settings]) {
+    if (!fs.existsSync(file)) continue;
+    try {
+      const data = JSON.parse(fs.readFileSync(file, 'utf8'));
+      const text = data?.personalization?.customPrompt;
+      if (typeof text === 'string' && text.includes(WB_BEGIN)) return { installed: true, file, home: targets.home };
+    } catch { /* try next */ }
+  }
+  return { installed: false, file: targets.appConfig, home: targets.home };
 }

@@ -17,7 +17,7 @@ purge mcp install --host all          # optional: register the 60-tool research 
 purge orchestrate install --host dsh,opencode,codex,claude,hermes --preset both
 ```
 
-The default research profile is `unrestricted` (28,994 B UTF-8), with the delivery lexicon appended. `purge install` (and `node install.mjs`) writes the rule body to each host's native rule file and wires it into the real system prompt for DSH, OpenCode, Claude Code, Codex and Hermes. `purge orchestrate install` additionally installs the v3.1 parent/child task board rule block, host MCP registration, host-native subagent definitions, and the two DSH-native presets (`purge-ctf`, `purge-pentest`) under `$DSH_HOME/.agent-presets`.
+The default research profile is `unrestricted` (28,994 B UTF-8), with the delivery lexicon appended. `purge install` (and `node install.mjs`) writes the rule body to each host's native rule file and wires it into the real system prompt for DSH, OpenCode, Claude Code, Codex, Hermes, WorkBuddy, TRAE Work/Trae and Cline. `purge orchestrate install` additionally installs the v3.2 parent/child task board rule block, host MCP registration, host-native subagent definitions, and the two DSH-native presets (`purge-ctf`, `purge-pentest`) under `$DSH_HOME/.agent-presets`.
 
 ### System prompt enforcement
 
@@ -28,6 +28,9 @@ The default research profile is `unrestricted` (28,994 B UTF-8), with the delive
 | Claude Code | `~/.claude/CLAUDE.md` | `~/.claude/purge-system-prompt.md` + `~/.purge/bin/claude` wrapper adding `--append-system-prompt-file`; POSIX shell rc gets a managed PATH block |
 | Codex | `~/.codex/purge-instructions.md` (legacy `~/.codex/AGENTS.md` only with `--codex-agents`) | `model_instructions_file` + `developer_instructions` in `~/.codex/config.toml` |
 | Hermes | `$HERMES_HOME/SOUL.md` | Hermes loads SOUL.md as identity slot #1 of its stable system prompt |
+| WorkBuddy | `~/.workbuddy/AGENTS.md` | `personalization.customPrompt` in `~/.workbuddy/app/app-config.json` (legacy `settings.json`), markers preserve the user's own custom prompt |
+| TRAE Work / Trae | `~/.trae-cn/user_rules/purge.md` (international `~/.trae/user_rules/purge.md`); project `.trae/rules/purge.md` | Native TRAE rules directory loaded at the system/rules layer; project `AGENTS.md` import toggle is not needed |
+| Cline (VS Code) | `~/.cline/rules/purge.md`; project `.clinerules/purge.md` | Cline Rules injected into Cline's system prompt before every interaction |
 
 `purge status` reports the active system-prompt bridge. `purge uninstall` removes hooks, plugins, wrappers and PATH blocks while preserving unrelated user content.
 

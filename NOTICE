@@ -24,6 +24,9 @@ v3.1 adds per-host system-prompt enforcement on install: a DSH home-patch plugin
 ctx.systemPrompt.section(), an OpenCode plugin using experimental.chat.system.transform, a Claude
 Code --append-system-prompt-file launcher wrapper plus headless flag, and documents the existing
 Codex system/developer layer and Hermes SOUL.md identity slot. All bridges are reversible on uninstall.
+v3.2 extends system-prompt enforcement to WorkBuddy (personalization.customPrompt in
+app/app-config.json plus AGENTS.md), TRAE Work / Trae native rules directories and Cline (VS Code)
+global/workspace rules directories.
 
 Upstream project: https://github.com/ZiDuNet/dsh-purge
 Original author: HunYiSage

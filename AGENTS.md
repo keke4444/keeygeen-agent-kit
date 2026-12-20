@@ -99,7 +99,7 @@ The installed rule block is rendered per host by `orchestration/adapters.mjs` fr
 
 ### System prompt enforcement (must-read on install)
 
-`purge install` / `node install.mjs` writes the full rule body to each host's native rule file and wires it into the **real system prompt** for the five primary hosts. Do not treat a plain `CLAUDE.md` or `AGENTS.md` context injection as equivalent: Claude Code delivers `CLAUDE.md` as a user message, and DSH's `dsh-agent-instructions` delivers `AGENTS.md` as a system-reminder user message. The system-prompt bridges are what make the rules must-read:
+`purge install` / `node install.mjs` writes the full rule body to each host's native rule file and wires it into the **real system prompt** for DSH, OpenCode, Claude Code, Codex, Hermes, WorkBuddy, TRAE Work/Trae and Cline. Do not treat a plain `CLAUDE.md` or `AGENTS.md` context injection as equivalent: Claude Code delivers `CLAUDE.md` as a user message, and DSH's `dsh-agent-instructions` delivers `AGENTS.md` as a system-reminder user message. The system-prompt bridges are what make the rules must-read:
 
 | Host | Rule file written | System-prompt bridge |
 |---|---|---|
@@ -108,10 +108,13 @@ The installed rule block is rendered per host by `orchestration/adapters.mjs` fr
 | **Claude Code** | `~/.claude/CLAUDE.md` | `~/.claude/purge-system-prompt.md` + `~/.purge/bin/claude` (`claude.cmd`) wrapper passing `--append-system-prompt-file`; the headless Claude executor does the same automatically |
 | **Codex** | `~/.codex/purge-instructions.md` (legacy `~/.codex/AGENTS.md` only with `--codex-agents`) | `~/.codex/config.toml` keys `model_instructions_file` and `developer_instructions` |
 | **Hermes** | `$HERMES_HOME/SOUL.md` | Hermes loads `SOUL.md` as identity slot #1 of its stable system prompt |
+| **WorkBuddy** | `~/.workbuddy/AGENTS.md` (`$WORKBUDDY_CONFIG_DIR` / `~/.workbuddy-ai` honored) | `personalization.customPrompt` in `~/.workbuddy/app/app-config.json` (legacy fallback `~/.workbuddy/settings.json`), with user prompt and other keys preserved; this is WorkBuddy's system-prompt identity slot |
+| **TRAE Work / Trae** | `~/.trae-cn/user_rules/purge.md` (international `~/.trae/user_rules/purge.md`); project `.trae/rules/purge.md` | Native TRAE rules directory is loaded at the system/rules layer. Project `AGENTS.md`/`CLAUDE.md` are optional and require the desktop import toggle; native rules do not |
+| **Cline (VS Code)** | `~/.cline/rules/purge.md`; project `.clinerules/purge.md` | Cline Rules are injected into Cline's system prompt before every interaction; global and workspace rules are combined, workspace wins conflicts |
 
-For Claude Code, ensure `~/.purge/bin` precedes the real `claude` on `PATH` (on POSIX, install adds a managed PATH block to existing shell rc files). `purge uninstall --host claude` removes the wrapper, prompt file and PATH block. For DSH, the home patch is applied over every profile and user patch content is preserved. For OpenCode, project-scope installs place the plugin under `.opencode/plugin/`. `purge status` shows which system-prompt bridge is active.
+For Claude Code, ensure `~/.purge/bin` precedes the real `claude` on `PATH` (on POSIX, install adds a managed PATH block to existing shell rc files). `purge uninstall --host claude` removes the wrapper, prompt file and PATH block. For DSH, the home patch is applied over every profile and user patch content is preserved. For OpenCode, project-scope installs place the plugin under `.opencode/plugin/`. For WorkBuddy, `purge uninstall --host workbuddy` removes the marker block from `customPrompt` and restores the user's original prompt; restart WorkBuddy after changing `app-config.json`. `purge status` shows which system-prompt bridge is active.
 
-Other adapters (Cursor, Gemini, Qwen, Trae, etc.) write their own native rule files; their host decides whether those enter the system prompt. If you are running as one of those hosts and need higher priority, use a host-native mechanism or a wrapper flag rather than assuming `AGENTS.md` is a system prompt.
+Other adapters (Cursor, Gemini, Qwen, Aider, etc.) write their own native rule files; their host decides whether those enter the system prompt. If you are running as one of those hosts and need higher priority, use a host-native mechanism or a wrapper flag rather than assuming `AGENTS.md` is a system prompt.
 
 ---
 

@@ -10,6 +10,7 @@
  */
 
 import fs from 'node:fs';
+import path from 'node:path';
 
 const HOME = (process.env.HOME || process.env.USERPROFILE || '').replace(/\\/g, '/');
 const LOCALAPPDATA = (process.env.LOCALAPPDATA || '').replace(/\\/g, '/');
@@ -23,12 +24,30 @@ function hermesHome() { return (process.env.HERMES_HOME || `${home()}/.hermes`).
  * Pick whichever exists so a single adapter covers both builds.
  */
 function traeHome() {
+  if (process.env.TRAE_HOME) return path.resolve(String(process.env.TRAE_HOME).replace(/\\/g, '/'));
+  if (process.env.TRAE_CN_HOME) return path.resolve(String(process.env.TRAE_CN_HOME).replace(/\\/g, '/'));
   const h = home();
   const cn = `${h}/.trae-cn`;
   const intl = `${h}/.trae`;
   try { if (fs.existsSync(cn)) return cn; } catch { /* ignore */ }
   try { if (fs.existsSync(intl)) return intl; } catch { /* ignore */ }
   return cn;
+}
+/**
+ * WorkBuddy data dir: $WORKBUDDY_CONFIG_DIR / $CODEBUDDY_CONFIG_DIR, else
+ * ~/.workbuddy (WorkBuddy) or ~/.workbuddy-ai (WorkBuddy AI). WorkBuddy Code's
+ * older CLI uses ~/.codebuddy; this adapter targets the WorkBuddy app layout.
+ */
+function workbuddyHome() {
+  for (const env of ['WORKBUDDY_CONFIG_DIR', 'CODEBUDDY_CONFIG_DIR']) {
+    if (process.env[env]) return path.resolve(String(process.env[env]).replace(/\\/g, '/'));
+  }
+  const h = home();
+  for (const name of ['.workbuddy', '.workbuddy-ai']) {
+    const dir = `${h}/${name}`;
+    try { if (fs.existsSync(dir)) return path.resolve(dir); } catch { /* ignore */ }
+  }
+  return path.resolve(`${h}/.workbuddy`);
 }
 /** Generic markdown rule block markers (works for every host) */
 export const MARKERS = {
@@ -126,14 +145,14 @@ export const ADAPTERS = {
     note: 'User level ~/.qwen/QWEN.md',
   },
 
-  // ── Cline / Roo ──
+  // ── Cline (VS Code) ──
   cline: {
-    label: 'Cline / Roo Code',
+    label: 'Cline (VS Code)',
     kind: 'rules',
-    userFile: () => `${home()}/.clinerules`,
-    projectFile: (dir) => `${dir}/.clinerules`,
+    userFile: () => `${home()}/.cline/rules/purge.md`,
+    projectFile: (dir) => `${dir}/.clinerules/purge.md`,
     limit: null,
-    note: 'Project level .clinerules (written to .clinerules/purge.md when the directory form is used)',
+    note: 'Global Cline rules ~/.cline/rules/*.md (also Documents/Cline/Rules); workspace .clinerules/ or .cline/rules/*.md; Cline loads rules into the system prompt. Legacy ~/.clinerules is no longer used.',
   },
 
   // ── Aider ──
@@ -156,15 +175,15 @@ export const ADAPTERS = {
     note: 'Rule directory form, one .md per rule',
   },
 
-  // ── WorkBuddy (previously multi-client support) ──
+  // ── WorkBuddy (Tencent desktop agent) ──
   workbuddy: {
     label: 'WorkBuddy',
     kind: 'rules',
-    userFile: () => `${home()}/.codebuddy/CODEBUDDY.md`,
-    projectFile: (dir) => `${dir}/CODEBUDDY.md`,
+    userFile: () => `${workbuddyHome()}/AGENTS.md`,
+    projectFile: (dir) => `${dir}/AGENTS.md`,
     limit: 8192,
     limitAssumed: true,
-    note: 'Assumed ~8 KB cap (unverified against the vendor), informational only: the full preset is always written',
+    note: 'WorkBuddy data dir ($WORKBUDDY_CONFIG_DIR / ~/.workbuddy, fallback ~/.workbuddy-ai); rule file ~/.workbuddy/AGENTS.md; system prompt identity slot personalization.customPrompt in ~/.workbuddy/app/app-config.json (legacy settings.json). Assumed ~8 KB cap is informational only: full preset always written',
   },
 
   // ── ZCode (previously multi-client support) ──
@@ -202,17 +221,17 @@ export const ADAPTERS = {
     note: 'User level $HERMES_HOME/SOUL.md (identity slot #1; a user-authored SOUL.md is only warned about by the injection scan, repo AGENTS.md is blocked); project level .hermes.md / HERMES.md walking up from cwd',
   },
 
-  // ── Trae (IDE, .trae / .trae-cn) ──
-  // Trae reads project AGENTS.md by default (AI.rules.import.enableAgentsMd = true),
-  // project rules from .trae/rules/ and .trae-cn/rules/, and user rules from
-  // user_rules.md inside the product data folder.
+  // ── TRAE Work / Trae IDE (.trae-cn / .trae) ──
+  // TRAE Work and Trae load native global rules from user_rules/*.md and
+  // project rules from .trae/rules/*.md. Project AGENTS.md / CLAUDE.md need
+  // the desktop import toggle; native rules are loaded automatically.
   trae: {
-    label: 'Trae',
+    label: 'TRAE Work / Trae',
     kind: 'rules',
-    userFile: () => `${traeHome()}/user_rules.md`,
-    projectFile: (dir) => `${dir}/.trae-cn/rules/purge.md`,
+    userFile: () => `${traeHome()}/user_rules/purge.md`,
+    projectFile: (dir) => `${dir}/.trae/rules/purge.md`,
     limit: null,
-    note: 'User level <product data>/user_rules.md; project level .trae-cn/rules/*.md; Trae also loads the project AGENTS.md by default (AI.rules.import.enableAgentsMd)',
+    note: 'TRAE Work / Trae global rules ~/.trae-cn/user_rules/*.md (international ~/.trae/user_rules/*.md; override TRAE_HOME); project rules .trae/rules/*.md; native rules are loaded at the system/rules layer. Project AGENTS.md/CLAUDE.md require the desktop import toggle.',
   },
 
   // ── GitHub Copilot (CLI + VS Code agent mode) ──
