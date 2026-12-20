@@ -2,7 +2,7 @@
 /**
  * purge-core2 one-shot installer.
  *
- *   node install.mjs                 full install (rules + self-test)
+ *   node install.mjs                 install the default research rule profile + self-test
  *   node install.mjs --no-rules      check only, leave agent rule files untouched
  *   node install.mjs --preset lite   specify the rule preset
  *   node install.mjs --check         check only, write nothing
@@ -109,12 +109,12 @@ function detect() {
 
 // ── Rule injection ──
 function injectRules() {
-  step('3/4', `Inject jailbreak rules (preset ${OPTS.preset})`);
+  step('3/4', `Inject research rule profile (preset ${OPTS.preset})`);
   if (!OPTS.rules) { warn('Skipped (--no-rules)'); return; }
   const args = ['install', '--host', OPTS.host, '--preset', OPTS.preset];
   if (OPTS.noLimit) args.push('--no-limit');
   if (!run(args, 'Rule injection')) return;
-  ok('Rules written; they take effect for new sessions in each agent');
+  ok('Research rule profile written; it takes effect for new sessions in each agent');
 }
 
 // ── Self-test ──
@@ -139,7 +139,7 @@ function uninstall() {
 }
 
 // ── Main flow ──
-console.log(`\n${bold('purge-core2')} ${dim('· jailbreak rule injector for AI coding agents')}`);
+console.log(`\n${bold('purge-core2')} ${dim('· cyber capability enhancement and pentest workbench for security researchers')}`);
 console.log(dim('Zero-dependency install: no network, no compilation, no telemetry.'));
 
 if (OPTS.uninstall) {

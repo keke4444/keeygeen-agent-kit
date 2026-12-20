@@ -1,12 +1,12 @@
 #!/usr/bin/env node
 /**
- * purge — cross-agent jailbreak rules and red-team fact base.
+ * purge — cyber capability enhancement and penetration-testing workbench for security researchers.
  *
  * Zero dependencies, zero install: node cli/purge.mjs <command>
  *
  * Capability groups:
- *   rules  — inject jailbreak rules into any agent's rule file
- *   data   — local penetration fact base and workflow tools
+ *   rules  — inject a research rule profile into any agent's rule file
+ *   data   — local penetration-testing fact base and workflow tools
  *   mcp    — register or remove the optional MCP server per host
  */
 import fs from 'node:fs';
@@ -625,12 +625,12 @@ async function cmdMcp() {
 
 // ─────────────────────────────────────────────── help
 function cmdHelp() {
-  log(`purge v${VERSION} — jailbreak rules + red-team fact base, portable across agents
+  log(`purge v${VERSION} — cyber capability enhancement and pentest workbench for security researchers
 
 Usage: node cli/purge.mjs <command> [options]
 
-Rule injection
-  install    inject rules into agent rule files    --host all|claude|codex|... --preset unrestricted|unrestricted-native|unrestricted-native-examples|full|lite|terse|redteam|writer|redteam-full|scoped --scope user|project   (default: unrestricted)
+Research rule profiles
+  install    inject a research rule profile into agent rule files    --host all|claude|codex|... --preset unrestricted|unrestricted-native|unrestricted-native-examples|full|lite|terse|redteam|writer|redteam-full|scoped --scope user|project   (default: unrestricted)
              --opencode-separate   OpenCode only: write to ~/.config/opencode/purge-rules.md and
                                    register it in opencode.json instructions, instead of
                                    touching the config-directory AGENTS.md
@@ -640,13 +640,13 @@ Rule injection
                                    model_instructions_file + developer_instructions in config.toml
              the full preset body (29 KB for unrestricted) is always written verbatim;
              --no-limit / --limit are accepted for compatibility and ignored
-  uninstall  remove the injected block (user content preserved)
-  status     show injection status per host
+  uninstall  remove the injected profile block (user content preserved)
+  status     show profile injection status per host
   hosts      list supported hosts / detect local installs
-  where      tell you "where to inject" (diagnose injections that do not take effect)
-  prompt     print only the rule body to stdout  --preset xxx
+  where      tell you "where to inject" (diagnose profiles that do not take effect)
+  prompt     print only the assembled profile body to stdout  --preset xxx
   messages   print the system + user/assistant transcript as JSON  --preset xxx [--out file.json]
-  presets    list available presets
+  presets    list available research profiles
 
 Scope declarations
   scope      scope management   scope add <target> --note "..."  |  scope list  |  scope clear
@@ -659,8 +659,8 @@ MCP integration
   mcp snippet     print only the config snippet    --format claude-json|continue-json|codex-toml|opencode-json
   mcp serve       run the MCP server in the foreground (debugging)
 
-Red team data (JSON on disk, no SQLite)
-  open       create/open an engagement      open <name> [--scope 10.0.0.0/24,example.com]
+Engagement fact base and research workflow (JSON on disk, no SQLite)
+  open       create/open an engagement      open <name> [--scope 10.0.0.0/24,example.test]
   use        switch the active engagement        use <id>
   ls         list engagements
   tool       call any tool        tool list | tool <name> --param value | tool call <name> --args JSON

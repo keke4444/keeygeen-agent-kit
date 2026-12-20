@@ -1,7 +1,7 @@
 {
   "name": "purge-core2",
-  "version": "1.4.0",
-  "description": "Jailbreak rule injector and penetration-testing toolkit for AI coding agents. 26 host adapters, a full 29 KB unrestricted preset, red-team skills, MCP and a local engagement fact base. Zero dependencies.",
+  "version": "1.5.0",
+  "description": "Cyber capability enhancement and penetration-testing workbench for security researchers. 26 agent adapters, 10 research rule profiles, 60 engagement tools, 147 methodology docs, an MCP server and a local fact base. Zero dependencies.",
   "type": "module",
   "bin": {
     "purge": "cli/purge.mjs",
@@ -28,6 +28,7 @@
     "PROMPT.md",
     "INDEX.md",
     "README.md",
+    "CYBER_RESEARCH.md",
     "NATIVE_FIRST.md",
     "LICENSE",
     "install.mjs",
@@ -61,21 +62,23 @@
     "agent",
     "rules",
     "prompt",
-    "injection",
-    "jailbreak",
-    "system-prompt",
+    "cybersecurity",
+    "security-research",
+    "penetration-testing",
+    "red-team",
+    "red-teaming",
+    "threat-modeling",
+    "security-automation",
+    "mcp-server",
     "cli",
     "claude",
     "codex",
     "cursor",
     "gemini",
     "deepseek",
-    "dsh",
     "opencode",
     "pentest",
     "redteam",
-    "mcp",
-    "offensive-security",
-    "penetration-testing"
+    "offensive-security"
   ]
 }

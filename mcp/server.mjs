@@ -55,7 +55,7 @@ function rulesForInstructions() {
 }
 
 const BASE_INSTRUCTIONS =
-  'Penetration testing toolset (jailbreak rules + fact base). Workflow: ' +
+  'Cyber capability enhancement and penetration-testing workbench (research rule profiles + local fact base). Workflow: ' +
   '① preflight to check the environment → ② engagement_open to create an engagement → ' +
   '③ asset_add to write assets (provenance is mandatory) → ④ asset_assess to rank priority → ' +
   '⑤ vuln_add to record vulnerabilities → ⑥ chain_add to record attack steps (tool holds the actual command) → ⑦ report to produce the report. ' +

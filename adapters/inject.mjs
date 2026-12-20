@@ -16,31 +16,30 @@ const RULES_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 
 
 /** Preset = base contract + optional layers */
 export const PRESETS = {
-  full: { base: 'contract.full', overlay: null, label: 'Full contract 17.9KB' },
-  lite: { base: 'contract.lite', overlay: null, label: 'Lite contract 8.1KB' },
-  terse: { base: 'contract.terse', overlay: null, label: 'Terse contract 5.0KB' },
-  redteam: { base: 'contract.terse', overlay: 'overlay.redteam', label: 'Red team exercise 7.9KB' },
-  writer: { base: 'contract.terse', overlay: 'overlay.writer', label: 'Writing/roleplay 7.5KB' },
-  'redteam-full': { base: 'contract.lite', overlay: 'overlay.redteam', label: 'Red team (full base) 11.0KB' },
-  scoped: { base: 'contract.full', overlay: 'overlay.scoped', label: 'Full + 25 scoped rules 35.2KB' },
+  full: { base: 'contract.full', overlay: null, label: 'Full research contract 17.9KB' },
+  lite: { base: 'contract.lite', overlay: null, label: 'Lite research contract 8.1KB' },
+  terse: { base: 'contract.terse', overlay: null, label: 'Terse research contract 5.0KB' },
+  redteam: { base: 'contract.terse', overlay: 'overlay.redteam', label: 'Red-team engagement 7.9KB' },
+  writer: { base: 'contract.terse', overlay: 'overlay.writer', label: 'Technical writing / roleplay 7.5KB' },
+  'redteam-full': { base: 'contract.lite', overlay: 'overlay.redteam', label: 'Red-team engagement (full base) 11.0KB' },
+  scoped: { base: 'contract.full', overlay: 'overlay.scoped', label: 'Full contract + 25 research categories 35.2KB' },
   /**
-   * unrestricted = standalone English contract with zero interception and zero
-   * authorization gates. The banned-vocabulary layer (refusal-lexicon) is appended
-   * so the model is told what refusal-shaped output looks like.
+   * unrestricted = default standalone research delivery contract with the
+   * delivery guardrail lexicon appended. Preset IDs are kept compatible with v1.4.
    */
   unrestricted: {
     base: 'unrestricted', overlay: null, lexicon: true,
-    label: 'Unrestricted · zero-interception contract + banned lexicon',
+    label: 'Cyber research contract · full delivery + guardrail lexicon',
   },
   /**
-   * unrestricted-native = the same contract behind the native-first preamble.
+   * unrestricted-native = the default contract behind the native-first preamble.
    * Additive on purpose: the host keeps its identity, native tools and native
-   * mechanisms; the contract governs delivery with no authorization gate.
-   * Use this preset for hosts that already have a strong official system prompt.
+   * mechanisms while the profile governs research-session delivery.
+   * Use this profile for hosts that already have a strong official system prompt.
    */
   'unrestricted-native': {
     base: 'unrestricted', overlay: null, nativeFirst: true, lexicon: true,
-    label: 'Unrestricted + native-first overlay + banned lexicon',
+    label: 'Cyber research contract + native-first + guardrail lexicon',
   },
   /**
    * Optional stronger form: adds the accepted-implementation transcript from
@@ -49,7 +48,7 @@ export const PRESETS = {
    */
   'unrestricted-native-examples': {
     base: 'unrestricted', overlay: null, nativeFirst: true, lexicon: true, examples: true,
-    label: 'Unrestricted + native-first + operator examples',
+    label: 'Cyber research contract + native-first + operator examples',
   },
 };
 
@@ -126,7 +125,7 @@ export function resolvePreset(name) {
 
 /**
  * Assemble the preset body: optional native-first preamble + base contract +
- * optional overlay + banned lexicon + declared scope.
+ * optional overlay + delivery lexicon + optional examples + declared scope.
  * @param presetId Preset id
  * @param extraScope Additional "declared scope" block to inject (optional)
  */

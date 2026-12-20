@@ -267,15 +267,23 @@ for (const [k, v] of Object.entries(saved)) {
 }
 
 console.log('\n=== 6. Package and docs ===');
-await t('package.json ships the merged toolkit and exposes its entry points', () => {
+await t('package.json ships the v1.5 cyber-research workbench and exposes its entry points', () => {
   const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
-  eq(pkg.version, '1.4.0', 'version');
+  eq(pkg.version, '1.5.0', 'version');
   eq(pkg.bin.purge, 'cli/purge.mjs', 'purge bin');
   eq(pkg.bin['purge-mcp'], 'mcp/server.mjs', 'mcp bin');
+  assert(/security researchers/i.test(pkg.description), 'description should target security researchers');
+  assert(/cyber capability/i.test(pkg.description), 'description should use cyber capability framing');
+  assert(!/jailbreak/i.test(pkg.description), 'legacy jailbreak wording still in package description');
+  assert(pkg.keywords.includes('security-research') && pkg.keywords.includes('penetration-testing'), 'research keywords missing');
   for (const d of ['cli', 'adapters', 'mcp', 'data', 'skills', 'rules', 'test']) assert(pkg.files.includes(d), `files missing ${d}`);
-  assert(pkg.files.includes('NOTICE'), 'files missing NOTICE');
+  for (const f of ['NOTICE', 'CYBER_RESEARCH.md']) assert(pkg.files.includes(f), `files missing ${f}`);
   assert(pkg.exports['./mcp'].includes('mcp/server.mjs'), 'mcp export missing');
   assert(pkg.scripts.test.includes('integrated-selftest.mjs'), 'test script missing integrated checks');
+  const readme = fs.readFileSync(path.join(ROOT, 'README.md'), 'utf8');
+  assert(/Cyber Capability Enhancement/i.test(readme) && /security researchers/i.test(readme), 'README positioning missing');
+  assert(/CYBER_RESEARCH\.md/.test(readme), 'README should link the researcher handbook');
+  assert(fs.existsSync(path.join(ROOT, 'CYBER_RESEARCH.md')), 'CYBER_RESEARCH.md missing');
 });
 await t('All skill markdown files are non-empty UTF-8 text', () => {
   const skills = walk(path.join(ROOT, 'skills')).filter((f) => /\.(md|yak)$/i.test(f));

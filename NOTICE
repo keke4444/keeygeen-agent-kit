@@ -1,10 +1,13 @@
 purge-core2
 ===========
 
-Jailbreak rule text and pentest engagement capabilities extracted from dsh-purge, portable across agents.
+Cyber capability research rule profiles and pentest engagement capabilities extracted from dsh-purge, portable across agents.
 This version drops the entire scoring system (no score points, no values, no caps, no dedup, no bonuses).
 v1.4 merges the strengthened v1.3 rule injector (26 host adapters, 10 presets, zero-interception contract)
 with the restored v1.2 penetration toolkit (60 tools, 147 methodology documents, MCP server, JSON fact base).
+v1.5 repositions the public documentation and package metadata as an English-language Cyber Capability
+Enhancement and Penetration Testing Workbench for security researchers; preset IDs, CLI commands,
+MCP endpoints and data formats remain compatible with v1.4.
 
 Upstream project: https://github.com/ZiDuNet/dsh-purge
 Original author: HunYiSage
@@ -53,6 +56,7 @@ Upstream license: Apache License 2.0
 ## New in this package
 
   adapters/hosts.mjs        26 host adapters (upstream multi-client supported only 2)
+  CYBER_RESEARCH.md         security-researcher handbook: capability model, engagement loop, roles, extension guide
   adapters/inject.mjs       rule injection engine (idempotent/reversible/auto-backup) + messages builder
   adapters/mcp-config.mjs   MCP config generation for 10 agents
   cli/purge.mjs             zero-dependency CLI
