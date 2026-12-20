@@ -33,6 +33,8 @@ import {
   installOrchestration, uninstallOrchestration, orchestrationStatus, HOST_ADAPTERS,
 } from '../orchestration/adapters.mjs';
 import { PROTOCOL_VERSION as ORCH_PROTOCOL_VERSION, PRESETS as ORCH_PRESETS } from '../orchestration/protocol.mjs';
+import { runTask, runNext } from '../orchestration/workers.mjs';
+import { probeExecutors, EXTERNAL_EXECUTORS } from '../orchestration/executors.mjs';
 import {
   MCP_TARGETS, listMcpTargets, installMcp, uninstallMcp, inspectMcp, snippetFor,
 } from '../adapters/mcp-config.mjs';
@@ -647,6 +649,7 @@ function cmdOrchestrate() {
   const common = {
     hosts, preset: argv.preset || 'both', scope: argv.scope || 'user', dir: argv.dir,
     purgeData: dataRoot(), nodeBin: argv['node-bin'], dshHome: argv['dsh-home'], backup: argv['no-backup'] !== true,
+    keeygeenBridgeUrl: argv['bridge-url'],
     removePresets: argv['keep-presets'] !== true,
   };
   if (sub === 'adapters') {
@@ -654,6 +657,19 @@ function cmdOrchestrate() {
     for (const a of Object.values(HOST_ADAPTERS)) {
       log(`  ${a.id.padEnd(10)} ${a.label.padEnd(16)} transport=${a.transport}`);
       log(`             native: ${a.nativeSubagents.join(', ')}`);
+      if (a.externalMethod) log(`             external: ${a.externalMethod.slice(0, 180)}`);
+      if (a.capabilities?.externalExecutors) log(`             executors: ${a.capabilities.externalExecutors.join(', ')}`);
+    }
+    log('\nExternal executors:');
+    for (const e of Object.values(EXTERNAL_EXECUTORS)) log(`  ${e.id.padEnd(12)} ${e.label.padEnd(22)} ${e.invocation}`);
+    return;
+  }
+  if (sub === 'doctor') {
+    const detected = probeExecutors();
+    log(`Orchestration protocol v${ORCH_PROTOCOL_VERSION} — external executor probe:`);
+    for (const e of Object.values(detected)) {
+      log(`  ${e.available ? '✓' : '·'} ${e.id.padEnd(12)} ${e.label.padEnd(22)} ${e.kind === 'http' ? e.endpoint : (e.available ? e.bin : 'not found')}`);
+      log(`      ${e.invocation}`);
     }
     return;
   }
@@ -684,11 +700,11 @@ function cmdOrchestrate() {
     }
     return;
   }
-  fail('Usage: orchestrate adapters|install|status|uninstall [--host dsh,opencode,zcode,codex,claude,hermes] [--preset ctf|pentest|both|general]');
+  fail('Usage: orchestrate adapters|doctor|install|status|uninstall [--host dsh,opencode,codex,claude,hermes] [--preset ctf|pentest|both|general]');
 }
 
 // ─────────────────────────────────────────────── portable multi-agent team board
-function cmdTeam() {
+async function cmdTeam() {
   const sub = argv._[1] || 'help';
   const runtime = new TeamRuntime({ root: argv['orch-root'] || path.join(dataRoot(), 'orchestration') });
   const kvEvidence = (value) => value
@@ -787,6 +803,35 @@ function cmdTeam() {
     log(JSON.stringify(runtime.review(taskId, payload), null, 2));
     return;
   }
+  if (sub === 'run') {
+    const taskId = argv._[2];
+    if (!taskId) fail('Usage: team run <taskId> [--executor claude|codex|opencode|hermes|keeygeen|pentestgpt|pentestagent] [--model name] [--cwd dir] [--agent name] [--target host] [--transport cli|http] [--base-url url] [--timeout ms]');
+    const options = {
+      executor: argv.executor, model: argv.model, cwd: argv.cwd ? path.resolve(String(argv.cwd)) : undefined,
+      target: argv.target, timeoutMs: argv.timeout ? Number(argv.timeout) : undefined,
+      agent: argv.agent, sandbox: argv.sandbox, autoApprove: argv['auto-approve'] === true ? true : undefined,
+      baseURL: argv['base-url'], transport: argv.transport, worktree: argv.worktree === true,
+      provider: argv.provider, oneshot: argv.oneshot === true, maxTurns: argv['max-turns'] ? Number(argv['max-turns']) : undefined,
+    };
+    const r = await runTask(runtime, taskId, options);
+    log(JSON.stringify(r, null, 2));
+    if (!r.ok) process.exitCode = 1;
+    return;
+  }
+  if (sub === 'run-next') {
+    const options = {
+      executor: argv.executor, model: argv.model, cwd: argv.cwd ? path.resolve(String(argv.cwd)) : undefined,
+      target: argv.target, timeoutMs: argv.timeout ? Number(argv.timeout) : undefined,
+      agent: argv.agent, sandbox: argv.sandbox, autoApprove: argv['auto-approve'] === true ? true : undefined,
+      baseURL: argv['base-url'], transport: argv.transport, worktree: argv.worktree === true,
+      provider: argv.provider, oneshot: argv.oneshot === true, maxTurns: argv['max-turns'] ? Number(argv['max-turns']) : undefined,
+    };
+    const r = await runNext(runtime, options);
+    if (!r) { log(JSON.stringify({ task: null, note: 'No dependency-ready external-executor task is queued' }, null, 2)); return; }
+    log(JSON.stringify(r, null, 2));
+    if (!r.ok) process.exitCode = 1;
+    return;
+  }
   if (sub === 'cancel') {
     const taskId = argv._[2];
     if (!taskId) fail('Usage: team cancel <taskId> [--by <parentId>] [--reason text]');
@@ -803,7 +848,7 @@ function cmdTeam() {
     log(JSON.stringify(runtime.finalize(teamId, payload), null, 2));
     return;
   }
-  fail('Usage: team open|list|status|dispatch|next|claim|heartbeat|complete|fail|inbox|send|review|cancel|finalize');
+  fail('Usage: team open|list|status|dispatch|next|claim|heartbeat|complete|fail|inbox|send|review|run|run-next|cancel|finalize');
 }
 
 // ─────────────────────────────────────────────── help
@@ -834,15 +879,21 @@ Research rule profiles
 Scope declarations
   scope      scope management   scope add <target> --note "..."  |  scope list  |  scope clear
 
-Multi-agent orchestration (portable parent/child task board)
-  orchestrate adapters                  list host adapters and capabilities
-  orchestrate install --host dsh,opencode,zcode,codex,claude,hermes --preset both
-             installs the orchestration rule block, MCP registration/snippet and DSH presets
+Multi-agent orchestration (portable parent/child task board + real external agent adapters)
+  orchestrate adapters                  list host adapters, native methods and external executors
+  orchestrate doctor                    detect claude/codex/opencode/hermes/pentestgpt/pentestagent binaries
+  orchestrate install --host dsh,opencode,codex,claude,hermes --preset both
+             installs rule block, host MCP config, native subagents (Claude/OpenCode),
+             Hermes mcp_servers config and DSH presets (including keeygeen-pentest-mcp)
   orchestrate status | uninstall [--host ...]
   team open <objective> --preset ctf|pentest|both|general --adapter <host>
   team dispatch <parentId> --file assignments.json
   team claim <workerId> [--task taskId] | team heartbeat <taskId> --note "..."
   team complete <taskId> --file result.json | team fail <taskId> --error "..."
+  team run <taskId> [--executor claude|codex|opencode|hermes|keeygeen|pentestgpt|pentestagent]
+             [--cwd dir] [--model name] [--agent name] [--target host] [--transport cli|http]
+             claims the task, runs the real external agent and submits the result
+  team run-next [--executor name]       run the next dependency-ready external task
   team inbox <rootId|taskId> [--since N] [--unread-only]
   team send <fromId> <toId> <message>
   team review <taskId> --reviewer <parentId> --disposition accept|rework --note "..."

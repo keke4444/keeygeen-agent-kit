@@ -267,9 +267,9 @@ for (const [k, v] of Object.entries(saved)) {
 }
 
 console.log('\n=== 6. Package and docs ===');
-await t('package.json ships the v2.0 cyber-research + orchestration workbench and exposes its entry points', () => {
+await t('package.json ships the v2.1 cyber-research + orchestration workbench and exposes its entry points', () => {
   const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
-  eq(pkg.version, '2.0.0', 'version');
+  eq(pkg.version, '2.1.0', 'version');
   eq(pkg.bin.purge, 'cli/purge.mjs', 'purge bin');
   eq(pkg.bin['purge-mcp'], 'mcp/server.mjs', 'mcp bin');
   eq(pkg.bin['purge-orchestration-mcp'], 'orchestration/mcp-server.mjs', 'orchestration mcp bin');

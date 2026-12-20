@@ -17,7 +17,17 @@ purge mcp install --host all          # optional: register the 60-tool research 
 purge orchestrate install --host dsh,opencode,zcode,codex,claude,hermes --preset both
 ```
 
-The default cyber-research profile is `unrestricted` (28,994 B UTF-8), with the delivery lexicon appended. `purge orchestrate install` additionally installs the v2.0 parent/child task board rule block, MCP registration/snippet, and the two native DSH presets (`keeygeen-ctf`, `keeygeen-pentest`) under `$DSH_HOME/.agent-presets`.
+The default cyber-research profile is `unrestricted` (28,994 B UTF-8), with the delivery lexicon appended. `purge orchestrate install` additionally installs the v2.1 parent/child task board rule block, host MCP registration, host-native subagent definitions, and the two native DSH presets (`keeygeen-ctf`, `keeygeen-pentest`) under `$DSH_HOME/.agent-presets`.
+
+Host-specific install targets:
+
+| Host | Extra files installed |
+|---|---|
+| Claude Code | `~/.claude/agents/keeygeen-ctf.md`, `~/.claude/agents/keeygeen-pentest.md`, `~/.claude.json` MCP entry |
+| OpenCode | `~/.config/opencode/agent/keeygeen-ctf.md`, `~/.config/opencode/agent/keeygeen-pentest.md`, `opencode.json` MCP entry |
+| Codex | `~/.codex/config.toml` MCP entry; external workers run through `codex exec` / `codex exec fork` |
+| Hermes | `mcp_servers.purge-orchestration` in `$HERMES_HOME/config.yaml`; external workers run through `hermes chat -q ... -Q` |
+| DSH | `$DSH_HOME/.agent-presets/keeygeen-{ctf,pentest}/` with `purge`, `orchestration`, and `keeygeen-pentest-mcp` MCP rows |
 
 ---
 
@@ -46,9 +56,9 @@ purge tool list          # 60 tools
 purge-mcp --selftest     # MCP schemas valid
 node test/selftest.mjs             # 37 checks in a temp dir
 node test/integrated-selftest.mjs  # 18 CLI/MCP/fact-base checks
-node test/orchestration-selftest.mjs  # 26 orchestration/host-adapter checks
+node test/orchestration-selftest.mjs  # 38 orchestration/executor/host-adapter checks
 purge orchestrate status           # orchestration adapter status
-node orchestration/mcp-server.mjs --selftest  # 14 orchestration tools valid
+node orchestration/mcp-server.mjs --selftest  # 16 orchestration tools valid
 ```
 
 ---
@@ -130,13 +140,18 @@ Fact data is stored locally in `~/.purge/`; override it with `--root <dir>` or `
 
 ```bash
 purge orchestrate adapters
-purge orchestrate install --host dsh,opencode,zcode,codex,claude,hermes --preset both
+purge orchestrate doctor
+purge orchestrate install --host dsh,opencode,codex,claude,hermes --preset both
+# optional compatibility host: add zcode
 purge orchestrate status
 purge team open "Research objective" --preset pentest --adapter dsh
 purge team dispatch <rootId> --file assignments.json
+purge team run <taskId> --executor claude --cwd ./lab
 purge team inbox <rootId>
-purge orchestrate uninstall --host dsh,opencode,zcode,codex,claude,hermes
+purge orchestrate uninstall --host dsh,opencode,codex,claude,hermes
 ```
+
+`purge orchestrate doctor` probes the local PATH for `claude`, `codex`, `opencode`, `hermes`, `pentestgpt` and `pentestagent`; override binaries with `CLAUDE_BIN`, `CODEX_BIN`, `OPENCODE_BIN`, `HERMES_BIN`, `PENTESTGPT_BIN` and `PENTESTAGENT_BIN`. HTTP backends default to `http://127.0.0.1:8000` for KeeYGeeN (`PURGE_KEEYGEEN_URL`) and `http://127.0.0.1:8085` for the PentestGPT/PentestAgent runner (`PURGE_PENTEST_RUNNER_URL`).
 
 The board state is stored at `<PURGE_ROOT>/orchestration/state.json` and is shared by CLI and both MCP servers. See [ORCHESTRATION.md](ORCHESTRATION.md).
 

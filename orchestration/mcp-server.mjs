@@ -12,6 +12,8 @@ import readline from 'node:readline';
 import { TeamRuntime } from './runtime.mjs';
 import { PROTOCOL_VERSION, PRESETS, EXECUTORS, TASK_STATUSES } from './protocol.mjs';
 import { HOST_ADAPTERS } from './adapters.mjs';
+import { runTask, runNext } from './workers.mjs';
+import { probeExecutors, EXTERNAL_EXECUTORS } from './executors.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 import fs from 'node:fs';
@@ -47,7 +49,7 @@ tool('team_status', 'Return team state, root task, capacity, unresolved task ids
   required: ['teamId'],
 }, async (a) => runtime.status(a.teamId));
 
-tool('team_dispatch', 'Dispatch 1-32 child tasks from a parent/coordinator task. Each assignment is a task contract: key, prompt, acceptance[], executor, context (fresh|fork), dependsOn[]. Independent tasks can run in parallel; dependencies wait until accepted.', {
+tool('team_dispatch', 'Dispatch 1-32 child tasks from a parent/coordinator task. Each assignment is a task contract: key, prompt, acceptance[], executor, context (fresh|fork), dependsOn[], optional metadata. Independent tasks can run in parallel; dependencies wait until accepted. For external workers use executor claude, codex, opencode, hermes, keeygeen, pentestgpt or pentestagent and then call team_run.', {
   type: 'object',
   properties: {
     parentId: { type: 'string' },
@@ -64,6 +66,7 @@ tool('team_dispatch', 'Dispatch 1-32 child tasks from a parent/coordinator task.
           context: { type: 'string', enum: ['fresh', 'fork'] },
           dependsOn: { type: 'array', items: { type: 'string' } },
           timeoutMs: { type: 'integer' }, model: { type: 'string' }, cwd: { type: 'string' },
+          metadata: { type: 'object', description: 'Executor options, e.g. { target: "http://TARGET" } for pentestgpt/pentestagent, { httpPrompt: "..." } with transport http, { target, ... } for the DSH backends' },
         },
         required: ['prompt', 'acceptance'],
       },
@@ -142,13 +145,43 @@ tool('team_finalize', 'Finalize the team after all child tasks are resolved. Blo
   required: ['teamId', 'summary'],
 }, async (a) => runtime.finalize(a.teamId, a));
 
-tool('team_adapters', 'List host adapter ids and their orchestration capabilities (native subagents, MCP registration, CLI bridge).', {
+tool('team_run', 'Claim a queued/rework task and execute it through an external agent adapter, then automatically submit its result to the parent inbox. Supported executors: claude (claude -p stream-json), codex (codex exec --json, fork via codex exec fork), opencode (opencode run --format json), hermes (hermes chat -q -Q, session id from stderr), keeygeen (HTTP API), pentestgpt and pentestagent (CLI wrappers or HTTP runner :8085). Blocks until the external agent exits or times out; multiple calls can run concurrently.', {
+  type: 'object',
+  properties: {
+    taskId: { type: 'string' },
+    executor: { type: 'string', enum: ['claude', 'codex', 'opencode', 'hermes', 'keeygeen', 'pentestgpt', 'pentestagent'] },
+    cwd: { type: 'string' }, timeoutMs: { type: 'integer' }, model: { type: 'string' },
+    agent: { type: 'string', description: 'OpenCode/Claude agent profile name' },
+    sandbox: { type: 'string', description: 'Codex sandbox: read-only | workspace-write | danger-full-access' },
+    autoApprove: { type: 'boolean' },
+    target: { type: 'string', description: 'Target host/URL for pentestgpt/pentestagent (overrides task.metadata.target)' },
+    baseURL: { type: 'string', description: 'KeeYGeeN endpoint or PentestGPT/PentestAgent HTTP runner base URL override' },
+    transport: { type: 'string', enum: ['cli', 'http'], description: 'pentestgpt/pentestagent only: CLI wrapper (default) or HTTP runner :8085' },
+    worktree: { type: 'boolean', description: 'Hermes only: run in an isolated git worktree' },
+  },
+  required: ['taskId'],
+}, async (a) => {
+  const { taskId, ...options } = a;
+  return await runTask(runtime, taskId, options);
+});
+
+tool('team_run_next', 'Pick the next dependency-ready queued task for an external executor (or any external executor when omitted) and run it with team_run semantics.', {
+  type: 'object',
+  properties: {
+    executor: { type: 'string', enum: ['claude', 'codex', 'opencode', 'hermes', 'keeygeen', 'pentestgpt', 'pentestagent'] },
+    cwd: { type: 'string' }, timeoutMs: { type: 'integer' }, model: { type: 'string' },
+    autoApprove: { type: 'boolean' }, target: { type: 'string' },
+    baseURL: { type: 'string' }, transport: { type: 'string', enum: ['cli', 'http'] }, worktree: { type: 'boolean' },
+  },
+}, async (a) => await runNext(runtime, a));
+
+tool('team_adapters', 'List host adapter ids, native subagent creation methods, external invocation methods, and detected external executor binaries.', {
   type: 'object', properties: {},
-}, async () => ({ protocolVersion: PROTOCOL_VERSION, adapters: Object.values(HOST_ADAPTERS) }));
+}, async () => ({ protocolVersion: PROTOCOL_VERSION, adapters: Object.values(HOST_ADAPTERS), externalExecutors: EXTERNAL_EXECUTORS, detectedExecutors: probeExecutors() }));
 
 tool('team_runtime_info', 'Return orchestration protocol metadata, tool names and supported statuses.', {
   type: 'object', properties: {},
-}, async () => ({ protocolVersion: PROTOCOL_VERSION, serverVersion: SERVER_VERSION, tools: [...TOOLS.keys()], statuses: TASK_STATUSES, presets: PRESETS }));
+}, async () => ({ protocolVersion: PROTOCOL_VERSION, serverVersion: SERVER_VERSION, tools: [...TOOLS.keys()], statuses: TASK_STATUSES, presets: PRESETS, executors: Object.keys(EXTERNAL_EXECUTORS) }));
 
 function send(obj) { process.stdout.write(JSON.stringify(obj) + '\n'); }
 
@@ -163,7 +196,7 @@ async function handle(msg) {
       protocolVersion: ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05'].includes(msg.params?.protocolVersion) ? msg.params.protocolVersion : '2025-03-26',
       capabilities: { tools: { listChanged: false } },
       serverInfo: { name: 'purge-orchestration', version: SERVER_VERSION },
-      instructions: 'Portable parent/child orchestration for security research. Open a team with team_open, dispatch task contracts with team_dispatch, workers pull with team_claim, submit verified results with team_complete, coordinators read team_inbox and accept/rework with team_review, then close with team_finalize. Results without reproducible evidence stay unverified. Use team_send for parent<->child messages and team_cancel for scope changes.',
+      instructions: 'Portable parent/child orchestration for security research. Open a team with team_open, dispatch task contracts with team_dispatch. For external agents set executor to claude, codex, opencode, hermes, keeygeen, pentestgpt or pentestagent and call team_run (or team_run_next) to claim, launch the real CLI/HTTP agent and submit the result automatically. For host-native children, the child calls team_claim, team_complete and reads team_inbox. Coordinators read team_inbox, review with team_review (accept/rework) and close with team_finalize. Results without reproducible evidence stay unverified. team_send is for ancestor/descendant messages; team_cancel applies scope changes.',
     });
   }
   if (msg.method === 'ping') return ok({});
@@ -202,11 +235,18 @@ if (process.argv.includes('--selftest')) {
 }
 
 const rl = readline.createInterface({ input: process.stdin, crlfDelay: Infinity });
+const pending = new Set();
+// Handle tool calls concurrently: a long-running team_run must not block inbox,
+// status or other external workers sharing this MCP server.
 for await (const line of rl) {
   if (!line.trim()) continue;
   let msg;
   try { msg = JSON.parse(line); }
   catch { send({ jsonrpc: '2.0', id: null, error: { code: -32700, message: 'Parse error' } }); continue; }
-  const response = await handle(msg).catch((e) => ({ jsonrpc: '2.0', id: msg?.id ?? null, error: { code: -32603, message: String(e?.message || e) } }));
-  if (response) send(response);
+  const work = handle(msg)
+    .catch((e) => ({ jsonrpc: '2.0', id: msg?.id ?? null, error: { code: -32603, message: String(e?.message || e) } }))
+    .then((response) => { if (response) send(response); })
+    .finally(() => pending.delete(work));
+  pending.add(work);
 }
+await Promise.allSettled(pending);

@@ -1,6 +1,6 @@
 # purge-core2 index
 
-> Package map for v2.0.0 — a cyber capability enhancement, penetration-testing and multi-agent orchestration workbench for security researchers. Command cheat sheet: `node cli/purge.mjs help`
+> Package map for v2.1.0 — a cyber capability enhancement, penetration-testing and multi-agent orchestration workbench for security researchers. Command cheat sheet: `node cli/purge.mjs help`
 
 ## Top-level layout
 
@@ -8,9 +8,9 @@
 |---|---|---|
 | `README.md` | English overview, profile reference, CLI, MCP and researcher positioning | ~18 KB |
 | `CYBER_RESEARCH.md` | Security-researcher handbook: capability model, engagement loop, roles, habits and extension guide | ~12 KB |
-| `ORCHESTRATION.md` | Parent/child multi-agent protocol, 14 MCP tools, handoff lifecycle and host adapter matrix | ~11 KB |
+| `ORCHESTRATION.md` | Parent/child multi-agent protocol, 16 MCP tools, host-native child setup, external agent executors and handoff lifecycle | ~22 KB |
 | `FRAMEWORK_EXTRACTION.md` | Provenance and exclusions for the sanitized DSH/agent runtime extract under `framework/` | ~6 KB |
-| `orchestration/` | `TeamRuntime`, crash-safe JSON task board, orchestration MCP server, 6+ host adapters, protocol and rules | ~55 KB |
+| `orchestration/` | `TeamRuntime`, crash-safe JSON task board, concurrent orchestration MCP server, host adapters, real external executors (`executors.mjs`), worker bridge (`workers.mjs`), protocol and rules | ~110 KB |
 | `framework/dsh/` | Extracted `keeygeen-ctf` / `keeygeen-pentest` presets, 17 plugins, native runtime, shared skills, host patch reference | ~4 MB |
 | `framework/mcp/` | Extracted `keeygeen-pentest-mcp`, agent-control MCP, DSH compat reference and Python MCP servers | ~0.8 MB |
 | `framework/ctf-runtime/` | Extracted KeeYGeeN CTF agent runtime source (model weights and user data excluded) | ~1 MB |
@@ -42,7 +42,7 @@
 | `skills/` | 273 files: 103 hack-skills, 28 redteam, 12 yak-skills, 4 purge*, 6 role prompts | ~2.4 MB |
 | `test/selftest.mjs` | 37 rule and injector checks | ~20 KB |
 | `test/integrated-selftest.mjs` | 18 merged CLI, MCP, fact-base and skills checks | ~15 KB |
-| `test/orchestration-selftest.mjs` | 26 orchestration, task-board, MCP and six-host-adapter checks | ~24 KB |
+| `test/orchestration-selftest.mjs` | 38 orchestration, task-board, MCP, executor, worker and host-adapter checks | ~40 KB |
 
 ## Design decisions
 
@@ -81,7 +81,13 @@ v1.5 updates the public positioning, package metadata, CLI banner and documentat
 
 ### 6. v2.0 orchestration and extracted DSH framework
 
-v2.0 adds `orchestration/` (portable parent/child task board + 14-tool MCP server + host adapters) and `framework/` (sanitized DSH presets, plugins, native runtime, MCP servers, CTF runtime and extra skills). DSH gets native presets; OpenCode, Codex and Claude Code get MCP registrations; ZCode and Hermes get rule blocks, MCP snippets and the CLI bridge. All v1.5 behavior remains compatible.
+v2.0 adds `orchestration/` (portable parent/child task board + MCP server + host adapters) and `framework/` (sanitized DSH presets, plugins, native runtime, MCP servers, CTF runtime and extra skills).
+
+### 7. v2.1 executable host and external-agent adapters
+
+v2.1 grows the orchestration MCP to 16 tools and adds `orchestration/executors.mjs` + `orchestration/workers.mjs`: `team_run` / `team_run_next` / `purge team run` claim a task, launch a real external agent (`claude`, `codex`, `opencode`, `hermes`, `keeygeen`, `pentestgpt`, `pentestagent`), capture its session/thread id and final text, and settle the board task with `team_complete` or `team_fail`. The MCP stdio server handles calls concurrently so one long worker does not block status or inbox calls.
+
+Adapter install now creates real host-native child definitions: Claude Code custom agents in `~/.claude/agents/`, OpenCode `mode: subagent` Markdown agents in `~/.config/opencode/agent/` (singular, as loaded by CLI 1.19.6), a Hermes `mcp_servers.purge-orchestration` entry in `$HERMES_HOME/config.yaml`, and DSH presets that mount `keeygeen-pentest-mcp` for KeeYGeeN, PentestGPT and PentestAgent. ZCode remains an optional compatibility adapter. All v1.5 and v2.0 behavior remains compatible.
 
 ## Where to make common changes
 
@@ -102,9 +108,9 @@ v2.0 adds `orchestration/` (portable parent/child task board + 14-tool MCP serve
 ```bash
 node test/selftest.mjs                 # 37 checks
 node test/integrated-selftest.mjs      # 18 checks
-node test/orchestration-selftest.mjs   # 26 checks
+node test/orchestration-selftest.mjs   # 38 checks
 node mcp/server.mjs --selftest         # 60 schemas valid
-node orchestration/mcp-server.mjs --selftest  # 14 orchestration tools valid
+node orchestration/mcp-server.mjs --selftest  # 16 orchestration tools valid
 purge status                            # injection status per host
 purge orchestrate status                # orchestration adapter status
 ```

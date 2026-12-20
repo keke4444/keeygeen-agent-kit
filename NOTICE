@@ -13,6 +13,10 @@ plugins, native multi-agent runtime, MCP servers, CTF runtime source and additio
 from the author's Kali agent container into framework/. Credentials, user sessions, challenge data,
 model weights and caches are excluded. Extracted DSH red-team plugins are from dsh-redteam-model
 (https://github.com/SeaOf0/dsh-redteam-model, MIT License); the license is retained in framework/dsh/LICENSE.
+v2.1 adds executable host-specific external-agent adapters (Claude Code, Codex, OpenCode, Hermes,
+KeeYGeeN, PentestGPT, PentestAgent), native custom subagent definitions for Claude Code and OpenCode,
+a Hermes mcp_servers config installer, a restored DSH keeygeen-pentest-mcp preset row, and the
+team_run / team_run_next tools. No new third-party code is vendored by v2.1.
 
 Upstream project: https://github.com/ZiDuNet/dsh-purge
 Original author: HunYiSage

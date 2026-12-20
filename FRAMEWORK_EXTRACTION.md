@@ -40,7 +40,17 @@ The two DSH presets rely on the following task lifecycle:
 5. **Review** accepts only when evidence exists; otherwise it requests rework. `verified_success` is separate from plain `accepted`.
 6. **Finalize** is gated on all tasks reaching a settled state.
 
-The portable implementation in `orchestration/` maps these semantics onto a single JSON task board shared by CLI and MCP, so the same pattern works in DSH, OpenCode, ZCode, Codex, Claude Code, Hermes and other MCP hosts.
+The portable implementation in `orchestration/` maps these semantics onto a single JSON task board shared by CLI and MCP, so the same pattern works in DSH, OpenCode, Codex, Claude Code, Hermes and other MCP hosts.
+
+### v2.1 executable adapter mapping
+
+The v2.0 extraction of `framework/dsh/presets/keeygeen-pentest/agent.cordis.yml` omitted the `mcp-keeygeen-pentest` MCP client row that exists in the reference host patch at `cordis.patch.yml` line ~248. v2.1 restores that row in the portable preset as a templated plugin pointing at `framework/mcp/keeygeen-pentest-mcp/mcp-server.js --url <bridge> --token-file $DSH_HOME/keeygeen-mcp-token`, so the pentest preset actually mounts the three native backends (KeeYGeeN, PentestGPT, PentestAgent) instead of only naming them in persona text.
+
+The same native invocation contracts are reproduced outside DSH:
+
+- `orchestration/executors.mjs` builds the Claude Code (`claude -p --output-format stream-json --verbose`) and Codex (`codex exec --json --skip-git-repo-check --sandbox ... -C cwd -o file`) commands learned from `framework/dsh/plugins/dsh-product-subagents/lib/index.js`, plus OpenCode, Hermes and the three DSH backend commands.
+- `orchestration/workers.mjs` claims a board task, invokes an executor, records the child `sessionId` and settles the task with the result envelope.
+- `orchestration/adapters.mjs` installs host-native child definitions for Claude Code (`~/.claude/agents/*.md`), OpenCode (`~/.config/opencode/agent/*.md`, singular directory verified against CLI 1.19.6), a Hermes `mcp_servers` config entry, and the rendered DSH presets.
 
 ## 4. Attribution
 

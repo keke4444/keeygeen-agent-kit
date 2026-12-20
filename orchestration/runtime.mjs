@@ -331,6 +331,7 @@ export class TeamRuntime {
         submittedBy: workerId || task.workerId,
         submittedAt: at,
       };
+      if (input.sessionId) task.sessionId = String(input.sessionId).slice(0, 400);
       task.result = result;
       task.review = null;
       task.status = 'awaiting_review';
@@ -355,6 +356,7 @@ export class TeamRuntime {
       const at = nowIso(this.now());
       task.status = 'failed';
       task.error = error;
+      if (input.sessionId) task.sessionId = String(input.sessionId).slice(0, 400);
       task.recoverable = input.recoverable === true;
       task.endedAt = at;
       task.updatedAt = at;
