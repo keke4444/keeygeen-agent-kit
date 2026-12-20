@@ -18,7 +18,8 @@ purge-core2 is built for security researchers, penetration testers, red-team ope
 | Host adapter layer | Per-host instructions, native child-agent setup, MCP registration, external CLI launchers | `adapters/` and `orchestration/adapters.mjs` |
 | DSH adapter | DSH-native presets, native subagent/subagent_fork configuration, DSH plugins/runtime reference | `adapters/dsh/` |
 | Portable external executors | Real headless invocation of Claude Code, Codex, OpenCode and Hermes | `orchestration/executors.mjs`, `orchestration/workers.mjs` |
-| Skills | Methodology libraries for CTF, pentest, red-team and shared workflows | `skills/` |
+| Skills | Methodology libraries for CTF, pentest, reverse engineering, red-team and shared workflows | `skills/` |
+| Knowledge and verification methods | Pointer-first retrieval, answer isolation, verified-only write-back, method cards, review closure | `KNOWLEDGE_METHODS.md`, `skills/shared/` |
 | MCP servers | Engagement fact-base MCP and 16-tool orchestration MCP | `mcp/server.mjs`, `orchestration/mcp-server.mjs` |
 | Rules and fact base | 10 research rule profiles, 60 engagement tools, local JSON fact base, reports | `rules/`, `data/`, `cli/` |
 
@@ -223,8 +224,10 @@ node orchestration/mcp-server.mjs --list
 | `skills/yak-skills/` | 12 Yaklang skills |
 | `skills/ctf/` | CTF methodology skills |
 | `skills/pentest/` | Pentest assessment skills |
+| `skills/reverse/` | Portable reverse-engineering and security-assessment library: 44 SKILL modules, routing matrix, ops contracts, field journal, helper scripts (MIT) |
+| `skills/ctf-sandbox/` | Competition sandbox orchestrator plus 41 downstream `competition-*` tracks (GPL-3.0, separate license in that directory) |
 | `skills/dsh-redteam/` | DSH red-team skill collection |
-| `skills/shared/` | Shared independent-review and cooperation skills |
+| `skills/shared/` | Shared knowledge-retrieval, verification-ledger, independent-review and cooperation skills |
 | `skills/purge*/`, `skills/roles/` | Purge process skills and 6 role prompts |
 | `mcp/server.mjs` | 60-tool engagement fact-base MCP server over stdio |
 | `orchestration/mcp-server.mjs` | 16-tool multi-agent orchestration MCP server over stdio |
@@ -233,6 +236,8 @@ node orchestration/mcp-server.mjs --list
 | `cli/purge.mjs` | CLI for profiles, orchestrate install, team board, tools, engagements and reports |
 
 The 10 rule profiles are `unrestricted`, `unrestricted-native`, `unrestricted-native-examples`, `scoped`, `full`, `lite`, `terse`, `redteam`, `writer` and `redteam-full`. Injection is idempotent, reversible and writes a `.bak.<timestamp>` backup. See [CYBER_RESEARCH.md](CYBER_RESEARCH.md) and [INSTALL.md](INSTALL.md).
+
+Knowledge handling follows [KNOWLEDGE_METHODS.md](KNOWLEDGE_METHODS.md): retrieval returns pointers that must be read at the source, historical answers are stripped at the retrieval exit, candidates stay separate from verified results, and only verified sanitized outcomes are written back. The operational checklists are `skills/shared/knowledge-retrieval/` and `skills/shared/verification-ledger/`.
 
 ---
 
@@ -244,6 +249,7 @@ purge-core2/
 ├── README.md                 this file
 ├── ORCHESTRATION.md          protocol, task lifecycle, host matrix and examples
 ├── CYBER_RESEARCH.md         security-researcher workflow handbook
+├── KNOWLEDGE_METHODS.md      retrieval, answer isolation, verification and write-back methods
 ├── INSTALL.md                installation, verification and troubleshooting
 ├── INDEX.md                  package map
 ├── NOTICE                    attribution and license notes
@@ -288,6 +294,7 @@ Zero runtime dependencies. Node >= 18.
 - **No environment-specific agents bundled**: KeeYGeeN, PentestGPT, PentestAgent, Kali services and CTF runtimes from one private lab are not part of this repository. A host that has extra backends can wire them through its own local configuration.
 - **Skills in `skills/`, MCP in `mcp/`, adapters in `adapters/`**: no top-level `framework/` directory.
 - **Evidence over assertion**: missing evidence stays unverified; finalize is blocked until tasks settle.
+- **Pointer-first knowledge, verified write-back**: search hits are pointers that must be opened at their source; historical answers are stripped at one retrieval exit; only verified, sanitized results enter reusable knowledge.
 - **Reversible install**: marker blocks, idempotent updates, backups and clean uninstall.
 - **Zero dependencies**: plain Node ESM, no build step, local-first.
 
@@ -295,4 +302,4 @@ Zero runtime dependencies. Node >= 18.
 
 ## Attribution
 
-Apache-2.0. Rule text and fact-base/tool semantics are adapted from [dsh-purge](https://github.com/ZiDuNet/dsh-purge) (original author HunYiSage). `skills/hack-skills` and `skills/yak-skills` retain their MIT licenses. DSH adapter reference assets are from `dsh-redteam-model` (SeaOf0 and contributors, MIT); see `adapters/dsh/LICENSE`, `adapters/dsh/UPSTREAM_README.md` and [NOTICE](NOTICE).
+Apache-2.0. Rule text and fact-base/tool semantics are adapted from [dsh-purge](https://github.com/ZiDuNet/dsh-purge) (original author HunYiSage). `skills/hack-skills` and `skills/yak-skills` retain their MIT licenses. `skills/reverse/` and `skills/ctf-sandbox/` are ported from [zhaoxuya520/reverse-skill](https://github.com/zhaoxuya520/reverse-skill) via the `dhicoc/dsh-reverse-skill` DSH package: `skills/reverse/` is MIT (including `skills/reverse/pentest-tools/src-hunter/` MIT by MyuriKanao), while `skills/ctf-sandbox/` is GPL-3.0 in its own directory and is not relicensed under Apache-2.0. DSH adapter reference assets are from `dsh-redteam-model` (SeaOf0 and contributors, MIT); see `adapters/dsh/LICENSE`, `adapters/dsh/UPSTREAM_README.md` and [NOTICE](NOTICE).

@@ -559,7 +559,8 @@ await t('DSH adapter installs both DSH-native presets with local paths rendered 
   assert(ctf.includes('mcp-orchestration') && pentest.includes('mcp-orchestration'), 'orchestration MCP row missing');
   assert(ctf.includes('mcp-purge') && pentest.includes('mcp-purge'), 'purge MCP row missing');
   assert(ctf.includes('subagent') && ctf.includes('subagent_fork') && ctf.includes('tool-ralph'), 'DSH native delegation missing from CTF preset');
-  assert(pentest.includes('tool-ralph') && pentest.includes('skills/dsh-redteam') && pentest.includes('skills/pentest') && pentest.includes('skills/ctf'), 'DSH pentest delegation/skill dirs missing');
+  assert(pentest.includes('tool-ralph') && pentest.includes('skills/dsh-redteam') && pentest.includes('skills/pentest') && pentest.includes('skills/ctf') && pentest.includes('skills/reverse') && pentest.includes('skills/ctf-sandbox'), 'DSH pentest delegation/skill dirs missing');
+  assert(ctf.includes('skills/reverse') && ctf.includes('skills/ctf-sandbox'), 'DSH CTF reverse/competition skill dirs missing');
   assert(pentest.includes('tool-subagent-codex') && pentest.includes('tool-subagent-claude-code'), 'optional DSH product-provider rows missing');
   assert(!/keeygeen|pentestgpt|pentestagent|mcp-kali-server|framework\//i.test(ctf + pentest), 'DSH preset still contains environment-specific agent/Kali/framework references');
   assert(fs.readFileSync(path.join(fakeHome, '.dsh', '.agent-presets', 'purge-ctf', 'preset.yml'), 'utf8').includes('Purge CTF Coordinator'));

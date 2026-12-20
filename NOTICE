@@ -30,6 +30,13 @@ global/workspace rules directories.
 v3.2.1 hardens Claude wrapper PATH setup across bash/zsh/profile/fish and Windows PowerShell
 profiles, adds `alwaysApply: true` frontmatter for TRAE rules, and updates adapter/effectiveness
 paths for Cline, WorkBuddy and TRAE.
+v3.3.0 adds `KNOWLEDGE_METHODS.md` (sanitized knowledge retrieval, answer isolation,
+verification and write-back methods) with two shared skills (`knowledge-retrieval`,
+`verification-ledger`), and integrates the portable `reverse-skill` collection:
+`skills/reverse/` (MIT, with router, ops contracts, field journal, references and helper
+scripts) and `skills/ctf-sandbox/` (GPL-3.0, kept as a separate directory with its own
+LICENSE file). No raw challenge records, flags, credentials, index databases or model
+weights are included; DSH plugin wrappers and the KeeYGeeN bridge smoke skill are not copied.
 
 Upstream project: https://github.com/ZiDuNet/dsh-purge
 Original author: HunYiSage
@@ -75,6 +82,30 @@ Upstream license: Apache License 2.0
   skills/yak-skills/        12 Yaklang skills (MIT, from yaklang/yak-skills)
   skills/purge*/            4 purge skills (from multi-client/plugins)
 
+  skills/reverse/           portable reverse-engineering and security-assessment library
+                            from zhaoxuya520/reverse-skill
+                            (https://github.com/zhaoxuya520/reverse-skill), via the
+                            dhicoc/dsh-reverse-skill DSH package; MIT License retained at
+                            skills/reverse/LICENSE. Includes pentest-tools/src-hunter
+                            (MIT, Copyright (c) 2026 MyuriKanao; own LICENSE retained).
+                            Skill bodies and support files are kept as published; the
+                            reverse-skill-router SKILL.md has repository-relative paths
+                            and integration notes. DSH Cordis wrapper, KeeYGeeN bridge
+                            smoke skill and GPL sidecar entry are not copied.
+
+  skills/ctf-sandbox/       CTF-Sandbox-Orchestrator competition track skills from the
+                            same dsh-reverse-skill package: one orchestrator skill and
+                            41 competition-* downstream skills. Distributed as a separate
+                            GPL-3.0 work; GPL-3.0 LICENSE retained at
+                            skills/ctf-sandbox/LICENSE and not relicensed under Apache-2.0.
+                            Upstream agents/openai.yaml packaging metadata is omitted.
+
+  KNOWLEDGE_METHODS.md      sanitized method summary derived from studying the KeeYGeeN
+  skills/shared/            agent and shared RAG module; no challenge data, flags, index
+                            databases, credentials or model weights are included.
+                            knowledge-retrieval/ and verification-ledger/ are original
+                            purge-core2 shared skills.
+
 ## New in this package
 
   adapters/hosts.mjs        26 host adapters (upstream multi-client supported only 2)
@@ -105,3 +136,7 @@ Upstream license: Apache License 2.0
   browser UI                         client.js (9,678 lines)
 
 This product is distributed under the Apache License 2.0, retaining the upstream copyright and attribution.
+Exception: `skills/ctf-sandbox/` is distributed under the GNU General Public License v3.0 (see
+`skills/ctf-sandbox/LICENSE`); `skills/reverse/` is distributed under the MIT License (see
+`skills/reverse/LICENSE`), with `skills/reverse/pentest-tools/src-hunter/` under its own MIT
+license. Third-party license files elsewhere in the tree remain in effect for their directories.

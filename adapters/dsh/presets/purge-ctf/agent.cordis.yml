@@ -93,6 +93,8 @@
   config:
     customSkillDirs:
       - __PURGE_ROOT__/skills/ctf
+      - __PURGE_ROOT__/skills/ctf-sandbox
+      - __PURGE_ROOT__/skills/reverse
       - __PURGE_ROOT__/skills/shared
       - __PURGE_ROOT__/skills/dsh-redteam
       - __PURGE_ROOT__/skills/hack-skills

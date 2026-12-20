@@ -569,7 +569,7 @@ def({
 // ══════════════════════════════════════ Knowledge base
 def({
   name: 'poc_search', domain: 'Knowledge base', title: 'Search POC/EXP',
-  description: 'The first step before hitting an Nday/1day: query the local knowledge base (by CVE / component / version / keyword). If it hits, use it — do not search the web again, and do not hand-roll it from scratch.',
+  description: 'The first step before hitting an Nday/1day: query the local knowledge base (by CVE / component / version / keyword). Results are metadata pointers only; call poc_get and read the full entry before relying on it. Hits are hints, not verification evidence.',
   params: {
     q: { type: 'string', desc: 'Keyword (CVE / component / version / description)' },
     kind: { type: 'string', enum: ['poc', 'exp', 'script', 'template', 'payload'], desc: 'Type' },
@@ -584,7 +584,7 @@ def({
 
 def({
   name: 'poc_get', domain: 'Knowledge base', title: 'Get full POC',
-  description: 'Get the complete content of a knowledge base POC/EXP (body + usage + verification record); use it as is or adapt it into a target-specific script.',
+  description: 'Open the source: get the complete content of a knowledge base POC/EXP (body + usage + verification record); use it as is or adapt it into a target-specific script. Check the verification note before relying on it.',
   params: { id: { type: 'string', required: true, desc: 'POC code or CVE' } },
   run: ({ kb, args }) => {
     const p = kb.get(args.id);
@@ -595,7 +595,7 @@ def({
 
 def({
   name: 'poc_add', domain: 'Knowledge base', title: 'Store POC',
-  description: 'Store a generic, reusable POC/EXP in the knowledge base (shared across engagements). category, source, and verified status are mandatory; strip engagement- and internal-network-specific information.',
+  description: 'Store a generic, reusable POC/EXP in the knowledge base (shared across engagements). Only write back verified outcomes. category, source, and verified status are mandatory; strip engagement-, target- and internal-network-specific information, credentials, tokens and any historical answers/flags.',
   params: {
     title: { type: 'string', required: true, desc: 'Title' },
     code: { type: 'string', desc: 'Custom code; prefers the CVE ID when omitted, generating a random id only when there is no CVE' },
@@ -633,7 +633,7 @@ def({
 
 def({
   name: 'poc_update', domain: 'Knowledge base', title: 'Update POC',
-  description: 'Update a knowledge base entry: add a verification conclusion, correct affected versions, add usage or body text, change tags. After verifying against a real target, always set verified=true.',
+  description: 'Update a knowledge base entry: add a verification conclusion, correct affected versions, add usage or body text, change tags. Only set verified=true after an accepted receipt or reproduced evidence; keep the stored entry sanitized and free of historical answers.',
   params: {
     code: { type: 'string', required: true, desc: 'POC code' },
     patch: { type: 'object', desc: 'Fields to update' },

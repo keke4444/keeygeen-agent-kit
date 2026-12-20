@@ -177,6 +177,11 @@ await t('Repository carries the integrated pentest skills, MCP server and fact b
   assert(fs.existsSync(path.join(ROOT, 'adapters', 'mcp-config.mjs')), 'adapters/mcp-config.mjs is missing');
   assert(fs.existsSync(path.join(ROOT, 'mcp', 'server.mjs')), 'mcp/server.mjs is missing');
   assert(fs.existsSync(path.join(ROOT, 'skills', 'hack-skills', 'sqli-sql-injection', 'SKILL.md')), 'core skill missing');
+  assert(fs.existsSync(path.join(ROOT, 'skills', 'reverse', 'reverse-skill-router', 'SKILL.md')), 'reverse router skill missing');
+  assert(fs.existsSync(path.join(ROOT, 'skills', 'ctf-sandbox', 'ctf-sandbox-orchestrator', 'SKILL.md')), 'ctf-sandbox orchestrator missing');
+  assert(fs.existsSync(path.join(ROOT, 'skills', 'shared', 'knowledge-retrieval', 'SKILL.md')), 'knowledge-retrieval skill missing');
+  assert(fs.existsSync(path.join(ROOT, 'skills', 'shared', 'verification-ledger', 'SKILL.md')), 'verification-ledger skill missing');
+  assert(fs.existsSync(path.join(ROOT, 'KNOWLEDGE_METHODS.md')), 'KNOWLEDGE_METHODS.md missing');
   assert(fs.existsSync(path.join(ROOT, 'NOTICE')), 'NOTICE missing');
 });
 await t('Optional operator-example transcript is restored without changing the default preset', () => {

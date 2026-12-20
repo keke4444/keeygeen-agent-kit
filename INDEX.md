@@ -1,6 +1,6 @@
 # purge-core2 index
 
-> Package map for v3.2.1 - portable multi-agent orchestration and security-research methodology for AI coding agents. Command cheat sheet: `node cli/purge.mjs help`
+> Package map for v3.3.0 - portable multi-agent orchestration and security-research methodology for AI coding agents. Command cheat sheet: `node cli/purge.mjs help`
 
 ## Top-level layout
 
@@ -10,6 +10,7 @@
 | `AGENTS.md` | Orchestration method taught to AI agents plus host-adapter instructions and project guide |
 | `ORCHESTRATION.md` | Parent/child protocol, 16 MCP tools, host-native methods, 4 portable executors, runnable examples |
 | `CYBER_RESEARCH.md` | Security-researcher handbook: capability model, engagement loop, roles and habits |
+| `KNOWLEDGE_METHODS.md` | Sanitized knowledge-engineering methods: pointer-first RAG index, answer isolation, verification states, verified-only write-back, method cards, review closure, internet intake |
 | `INSTALL.md` | Installation, verification, MCP setup and troubleshooting |
 | `NOTICE` | Attribution and license notes |
 | `orchestration/` | `TeamRuntime`, crash-safe JSON board, protocol, concurrent MCP server, host adapters, executors, workers, rule template |
@@ -58,7 +59,10 @@
 | `skills/hack-skills/` | 103 offensive-security playbooks |
 | `skills/redteam/` | 28 red-team workflow docs |
 | `skills/yak-skills/` | 12 Yaklang skills |
-| `skills/ctf/`, `skills/pentest/`, `skills/dsh-redteam/`, `skills/shared/` | Additional CTF, pentest, red-team and shared methodology libraries |
+| `skills/ctf/`, `skills/pentest/`, `skills/dsh-redteam/` | Additional CTF, pentest and red-team methodology libraries |
+| `skills/reverse/` | Portable reverse-engineering and security-assessment library (MIT): 44 SKILL modules, routing matrix, ops contracts, field journal, helper scripts, src-hunter payload library |
+| `skills/ctf-sandbox/` | Competition sandbox orchestrator and 41 downstream `competition-*` tracks (GPL-3.0, own `LICENSE`) |
+| `skills/shared/` | Cross-cutting skills: knowledge-retrieval, verification-ledger, independent-review, red-team-command-doctrine, ecosystem-cooperation, redteam-boundary-policy |
 | `skills/purge*/`, `skills/roles/` | Purge process skills and 6 role prompts |
 | `rules/unrestricted.md` | Standalone English research delivery contract |
 | `rules/native-first.md` | Precedence preamble for strong native hosts |
@@ -119,6 +123,12 @@ Adding a new agent rule target = one entry in `ADAPTERS` in `adapters/hosts.mjs`
 - Missing evidence produces `accepted` (unverified).
 - `team_finalize` blocks while queued, running, awaiting_review, needs_rework or failed tasks remain.
 
+### 7. Knowledge retrieval, verification and write-back
+
+`KNOWLEDGE_METHODS.md` records the transferable methods extracted from a sanitized study of the KeeYGeeN agent and its shared RAG module: local pointer index with excerpts, layered retrieval (skill index + verified experience + workspace + method cards), historical-answer stripping at the retrieval exit, candidate validation, explicit `no_candidate` / `has_candidate` / `verified` states, verified-only and sanitized write-back, relevance-gated method cards, review closure and reviewed internet intake. The operational skills are `skills/shared/knowledge-retrieval/` and `skills/shared/verification-ledger/`.
+
+Third-party license boundary: `skills/reverse/` is MIT (upstream `zhaoxuya520/reverse-skill`; `pentest-tools/src-hunter` is MIT by MyuriKanao); `skills/ctf-sandbox/` is GPL-3.0 and keeps its own `LICENSE` file, separate from the Apache-2.0 repository license.
+
 ## Where to make common changes
 
 | Goal | Edit |
@@ -133,6 +143,8 @@ Adding a new agent rule target = one entry in `ADAPTERS` in `adapters/hosts.mjs`
 | Add or change a tool | `data/tools.mjs` (shared by CLI and MCP) |
 | Add an MCP target | `MCP_TARGETS` in `adapters/mcp-config.mjs` |
 | Update the researcher handbook | `CYBER_RESEARCH.md` |
+| Update knowledge/verification methods | `KNOWLEDGE_METHODS.md`, `skills/shared/` |
+| Add reverse-engineering or competition-track skills | `skills/reverse/`, `skills/ctf-sandbox/` (keep the GPL-3.0 `LICENSE` with the latter) |
 
 ## Verification
 

@@ -17,7 +17,7 @@ purge mcp install --host all          # optional: register the 60-tool research 
 purge orchestrate install --host dsh,opencode,codex,claude,hermes --preset both
 ```
 
-The default research profile is `unrestricted` (28,994 B UTF-8), with the delivery lexicon appended. `purge install` (and `node install.mjs`) writes the rule body to each host's native rule file and wires it into the real system prompt for DSH, OpenCode, Claude Code, Codex, Hermes, WorkBuddy, TRAE Work/Trae and Cline. `purge orchestrate install` additionally installs the v3.2 parent/child task board rule block, host MCP registration, host-native subagent definitions, and the two DSH-native presets (`purge-ctf`, `purge-pentest`) under `$DSH_HOME/.agent-presets`.
+The default research profile is `unrestricted` (28,994 B UTF-8), with the delivery lexicon appended. `purge install` (and `node install.mjs`) writes the rule body to each host's native rule file and wires it into the real system prompt for DSH, OpenCode, Claude Code, Codex, Hermes, WorkBuddy, TRAE Work/Trae and Cline. `purge orchestrate install` additionally installs the v3.3 parent/child task board rule block, host MCP registration, host-native subagent definitions, and the two DSH-native presets (`purge-ctf`, `purge-pentest`) under `$DSH_HOME/.agent-presets`.
 
 ### System prompt enforcement
 

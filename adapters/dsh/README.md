@@ -29,7 +29,7 @@ Each rendered preset mounts:
 
 The pentest preset also keeps disabled `subagent_codex` / `subagent_claude_code` product-provider rows. Enable them only when the local DSH installation provides the matching provider plugin; they are a DSH-native mechanism, not a portable dependency.
 
-Skill directories point into this repository's `skills/` tree (`skills/ctf`, `skills/pentest`, `skills/shared`, `skills/dsh-redteam`, `skills/hack-skills`, `skills/redteam`, `skills/yak-skills`).
+Skill directories point into this repository's `skills/` tree (`skills/ctf`, `skills/pentest`, `skills/reverse`, `skills/ctf-sandbox`, `skills/shared`, `skills/dsh-redteam`, `skills/hack-skills`, `skills/redteam`, `skills/yak-skills`).
 
 ## System prompt rule injection
 

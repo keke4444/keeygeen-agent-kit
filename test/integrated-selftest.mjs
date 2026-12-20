@@ -53,16 +53,16 @@ function walk(dir) {
 console.log('=== 1. Merged skill library ===');
 await t('All methodology libraries are merged under skills/', () => {
   const files = walk(path.join(ROOT, 'skills'));
-  eq(files.length, 1233, 'skills file count changed');
-  eq(files.filter((f) => path.basename(f) === 'SKILL.md').length, 341, 'SKILL.md count changed');
-  for (const group of ['hack-skills', 'redteam', 'yak-skills', 'roles', 'purge', 'purge-re', 'purge-redteam', 'purge-scope', 'ctf', 'pentest', 'dsh-redteam', 'shared']) {
+  eq(files.length, 1707, 'skills file count changed');
+  eq(files.filter((f) => path.basename(f) === 'SKILL.md').length, 429, 'SKILL.md count changed');
+  for (const group of ['hack-skills', 'redteam', 'yak-skills', 'roles', 'purge', 'purge-re', 'purge-redteam', 'purge-scope', 'ctf', 'pentest', 'reverse', 'ctf-sandbox', 'dsh-redteam', 'shared']) {
     assert(fs.existsSync(path.join(ROOT, 'skills', group)), `skills/${group} missing`);
   }
   assert(fs.existsSync(path.join(ROOT, 'skills', 'roles', 'role-plan.md')), 'role-plan.md missing');
   assert(fs.existsSync(path.join(ROOT, 'skills', 'redteam', 'webshell-toolkit.md')), 'redteam skill missing');
 });
 await t('Skill and third-party license files survived the merge', () => {
-  for (const rel of ['skills/hack-skills/LICENSE', 'skills/yak-skills/LICENSE', 'LICENSE', 'NOTICE']) {
+  for (const rel of ['skills/hack-skills/LICENSE', 'skills/yak-skills/LICENSE', 'skills/reverse/LICENSE', 'skills/ctf-sandbox/LICENSE', 'skills/reverse/pentest-tools/src-hunter/LICENSE', 'LICENSE', 'NOTICE']) {
     const fp = path.join(ROOT, rel);
     assert(fs.existsSync(fp) && fs.statSync(fp).size > 100, `${rel} missing or empty`);
   }
@@ -267,9 +267,9 @@ for (const [k, v] of Object.entries(saved)) {
 }
 
 console.log('\n=== 6. Package and docs ===');
-await t('package.json ships the v3.2 research + orchestration workbench and exposes its entry points', () => {
+await t('package.json ships the v3.3 research + orchestration workbench and exposes its entry points', () => {
   const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
-  eq(pkg.version, '3.2.1', 'version');
+  eq(pkg.version, '3.3.0', 'version');
   eq(pkg.bin.purge, 'cli/purge.mjs', 'purge bin');
   eq(pkg.bin['purge-mcp'], 'mcp/server.mjs', 'mcp bin');
   eq(pkg.bin['purge-orchestration-mcp'], 'orchestration/mcp-server.mjs', 'orchestration mcp bin');
@@ -281,7 +281,7 @@ await t('package.json ships the v3.2 research + orchestration workbench and expo
   assert(pkg.keywords.includes('security-research') && pkg.keywords.includes('penetration-testing'), 'research keywords missing');
   for (const d of ['cli', 'adapters', 'mcp', 'data', 'skills', 'rules', 'test', 'orchestration']) assert(pkg.files.includes(d), `files missing ${d}`);
   assert(!pkg.files.includes('framework'), 'framework directory should no longer be shipped');
-  for (const f of ['NOTICE', 'CYBER_RESEARCH.md', 'ORCHESTRATION.md', 'INSTALL.md', 'INDEX.md', 'AGENTS.md']) assert(pkg.files.includes(f), `files missing ${f}`);
+  for (const f of ['NOTICE', 'CYBER_RESEARCH.md', 'KNOWLEDGE_METHODS.md', 'ORCHESTRATION.md', 'INSTALL.md', 'INDEX.md', 'AGENTS.md']) assert(pkg.files.includes(f), `files missing ${f}`);
   assert(!pkg.files.includes('FRAMEWORK_EXTRACTION.md'), 'FRAMEWORK_EXTRACTION.md should no longer be shipped');
   assert(pkg.exports['./mcp'].includes('mcp/server.mjs'), 'mcp export missing');
   assert(pkg.exports['./orchestration'].includes('orchestration/index.mjs'), 'orchestration export missing');
@@ -289,7 +289,7 @@ await t('package.json ships the v3.2 research + orchestration workbench and expo
   const readme = fs.readFileSync(path.join(ROOT, 'README.md'), 'utf8');
   assert(/security researchers/i.test(readme) && /multi-agent orchestration/i.test(readme), 'README positioning missing');
   assert(/CYBER_RESEARCH\.md/.test(readme) && /ORCHESTRATION\.md/.test(readme) && /adapters\/dsh/.test(readme), 'README should link docs and the DSH adapter');
-  for (const f of ['CYBER_RESEARCH.md', 'ORCHESTRATION.md', 'INSTALL.md', 'INDEX.md', 'mcp/server.mjs', 'adapters/dsh/presets/purge-ctf/agent.cordis.yml', 'adapters/dsh/presets/purge-pentest/agent.cordis.yml', 'skills/ctf', 'skills/pentest', 'skills/dsh-redteam']) {
+  for (const f of ['CYBER_RESEARCH.md', 'KNOWLEDGE_METHODS.md', 'ORCHESTRATION.md', 'INSTALL.md', 'INDEX.md', 'mcp/server.mjs', 'adapters/dsh/presets/purge-ctf/agent.cordis.yml', 'adapters/dsh/presets/purge-pentest/agent.cordis.yml', 'skills/ctf', 'skills/pentest', 'skills/dsh-redteam', 'skills/reverse', 'skills/ctf-sandbox', 'skills/shared/knowledge-retrieval/SKILL.md', 'skills/shared/verification-ledger/SKILL.md']) {
     assert(fs.existsSync(path.join(ROOT, f)), `${f} missing`);
   }
   assert(!fs.existsSync(path.join(ROOT, 'framework')), 'framework directory must be gone');

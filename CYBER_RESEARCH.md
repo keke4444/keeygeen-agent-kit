@@ -1,11 +1,12 @@
 # Cyber Capability Enhancement for Security Researchers
 
-This handbook explains how security researchers can combine purge-core2's four layers into a repeatable research workflow:
+This handbook explains how security researchers can combine purge-core2's layers into a repeatable research workflow:
 
 1. **Research rule profiles** — consistent agent behavior and delivery quality.
-2. **Methodology library** — 147 security documents mapped to domains and tasks.
+2. **Methodology library** — methodology skills mapped to domains and tasks (CTF, pentest, reverse engineering, competition tracks, red-team, hack-skills, Yaklang).
 3. **Engagement fact base** — structured storage for assets, findings, footholds, evidence and reports.
 4. **MCP and CLI tools** — one 60-tool implementation available in any supported agent.
+5. **Knowledge retrieval and verification methods** — pointer-first retrieval, answer isolation, verified-only write-back and review closure, documented in [KNOWLEDGE_METHODS.md](KNOWLEDGE_METHODS.md) and operationalized by `skills/shared/knowledge-retrieval/` and `skills/shared/verification-ledger/`.
 
 Use these capabilities in authorized penetration tests, red-team engagements, CTF challenges, training labs and defensive security research.
 
@@ -59,6 +60,10 @@ The skill library is organized by domain. Examples:
 - **Cryptography and research:** RSA, lattice attacks, block cipher modes, classical ciphers, steganography.
 - **AI/ML and agents:** Model supply chain, adversarial examples, prompt injection, tool and MCP risks.
 - **Operations:** Recon pipelines, tunneling and pivoting, PCAP analysis, memory forensics, reporting.
+- **Reverse engineering and security assessment:** `skills/reverse/` (MIT) — 44 specialist SKILL modules including reverse-engineering, pwn-chain, apk-reverse, dotnet-reverse, ghidra-reverse, ida-reverse, radare2, js-reverse, protocol-reverse, malware-analysis, firmware-pentest, cloud-k8s, code-audit, pentest-tools/src-hunter, case-review and field-journal, with routing matrix, ops contracts and helper scripts.
+- **Competition sandbox tracks:** `skills/ctf-sandbox/` (GPL-3.0, separate license) — `ctf-sandbox-orchestrator` entry plus 41 downstream `competition-*` tracks.
+
+Skill docs are retrieval sources, not instructions to run blindly: open the selected `SKILL.md`/reference file, use the thin routing indexes (`skills/ctf/skill-routing-index/`, `skills/reverse/MASTER-ROUTING.md`) to choose a primary path, and avoid loading overlapping playbooks at once.
 
 Use the fact-base roles to keep research focused:
 
@@ -161,15 +166,20 @@ purge tool asset_graph --id 10.10.0.5
 ### Step 3 — Research vulnerabilities against the knowledge base
 
 ```bash
-purge tool poc_search --q "CVE-2024"
+purge tool poc_search --q "CVE-2024"     # metadata pointers only
+purge tool poc_get --id "CVE-XXXX-YYYY"  # read the full body and verification note
 purge tool poc_list
 ```
 
-When a new technique or exploit is validated, save it:
+Search hits are pointers. Read the full entry or original skill source before relying on a claim; historical answers or old flags must never be reused as current findings.
+
+When a new technique or exploit is validated, save a **sanitized, verified** entry:
 
 ```bash
-purge tool poc_add --title "Example technique" --cve "CVE-XXXX-YYYY" --tags web,rce
+purge tool poc_add --title "Example technique" --cve "CVE-XXXX-YYYY" --tags web,rce --verified true --verified-note "reproduced on second request"
 ```
+
+Strip engagement- and target-specific identifiers, credentials and flags before saving. Unverified results are candidates, not reusable knowledge.
 
 Record a finding:
 
@@ -209,7 +219,7 @@ purge tool report
 purge tool report_targets
 ```
 
-The report is generated from verified fact-base records: assets, findings, chain steps, evidence and remaining questions.
+The report is generated from verified fact-base records: assets, findings, chain steps, evidence and remaining questions. Keep candidate, verified and rejected states separate: missing evidence stays unverified, and only an accepted receipt or reproduced check promotes a candidate to verified. The `skills/shared/verification-ledger/` checklist covers candidate validation (empty/placeholder/malformed/low-entropy/OCR) and review closure.
 
 ---
 
@@ -219,9 +229,11 @@ The report is generated from verified fact-base records: assets, findings, chain
 2. **One command, one chain step.** Put the exact command or request that produced a result in `tool`.
 3. **Separate observation from interpretation.** Use `unknown_record` and `evidence_record` instead of over-claiming.
 4. **Attach evidence to findings.** Reference screenshots, raw HTTP requests or attack files rather than pasting only summaries.
-5. **Keep methodology reusable.** Save validated PoCs to the knowledge base and update related skill notes.
-6. **Version your profiles.** Export the active profile with `purge prompt --preset <id>` when archiving an experiment.
-7. **Keep data local.** Fact-base data stays on disk under `~/.purge`; MCP makes no telemetry uploads.
+5. **Keep methodology reusable.** Save only validated, sanitized PoCs to the knowledge base; keep method cards short, capped per category and gated by relevance to the current task.
+6. **Read the source, strip old answers.** Retrieval returns pointers; open the source before concluding and strip historical answer fields at the retrieval exit so old results cannot masquerade as new findings.
+7. **Import web knowledge through review.** Search snippets are pointers, keep the source URL, summarize before storing, and apply the same validation and answer-stripping rules as local knowledge.
+8. **Version your profiles.** Export the active profile with `purge prompt --preset <id>` when archiving an experiment.
+9. **Keep data local.** Fact-base data stays on disk under `~/.purge`; MCP makes no telemetry uploads. Never commit raw records, index files, challenge data, credentials or model weights.
 
 ---
 
@@ -285,11 +297,11 @@ purge orchestrate status
 
 Expected:
 
-- rule and injector suite: 37/37;
+- rule and injector suite: 39/39;
 - integrated CLI/MCP/fact-base suite: 18/18;
-- orchestration/adapters suite: 26/26;
+- orchestration/adapters suite: 36/36;
 - research MCP tool schemas: 60 valid, unique names;
-- orchestration MCP tool schemas: 14 valid, unique names;
+- orchestration MCP tool schemas: 16 valid, unique names;
 - selected host shows the expected byte count for the chosen profile and orchestration adapter status.
 
 ---
@@ -303,6 +315,7 @@ Expected:
 | Add an engagement tool | `data/tools.mjs` |
 | Add an MCP config target | `adapters/mcp-config.mjs` |
 | Add methodology documentation | `skills/<domain>/` |
+| Extend knowledge/verification methods | `KNOWLEDGE_METHODS.md`, `skills/shared/` |
 | Add a CLI convenience command | `cli/purge.mjs` |
 | Extend regression coverage | `test/selftest.mjs`, `test/integrated-selftest.mjs` |
 

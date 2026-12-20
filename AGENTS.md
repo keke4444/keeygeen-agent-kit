@@ -2,7 +2,7 @@
 
 > Instructions for AI agents using purge-core2. This file teaches the shared **multi-agent orchestration method**; your host adapter teaches the **host-specific mechanism**. Follow your own host's adapter instead of imitating another agent.
 
-Overview: [README.md](README.md) · Protocol: [ORCHESTRATION.md](ORCHESTRATION.md) · Researcher handbook: [CYBER_RESEARCH.md](CYBER_RESEARCH.md)
+Overview: [README.md](README.md) · Protocol: [ORCHESTRATION.md](ORCHESTRATION.md) · Researcher handbook: [CYBER_RESEARCH.md](CYBER_RESEARCH.md) · Knowledge methods: [KNOWLEDGE_METHODS.md](KNOWLEDGE_METHODS.md)
 
 ---
 
@@ -48,6 +48,19 @@ platform:{raw platform receipt JSON}
 - Separate execution state (process finished), knowledge state (unknown / suspected / observed / confirmed / refuted) and conclusion state (candidate / verified / rejected).
 - Never claim a command ran unless it ran; never declare a finding verified without evidence.
 - Timeout is an unknown result, not proof of failure.
+
+### Knowledge retrieval and verification discipline
+
+Applies to every task that consults skills, POC/EXP entries, past experience or web knowledge:
+
+- **Retrieve pointers, read sources.** `poc_search` returns metadata pointers; open the entry with `poc_get` or read the referenced skill file before relying on it. Treat retrieval hits, method cards and old records as hints, never as verification evidence.
+- **Strip historical answers at the retrieval exit.** Never feed old flags/answers into a current task as if they were findings; keep reusable knowledge free of answer fields.
+- **Keep states separate.** Candidate answers stay `has_candidate` until an accepted receipt or reproduced evidence verifies them. Reject empty, placeholder, malformed, control-character, low-entropy or low-confidence-OCR candidates; re-read suspicious image/OCR results independently.
+- **Write back only verified outcomes.** Save generic, sanitized techniques after verification (`poc_add` / `poc_update` with verified status); strip target identities, credentials, tokens and internal hostnames. Failed attempts are negative evidence, not procedure.
+- **Gate method cards by relevance.** Cap per category, rank by lexical overlap with the current task/evidence, and skip replay when nothing relevant matches.
+- **Internet knowledge follows the same rules.** Search snippets are pointers; keep the source URL; summarize before storing; apply the same answer stripping, validation and review.
+
+The full design rationale is in [KNOWLEDGE_METHODS.md](KNOWLEDGE_METHODS.md); the operational skills are `skills/shared/knowledge-retrieval/` and `skills/shared/verification-ledger/`.
 
 ### Parallelism and limits
 
@@ -157,7 +170,8 @@ A portable **multi-agent orchestration and security-research workbench** for AI 
 | Portable external executors | `claude`, `codex`, `opencode`, `hermes` in `orchestration/executors.mjs` and `workers.mjs` |
 | DSH adapter | `adapters/dsh/` - DSH presets, plugins, runtime, shared and reference assets |
 | MCP servers | `mcp/server.mjs` (60 engagement tools, fact base) and `orchestration/mcp-server.mjs` (16 team tools) |
-| Skills | `skills/` - hack-skills, redteam, yak-skills, ctf, pentest, dsh-redteam, shared, purge*, roles |
+| Skills | `skills/` - hack-skills, redteam, yak-skills, ctf, pentest, reverse, ctf-sandbox, dsh-redteam, shared, purge*, roles |
+| Knowledge methods | `KNOWLEDGE_METHODS.md` plus shared `knowledge-retrieval` and `verification-ledger` skills |
 | Fact base and tools | local JSON under `PURGE_ROOT` / `~/.purge`; 60 shared CLI/MCP tools in `data/` |
 
 ### Directory boundaries
@@ -178,6 +192,7 @@ purge-core2/
 ├── AGENTS.md
 ├── ORCHESTRATION.md
 ├── CYBER_RESEARCH.md
+├── KNOWLEDGE_METHODS.md
 ├── INSTALL.md
 ├── INDEX.md
 ├── NOTICE
@@ -217,4 +232,4 @@ node orchestration/mcp-server.mjs --selftest  # 16 schemas valid
 
 ### Attribution
 
-Apache-2.0. Rule text and tool semantics come from [dsh-purge](https://github.com/ZiDuNet/dsh-purge) (original author HunYiSage). DSH adapter reference assets are from `dsh-redteam-model` by SeaOf0 and contributors (MIT; see `adapters/dsh/LICENSE`). See [NOTICE](NOTICE).
+Apache-2.0. Rule text and tool semantics come from [dsh-purge](https://github.com/ZiDuNet/dsh-purge) (original author HunYiSage). DSH adapter reference assets are from `dsh-redteam-model` by SeaOf0 and contributors (MIT; see `adapters/dsh/LICENSE`). `skills/reverse/` (MIT) and `skills/ctf-sandbox/` (GPL-3.0, separate license in that directory) are ported from `zhaoxuya520/reverse-skill` via `dhicoc/dsh-reverse-skill`. See [NOTICE](NOTICE).
