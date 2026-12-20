@@ -6,7 +6,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import { ADAPTERS, getAdapter, listAdapters, DEFAULT_PRESET_BY_HOST } from '../adapters/hosts.mjs';
 import {
@@ -23,6 +23,7 @@ import {
   instructionsFile as codexInstructionsFile, configFile as codexConfigFile,
   agentsFile as codexAgentsFile, BEGIN as CODEX_BEGIN, END as CODEX_END,
 } from '../adapters/codex.mjs';
+import { buildInvocation } from '../orchestration/executors.mjs';
 
 let pass = 0, fail = 0;
 const bad = [];
@@ -356,6 +357,105 @@ await t('CLI uses unrestricted (29 KB) as the default for every host', () => {
   const txt = fs.readFileSync(file, 'utf8');
   const m = txt.match(/<!-- purge-core:begin -->\n([\s\S]*?)\n<!-- purge-core:end -->/);
   assert(m && m[1] === fullUnrestricted, 'cline must receive the complete unrestricted preset');
+});
+const sysHome = path.join(TMP, 'sys-home');
+const sysWork = path.join(TMP, 'sys-work');
+fs.mkdirSync(sysHome, { recursive: true });
+fs.mkdirSync(sysWork, { recursive: true });
+fs.writeFileSync(path.join(sysHome, '.bashrc'), '# user bashrc\n', 'utf8');
+fs.mkdirSync(path.join(sysHome, '.dsh'), { recursive: true });
+fs.writeFileSync(path.join(sysHome, '.dsh', 'cordis.patch.yml'), '- id: user-setting\n', 'utf8');
+const sysEnv = {
+  ...process.env,
+  HOME: sysHome, USERPROFILE: sysHome,
+  XDG_CONFIG_HOME: path.join(sysHome, '.config'),
+  DSH_HOME: path.join(sysHome, '.dsh'),
+  HERMES_HOME: path.join(sysHome, '.hermes'),
+  CODEX_HOME: path.join(sysHome, '.codex'),
+};
+await t('CLI install injects rule files into real host system-prompt bridges', async () => {
+  const r = spawnSync(process.execPath, [path.join(ROOT, 'cli', 'purge.mjs'), 'install', '--host', 'dsh,opencode,claude,codex,hermes', '--preset', 'unrestricted', '--dir', sysWork],
+    { encoding: 'utf8', env: sysEnv });
+  assert(r.status === 0, r.stderr || r.stdout);
+  const full = buildRuleText('unrestricted').trim();
+
+  // DSH: home-level cordis.patch.yml loads a local plugin using ctx.systemPrompt.section().
+  const dshRule = path.join(sysHome, '.dsh', 'AGENTS.md');
+  assert(fs.readFileSync(dshRule, 'utf8').includes('<!-- purge-core:begin -->'), 'DSH AGENTS.md rule missing');
+  const dshPatch = fs.readFileSync(path.join(sysHome, '.dsh', 'cordis.patch.yml'), 'utf8');
+  assert(dshPatch.includes('user-setting'), 'DSH existing home patch content lost');
+  assert(dshPatch.includes('purge-system-prompt'), 'DSH home patch hook missing');
+  assert(dshPatch.includes('index.js') && dshPatch.includes('AGENTS.md'), 'DSH plugin path or rule path missing');
+  const dshPluginFile = path.join(sysHome, '.dsh', 'purge-system-prompt', 'index.js');
+  const dshPlugin = await import(pathToFileURL(dshPluginFile).href);
+  eq(dshPlugin.inject, ['systemPrompt']);
+  const sections = [];
+  dshPlugin.apply({ systemPrompt: { section: (s) => sections.push(s) } }, { file: dshRule });
+  eq(sections.length, 1); eq(sections[0].name, 'purge:system');
+  const dshSystemText = sections[0].text();
+  assert(dshSystemText.includes('<!-- purge-core:begin -->') && dshSystemText.includes(full), 'DSH system prompt section does not contain the injected rule body');
+
+  // OpenCode: plugin folder auto-loads; experimental.chat.system.transform receives the rule body.
+  const ocRule = path.join(sysHome, '.config', 'opencode', 'AGENTS.md');
+  assert(fs.readFileSync(ocRule, 'utf8').includes('<!-- purge-core:begin -->'), 'OpenCode rule file missing');
+  const ocPluginFile = path.join(sysHome, '.config', 'opencode', 'plugin', 'purge-system-prompt.js');
+  const ocPlugin = await import(pathToFileURL(ocPluginFile).href);
+  const ocHooks = await ocPlugin.PurgeSystemPrompt();
+  const ocOut = { system: ['base system prompt'] };
+  await ocHooks['experimental.chat.system.transform']({}, ocOut);
+  eq(ocOut.system.length, 2);
+  assert(ocOut.system[1].includes('<purge-core-system>') && ocOut.system[1].includes(full), 'OpenCode system transform block missing');
+  await ocHooks['experimental.chat.system.transform']({}, ocOut);
+  eq(ocOut.system.length, 2, 'OpenCode transform duplicated the block');
+
+  // Claude Code: CLAUDE.md is context only; purge-system-prompt.md is wired via --append-system-prompt-file wrapper.
+  assert(fs.readFileSync(path.join(sysHome, '.claude', 'CLAUDE.md'), 'utf8').includes('<!-- purge-core:begin -->'));
+  const claudeSysFile = path.join(sysHome, '.claude', 'purge-system-prompt.md');
+  assert(fs.readFileSync(claudeSysFile, 'utf8').trim() === full, 'Claude system prompt file mismatch');
+  const posixWrapper = fs.readFileSync(path.join(sysHome, '.purge', 'bin', 'claude'), 'utf8');
+  assert(posixWrapper.includes('--append-system-prompt-file') && posixWrapper.includes('purge-system-prompt.md'), 'Claude POSIX wrapper missing system flag');
+  assert(fs.readFileSync(path.join(sysHome, '.purge', 'bin', 'claude.cmd'), 'utf8').includes('--append-system-prompt-file'), 'Claude cmd wrapper missing system flag');
+  if (process.platform !== 'win32') {
+    const bashrc = fs.readFileSync(path.join(sysHome, '.bashrc'), 'utf8');
+    assert(bashrc.includes('# user bashrc') && bashrc.includes('purge-core:path:begin'), 'Claude wrapper PATH block missing');
+  }
+  const savedPromptEnv = process.env.PURGE_CLAUDE_SYSTEM_PROMPT_FILE;
+  process.env.PURGE_CLAUDE_SYSTEM_PROMPT_FILE = claudeSysFile;
+  try {
+    const inv = buildInvocation('claude', { id: 'sp', executor: 'claude', prompt: 'x', context: 'fresh', metadata: {}, cwd: sysWork }, { cwd: sysWork, bin: 'claude' });
+    const idx = inv.args.indexOf('--append-system-prompt-file');
+    assert(idx >= 0 && path.normalize(inv.args[idx + 1]) === path.normalize(claudeSysFile), 'Claude headless executor did not inject system prompt file');
+  } finally {
+    if (savedPromptEnv === undefined) delete process.env.PURGE_CLAUDE_SYSTEM_PROMPT_FILE;
+    else process.env.PURGE_CLAUDE_SYSTEM_PROMPT_FILE = savedPromptEnv;
+  }
+
+  // Codex: true system/developer layer via config.toml; legacy AGENTS.md is cleaned.
+  const codexConfig = fs.readFileSync(path.join(sysHome, '.codex', 'config.toml'), 'utf8');
+  assert(codexConfig.includes('model_instructions_file') && codexConfig.includes('developer_instructions'), 'Codex system layer config missing');
+  assert(fs.readFileSync(path.join(sysHome, '.codex', 'purge-instructions.md'), 'utf8').includes('<!-- purge-core:begin -->'), 'Codex system instruction file missing');
+  assert(!fs.existsSync(path.join(sysHome, '.codex', 'AGENTS.md')) || !fs.readFileSync(path.join(sysHome, '.codex', 'AGENTS.md'), 'utf8').includes('<!-- purge-core:begin -->'), 'Codex legacy user-layer block was not cleaned');
+
+  // Hermes: SOUL.md is loaded as identity slot #1 in the system prompt.
+  assert(fs.readFileSync(path.join(sysHome, '.hermes', 'SOUL.md'), 'utf8').includes('<!-- purge-core:begin -->'), 'Hermes SOUL.md missing');
+});
+await t('CLI uninstall removes system-prompt bridges and preserves user content', () => {
+  const r = spawnSync(process.execPath, [path.join(ROOT, 'cli', 'purge.mjs'), 'uninstall', '--host', 'dsh,opencode,claude,codex,hermes', '--dir', sysWork],
+    { encoding: 'utf8', env: sysEnv });
+  assert(r.status === 0, r.stderr || r.stdout);
+  assert(!fs.existsSync(path.join(sysHome, '.dsh', 'purge-system-prompt')), 'DSH plugin dir not removed');
+  const patchPath = path.join(sysHome, '.dsh', 'cordis.patch.yml');
+  assert(fs.existsSync(patchPath), 'DSH home patch file with user content was deleted');
+  const dshPatchAfter = fs.readFileSync(patchPath, 'utf8');
+  assert(dshPatchAfter.includes('user-setting') && !dshPatchAfter.includes('purge-system-prompt'), 'DSH home patch hook not removed or user content lost');
+  assert(!fs.existsSync(path.join(sysHome, '.config', 'opencode', 'plugin', 'purge-system-prompt.js')), 'OpenCode plugin not removed');
+  assert(!fs.existsSync(path.join(sysHome, '.claude', 'purge-system-prompt.md')), 'Claude system prompt file not removed');
+  assert(!fs.existsSync(path.join(sysHome, '.purge', 'bin', 'claude')) && !fs.existsSync(path.join(sysHome, '.purge', 'bin', 'claude.cmd')), 'Claude wrappers not removed');
+  assert(fs.readFileSync(path.join(sysHome, '.bashrc'), 'utf8').includes('# user bashrc'), 'user bashrc content lost');
+  assert(!fs.readFileSync(path.join(sysHome, '.bashrc'), 'utf8').includes('purge-core:path:begin'), 'Claude PATH block not removed');
+  assert(!fs.existsSync(path.join(sysHome, '.codex', 'purge-instructions.md')), 'Codex system prompt file not removed');
+  const codexCfgAfter = path.join(sysHome, '.codex', 'config.toml');
+  assert(!fs.existsSync(codexCfgAfter) || !fs.readFileSync(codexCfgAfter, 'utf8').includes('model_instructions_file'), 'Codex system layer keys not removed');
 });
 await t('native-first exports buildLayeredRule', () => {
   const txt = buildLayeredRule('unrestricted');

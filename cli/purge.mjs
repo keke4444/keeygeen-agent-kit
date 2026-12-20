@@ -27,6 +27,11 @@ import {
 import {
   setSystemLayer, unsetSystemLayer, inspectSystemLayer, agentsFile as codexAgentsFile,
 } from '../adapters/codex.mjs';
+import {
+  installDshSystemPrompt, uninstallDshSystemPrompt, inspectDshSystemPrompt,
+  installOpenCodeSystemPrompt, uninstallOpenCodeSystemPrompt, inspectOpenCodeSystemPrompt,
+  installClaudeSystemPrompt, uninstallClaudeSystemPrompt, inspectClaudeSystemPrompt,
+} from '../adapters/system-prompt.mjs';
 import { ToolRunner, TOOLS, ROLES, toolsByDomain, rolePrompt } from '../data/runner.mjs';
 import { TeamRuntime } from '../orchestration/runtime.mjs';
 import {
@@ -185,6 +190,23 @@ function cmdInstall() {
         log(`  ⚠ ${adapter.label}: could not read ${configFile()}, register ${ins.target} manually`);
       }
     }
+
+    // Host-specific system-prompt bridges: the rule file is still the source of
+    // truth, but these hooks make the same content part of the model's real
+    // system prompt instead of an optional context file.
+    if (h === 'dsh') {
+      const sp = installDshSystemPrompt({ ruleFile: file, backup: argv['no-backup'] !== true });
+      if (sp.action === 'unchanged') log(`  - ${adapter.label}: system prompt plugin unchanged (${sp.patchFile})`);
+      else { ok(`${adapter.label}: system prompt hook ${sp.action} ${sp.patchFile} + ${sp.pluginFile}`); any = true; }
+    } else if (h === 'opencode') {
+      const sp = installOpenCodeSystemPrompt({ ruleFile: file, scope, dir });
+      if (sp.action === 'unchanged') log(`  - ${adapter.label}: system prompt plugin unchanged (${sp.file})`);
+      else { ok(`${adapter.label}: system prompt plugin ${sp.action} ${sp.file}`); any = true; }
+    } else if (h === 'claude') {
+      const sp = installClaudeSystemPrompt({ ruleFile: file, body, scope, dir, backup: argv['no-backup'] !== true });
+      ok(`${adapter.label}: system prompt ${sp.action} ${sp.promptFile}${sp.wrapper ? ` + wrapper ${sp.wrapper}` : ''}`);
+      any = true;
+    }
   }
   if (!any) log('\nNo files were modified.');
   else {
@@ -253,6 +275,22 @@ function cmdUninstall() {
     if (r.action === 'missing') log(`  - ${adapter.label}: file does not exist`);
     else if (r.action === 'no-block') log(`  - ${adapter.label}: no injected block, skipped`);
     else ok(`${adapter.label}: ${r.action === 'deleted' ? 'deleted empty file' : 'removed injected block'} ${file}`);
+
+    if (h === 'dsh') {
+      const sp = uninstallDshSystemPrompt({ backup: argv['no-backup'] !== true });
+      if (sp.action === 'missing' || sp.action === 'no-block') log(`  - ${adapter.label}: no system prompt hook in ${sp.patchFile}`);
+      else ok(`${adapter.label}: removed system prompt hook (${sp.patchFile})`);
+    } else if (h === 'opencode') {
+      const sp = uninstallOpenCodeSystemPrompt({ scope, dir });
+      if (sp.action === 'removed') ok(`${adapter.label}: removed system prompt plugin ${sp.file}`);
+      else log(`  - ${adapter.label}: no system prompt plugin (${sp.file})`);
+    } else if (h === 'claude') {
+      const sp = uninstallClaudeSystemPrompt({ scope, dir, backup: argv['no-backup'] !== true });
+      if (sp.promptRemoved) ok(`${adapter.label}: removed system prompt file ${sp.promptFile}`);
+      else log(`  - ${adapter.label}: no system prompt file (${sp.promptFile})`);
+      for (const w of sp.wrappersRemoved) ok(`${adapter.label}: removed wrapper ${w}`);
+      for (const rc of sp.rcFiles) if (rc.action === 'cleaned' || rc.action === 'deleted') ok(`${adapter.label}: removed PATH block from ${rc.file}`);
+    }
   }
 }
 
@@ -291,6 +329,18 @@ function cmdStatus() {
       if (eff.effective !== true) { mark = '⚠'; info += ' (current agent cannot read it)'; }
     }
     log(`  ${mark} ${adapter.label.padEnd(20)} ${info}`);
+    if (h === 'dsh') {
+      const sp = inspectDshSystemPrompt();
+      if (sp.installed) log(`      system prompt: DSH plugin active (${sp.pluginFile})`);
+    } else if (h === 'opencode') {
+      const sp = inspectOpenCodeSystemPrompt({ scope, dir });
+      if (sp.installed) log(`      system prompt: OpenCode plugin active (${sp.file})`);
+    } else if (h === 'claude') {
+      const sp = inspectClaudeSystemPrompt({ scope, dir });
+      if (sp.installed) log(`      system prompt: ${sp.promptFile}${sp.wrapperPresent ? ' + claude wrapper' : ''}`);
+    } else if (h === 'hermes') {
+      log('      system prompt: SOUL.md is loaded as Hermes identity slot #1');
+    }
   }
 }
 
@@ -867,7 +917,10 @@ Research rule profiles
                                    model_instructions_file + developer_instructions in config.toml
              the full preset body (29 KB for unrestricted) is always written verbatim;
              --no-limit / --limit are accepted for compatibility and ignored
-  uninstall  remove the injected profile block (user content preserved)
+             install also wires per-host system-prompt bridges: DSH home-patch plugin,
+             OpenCode system.transform plugin, Claude --append-system-prompt-file wrapper,
+             Codex model_instructions_file + developer_instructions, Hermes SOUL.md identity
+  uninstall  remove the injected profile block and system-prompt bridges (user content preserved)
   status     show profile injection status per host
   hosts      list supported hosts / detect local installs
   where      tell you "where to inject" (diagnose profiles that do not take effect)

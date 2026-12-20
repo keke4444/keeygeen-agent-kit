@@ -87,10 +87,26 @@ Key point: **DSH is DSH**. Its adapter installs DSH-native presets and configure
 
 - `presets/purge-ctf/` and `presets/purge-pentest/` - installed presets with persona, tools, skills, planning, compaction, `subagent`, `subagent_fork`, `workflow`, `ralph`, and the `purge` / `orchestration` MCP clients;
 - `plugins/`, `runtime/native-orchestration-runtime/`, `shared/`, `lib/`, `src/`, `scripts/`, `tests/` - sanitized DSH reference assets kept inside the adapter;
-- `reference/` - host patch reference and DSH-compat MCP reference;
+- `reference/` - sanitized host patch reference;
 - `README.md` - adapter details and provenance.
 
 See [adapters/dsh/README.md](adapters/dsh/README.md).
+
+---
+
+## System prompt enforcement
+
+`purge install` / `node install.mjs` does not merely write a rule file that the host may treat as optional context. For the five primary hosts it enforces the rule body into the real system prompt using that host's own extension point:
+
+| Host | Native rule file | System-prompt mechanism installed |
+|---|---|---|
+| **DSH** | `$DSH_HOME/AGENTS.md` | `$DSH_HOME/cordis.patch.yml` (home-level patch applied to every profile) loads `$DSH_HOME/purge-system-prompt/index.js`; the plugin calls `ctx.systemPrompt.section()` and reads `AGENTS.md` at request time |
+| **OpenCode** | `~/.config/opencode/AGENTS.md` (or `purge-rules.md` with `--opencode-separate`) | `~/.config/opencode/plugin/purge-system-prompt.js` hooks `experimental.chat.system.transform` and pushes `<purge-core-system>...</purge-core-system>` into the system prompt array on every request |
+| **Claude Code** | `~/.claude/CLAUDE.md` | `CLAUDE.md` is only context in Claude Code. Install also writes `~/.claude/purge-system-prompt.md` and a `~/.purge/bin/claude` (plus `claude.cmd`) wrapper that injects `--append-system-prompt-file`; the headless `team_run` executor also adds this flag automatically |
+| **Codex** | `~/.codex/purge-instructions.md` (legacy `~/.codex/AGENTS.md` via `--codex-agents`) | `~/.codex/config.toml`: `model_instructions_file` + `developer_instructions` (true system + developer layer); legacy AGENTS.md block is stripped to avoid a duplicate user-role copy |
+| **Hermes** | `$HERMES_HOME/SOUL.md` | Hermes loads `SOUL.md` as identity slot #1 inside its stable system prompt; no extra hook is required |
+
+Other rule adapters keep writing their own native rule files (`~/.gemini/GEMINI.md`, `~/.cursor/AGENTS.md`, `.cursor/rules/purge.mdc`, and so on); whether those files enter a system prompt or a context message is defined by that host. `purge status` reports the installed system-prompt bridge for DSH, OpenCode, Claude Code, Codex and Hermes. Project-scope installs write project rule files and, for OpenCode/Claude, project-local bridge files; the DSH home patch is global and points at the selected `AGENTS.md`. Uninstall removes the hooks/plugins/wrappers and restores user content.
 
 ---
 
@@ -232,6 +248,7 @@ purge-core2/
 │   ├── hosts.mjs             rule-file adapters for 26 agents
 │   ├── codex.mjs             Codex system-layer channel
 │   ├── opencode.mjs          OpenCode instructions channel
+│   ├── system-prompt.mjs     DSH/OpenCode/Claude system-prompt bridges
 │   ├── mcp-config.mjs        MCP config generation/install/inspect
 │   └── dsh/                  DSH-specific presets, plugins, runtime, shared, reference
 ├── orchestration/            core task board, MCP server, adapters, executors, workers, RULES.md
@@ -248,7 +265,7 @@ purge-core2/
 ## Verify
 
 ```bash
-node test/selftest.mjs                 # 37 rule/injector checks
+node test/selftest.mjs                 # 39 rule/injector/system-prompt checks
 node test/integrated-selftest.mjs      # 18 CLI/MCP/fact-base/package checks
 node test/orchestration-selftest.mjs   # 36 orchestration/executor/adapter checks
 node mcp/server.mjs --selftest         # 60 tools valid

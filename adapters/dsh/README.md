@@ -31,6 +31,10 @@ The pentest preset also keeps disabled `subagent_codex` / `subagent_claude_code`
 
 Skill directories point into this repository's `skills/` tree (`skills/ctf`, `skills/pentest`, `skills/shared`, `skills/dsh-redteam`, `skills/hack-skills`, `skills/redteam`, `skills/yak-skills`).
 
+## System prompt rule injection
+
+`purge install --host dsh` writes the research rule profile to `$DSH_HOME/AGENTS.md` and installs `$DSH_HOME/purge-system-prompt/index.js` as a DSH plugin. The plugin is registered through `$DSH_HOME/cordis.patch.yml` (the home-level patch applied over every DSH profile) and calls `ctx.systemPrompt.section({ name: 'purge:system', order: 950, text: () => readFileSync(AGENTS.md) })`. This is separate from DSH's own `dsh-agent-instructions` loader, which treats `AGENTS.md` as a lower-priority system-reminder message; the plugin puts the rules into the actual system prompt. Uninstall removes the patch block and plugin directory while preserving other home-patch entries.
+
 ## External agents from DSH
 
 DSH uses its own native subagents for in-host work. When a task benefits from a different agent runtime, use the portable orchestration board (`team_dispatch` + `team_run` / `purge team run`) with executor `claude`, `codex`, `opencode` or `hermes`. Those launchers are host-neutral and live in `orchestration/executors.mjs`.

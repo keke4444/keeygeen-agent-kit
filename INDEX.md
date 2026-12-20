@@ -1,6 +1,6 @@
 # purge-core2 index
 
-> Package map for v3.0.0 - portable multi-agent orchestration and security-research methodology for AI coding agents. Command cheat sheet: `node cli/purge.mjs help`
+> Package map for v3.1.0 - portable multi-agent orchestration and security-research methodology for AI coding agents. Command cheat sheet: `node cli/purge.mjs help`
 
 ## Top-level layout
 
@@ -43,6 +43,7 @@
 | `adapters/hosts.mjs` | Registry of 26 host rule targets |
 | `adapters/inject.mjs` | Profile assembly, injection engine and messages builder |
 | `adapters/codex.mjs` | Codex system-layer channel (`model_instructions_file` + `developer_instructions`) |
+| `adapters/system-prompt.mjs` | System-prompt bridges: DSH home-patch plugin, OpenCode `system.transform` plugin, Claude Code `--append-system-prompt-file` wrapper |
 | `adapters/opencode.mjs` | OpenCode `instructions` wiring and JSONC reader |
 | `adapters/mcp-config.mjs` | MCP config generation, install, inspect and uninstall for 10 targets |
 | `adapters/native-first.mjs` | Native-first preamble helper |
@@ -66,7 +67,7 @@
 | `data/facts.mjs` | Fact base: engagements, assets, vulnerabilities, chain, reports |
 | `data/tools.mjs`, `data/runner.mjs` | 60 tool definitions and runner |
 | `data/knowledge.mjs`, `data/evidence.mjs` | Knowledge base and evidence ledger |
-| `test/selftest.mjs` | 37 rule and injector checks |
+| `test/selftest.mjs` | 39 rule, injector and system-prompt bridge checks |
 | `test/integrated-selftest.mjs` | 18 merged CLI/MCP/fact-base/package checks |
 | `test/orchestration-selftest.mjs` | 36 orchestration/task-board/executor/worker/adapter checks |
 
@@ -135,7 +136,7 @@ Adding a new agent rule target = one entry in `ADAPTERS` in `adapters/hosts.mjs`
 ## Verification
 
 ```bash
-node test/selftest.mjs                 # 37 checks
+node test/selftest.mjs                 # 39 checks
 node test/integrated-selftest.mjs      # 18 checks
 node test/orchestration-selftest.mjs   # 36 checks
 node mcp/server.mjs --selftest         # 60 schemas valid

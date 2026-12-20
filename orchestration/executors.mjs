@@ -59,6 +59,20 @@ function pushOption(args, flag, value) {
   if (value !== undefined && value !== null && value !== '') args.push(flag, String(value));
 }
 
+/** Locate the persistent Claude Code system-prompt file installed by purge. */
+export function findClaudeSystemPromptFile(cwd) {
+  const explicit = process.env.PURGE_CLAUDE_SYSTEM_PROMPT_FILE;
+  if (explicit && fs.existsSync(explicit)) return explicit;
+  const candidates = [];
+  if (cwd) candidates.push(path.join(cwd, '.claude', 'purge-system-prompt.md'));
+  const home = (process.env.HOME || process.env.USERPROFILE || os.homedir()).replace(/\\/g, '/');
+  candidates.push(path.join(home, '.claude', 'purge-system-prompt.md'));
+  for (const f of candidates) {
+    try { if (fs.statSync(f).isFile()) return f; } catch { /* next */ }
+  }
+  return null;
+}
+
 /** Build the exact argv/stdin/env for one external executor. Exported for tests and audit. */
 export function buildInvocation(executor, task, options = {}) {
   const id = String(executor || task.executor || '').toLowerCase();
@@ -78,6 +92,13 @@ export function buildInvocation(executor, task, options = {}) {
     pushOption(args, '--model', model);
     if (options.agent) pushOption(args, '--agent', options.agent);
     if (options.autoApprove === true) args.push('--dangerously-skip-permissions');
+    // CLAUDE.md is delivered as a user message by Claude Code. When the purge
+    // system-prompt file exists, wire it into the real system prompt for
+    // headless workers too (the interactive wrapper does the same).
+    const sysPromptFile = options.systemPromptFile === false ? null
+      : (options.systemPromptFile || findClaudeSystemPromptFile(cwd));
+    const hasAppend = [...args, ...extra].some((a) => a === '--append-system-prompt' || a.startsWith('--append-system-prompt=') || a === '--append-system-prompt-file' || a.startsWith('--append-system-prompt-file='));
+    if (sysPromptFile && !hasAppend) args.push('--append-system-prompt-file', sysPromptFile);
     args.push(...extra);
     return { kind: 'spawn', executor: id, bin, args, stdin: prompt, cwd, env: {}, parse: 'claude-stream', trace: true };
   }

@@ -97,6 +97,22 @@ Rules for every host:
 
 The installed rule block is rendered per host by `orchestration/adapters.mjs` from `orchestration/RULES.md`. It contains the shared protocol plus your host's `nativeChildMethod` and external invocation notes. When this file and your host's rendered rule block disagree about a host detail, the host adapter is authoritative.
 
+### System prompt enforcement (must-read on install)
+
+`purge install` / `node install.mjs` writes the full rule body to each host's native rule file and wires it into the **real system prompt** for the five primary hosts. Do not treat a plain `CLAUDE.md` or `AGENTS.md` context injection as equivalent: Claude Code delivers `CLAUDE.md` as a user message, and DSH's `dsh-agent-instructions` delivers `AGENTS.md` as a system-reminder user message. The system-prompt bridges are what make the rules must-read:
+
+| Host | Rule file written | System-prompt bridge |
+|---|---|---|
+| **DSH** | `$DSH_HOME/AGENTS.md` | `$DSH_HOME/cordis.patch.yml` loads `$DSH_HOME/purge-system-prompt/index.js`; its `ctx.systemPrompt.section()` reads `AGENTS.md` at request time for every profile |
+| **OpenCode** | `~/.config/opencode/AGENTS.md` (or `purge-rules.md` with `--opencode-separate`) | `~/.config/opencode/plugin/purge-system-prompt.js` uses `experimental.chat.system.transform` to append a `<purge-core-system>` block to `output.system` |
+| **Claude Code** | `~/.claude/CLAUDE.md` | `~/.claude/purge-system-prompt.md` + `~/.purge/bin/claude` (`claude.cmd`) wrapper passing `--append-system-prompt-file`; the headless Claude executor does the same automatically |
+| **Codex** | `~/.codex/purge-instructions.md` (legacy `~/.codex/AGENTS.md` only with `--codex-agents`) | `~/.codex/config.toml` keys `model_instructions_file` and `developer_instructions` |
+| **Hermes** | `$HERMES_HOME/SOUL.md` | Hermes loads `SOUL.md` as identity slot #1 of its stable system prompt |
+
+For Claude Code, ensure `~/.purge/bin` precedes the real `claude` on `PATH` (on POSIX, install adds a managed PATH block to existing shell rc files). `purge uninstall --host claude` removes the wrapper, prompt file and PATH block. For DSH, the home patch is applied over every profile and user patch content is preserved. For OpenCode, project-scope installs place the plugin under `.opencode/plugin/`. `purge status` shows which system-prompt bridge is active.
+
+Other adapters (Cursor, Gemini, Qwen, Trae, etc.) write their own native rule files; their host decides whether those enter the system prompt. If you are running as one of those hosts and need higher priority, use a host-native mechanism or a wrapper flag rather than assuming `AGENTS.md` is a system prompt.
+
 ---
 
 ## 3. Project guide
@@ -134,6 +150,7 @@ A portable **multi-agent orchestration and security-research workbench** for AI 
 | Orchestration runtime | `orchestration/runtime.mjs`, `store.mjs`, `protocol.mjs` - task board, inbox, review, finalize, evidence guard |
 | Orchestration MCP | 16 `team_*` tools in `orchestration/mcp-server.mjs`, concurrent request handling |
 | Host orchestration adapters | `orchestration/adapters.mjs` + native setup for DSH, Claude Code, OpenCode, Codex, Hermes |
+| System-prompt bridges | `adapters/system-prompt.mjs` (DSH plugin, OpenCode transform plugin, Claude `--append-system-prompt-file` wrapper), `adapters/codex.mjs` (system + developer layer), Hermes `SOUL.md` identity slot |
 | Portable external executors | `claude`, `codex`, `opencode`, `hermes` in `orchestration/executors.mjs` and `workers.mjs` |
 | DSH adapter | `adapters/dsh/` - DSH presets, plugins, runtime, shared and reference assets |
 | MCP servers | `mcp/server.mjs` (60 engagement tools, fact base) and `orchestration/mcp-server.mjs` (16 team tools) |
@@ -163,7 +180,7 @@ purge-core2/
 ├── NOTICE
 ├── cli/purge.mjs
 ├── adapters/
-│   ├── hosts.mjs, inject.mjs, codex.mjs, opencode.mjs, mcp-config.mjs, native-first.mjs, effective.mjs
+│   ├── hosts.mjs, inject.mjs, codex.mjs, opencode.mjs, system-prompt.mjs, mcp-config.mjs, native-first.mjs, effective.mjs
 │   └── dsh/ (presets, plugins, runtime, shared, reference, UPSTREAM_README.md, LICENSE)
 ├── orchestration/
 ├── mcp/server.mjs
@@ -176,7 +193,7 @@ purge-core2/
 ### Verification
 
 ```bash
-node test/selftest.mjs                 # 37 checks
+node test/selftest.mjs                 # 39 checks
 node test/integrated-selftest.mjs      # 18 checks
 node test/orchestration-selftest.mjs   # 36 checks
 node mcp/server.mjs --selftest         # 60 schemas valid

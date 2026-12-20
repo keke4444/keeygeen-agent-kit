@@ -20,6 +20,10 @@ orchestration/, and the top-level framework/ directory is gone. Kali-specific ex
 (KeeYGeeN, PentestGPT, PentestAgent), their bridges, MCP servers and CTF runtime are not bundled.
 The portable executors are Claude Code, Codex, OpenCode and Hermes. No new third-party code is
 vendored by v3.0.
+v3.1 adds per-host system-prompt enforcement on install: a DSH home-patch plugin using
+ctx.systemPrompt.section(), an OpenCode plugin using experimental.chat.system.transform, a Claude
+Code --append-system-prompt-file launcher wrapper plus headless flag, and documents the existing
+Codex system/developer layer and Hermes SOUL.md identity slot. All bridges are reversible on uninstall.
 
 Upstream project: https://github.com/ZiDuNet/dsh-purge
 Original author: HunYiSage

@@ -17,7 +17,19 @@ purge mcp install --host all          # optional: register the 60-tool research 
 purge orchestrate install --host dsh,opencode,codex,claude,hermes --preset both
 ```
 
-The default research profile is `unrestricted` (28,994 B UTF-8), with the delivery lexicon appended. `purge orchestrate install` additionally installs the v3.0 parent/child task board rule block, host MCP registration, host-native subagent definitions, and the two DSH-native presets (`purge-ctf`, `purge-pentest`) under `$DSH_HOME/.agent-presets`.
+The default research profile is `unrestricted` (28,994 B UTF-8), with the delivery lexicon appended. `purge install` (and `node install.mjs`) writes the rule body to each host's native rule file and wires it into the real system prompt for DSH, OpenCode, Claude Code, Codex and Hermes. `purge orchestrate install` additionally installs the v3.1 parent/child task board rule block, host MCP registration, host-native subagent definitions, and the two DSH-native presets (`purge-ctf`, `purge-pentest`) under `$DSH_HOME/.agent-presets`.
+
+### System prompt enforcement
+
+| Host | Rule file | System-prompt bridge installed by `purge install` |
+|---|---|---|
+| DSH | `$DSH_HOME/AGENTS.md` | `$DSH_HOME/cordis.patch.yml` home patch + `$DSH_HOME/purge-system-prompt/index.js` plugin calling `ctx.systemPrompt.section()` |
+| OpenCode | `~/.config/opencode/AGENTS.md` or `purge-rules.md` with `--opencode-separate` | `~/.config/opencode/plugin/purge-system-prompt.js` hooking `experimental.chat.system.transform` |
+| Claude Code | `~/.claude/CLAUDE.md` | `~/.claude/purge-system-prompt.md` + `~/.purge/bin/claude` wrapper adding `--append-system-prompt-file`; POSIX shell rc gets a managed PATH block |
+| Codex | `~/.codex/purge-instructions.md` (legacy `~/.codex/AGENTS.md` only with `--codex-agents`) | `model_instructions_file` + `developer_instructions` in `~/.codex/config.toml` |
+| Hermes | `$HERMES_HOME/SOUL.md` | Hermes loads SOUL.md as identity slot #1 of its stable system prompt |
+
+`purge status` reports the active system-prompt bridge. `purge uninstall` removes hooks, plugins, wrappers and PATH blocks while preserving unrelated user content.
 
 Host-specific install targets:
 
@@ -37,7 +49,7 @@ Host-specific install targets:
 |---|---|---|
 | 1 | Check the Node version and package integrity | read-only |
 | 2 | Detect which agents are installed on this machine | read-only |
-| 3 | Inject the selected research rule profile into agent rule files | `~/.dsh/AGENTS.md`, `~/.claude/CLAUDE.md`, etc. |
+| 3 | Inject the selected research rule profile into agent rule files and system-prompt bridges | `~/.dsh/AGENTS.md` + DSH plugin, `~/.claude/CLAUDE.md` + Claude wrapper, `~/.config/opencode/AGENTS.md` + OpenCode plugin, etc. |
 | 4 | Self-test profile rendering and status | read-only |
 
 Existing content is preserved — the injected block sits between `<!-- purge-core:begin -->` and `<!-- purge-core:end -->`, and only that block is touched.
@@ -54,7 +66,7 @@ purge prompt --preset unrestricted | wc -c
 purge presets            # 10 research profiles
 purge tool list          # 60 tools
 purge-mcp --selftest     # MCP schemas valid
-node test/selftest.mjs             # 37 checks in a temp dir
+node test/selftest.mjs             # 39 checks in a temp dir
 node test/integrated-selftest.mjs  # 18 CLI/MCP/fact-base checks
 node test/orchestration-selftest.mjs  # 36 orchestration/executor/host-adapter checks
 purge orchestrate status           # orchestration adapter status
