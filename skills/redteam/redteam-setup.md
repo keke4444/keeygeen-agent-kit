@@ -17,7 +17,7 @@ enabled: true
 
 ## 1. This package ships skills, not tool binaries
 
-purge-core2 is **rules + skills + a fact base**; it **distributes no pentest binary** (nmap / nuclei / fscan /
+keeygeen-workbench is **rules + skills + a fact base**; it **distributes no pentest binary** (nmap / nuclei / fscan /
 gogo / frp / chisel / suo5 / sqlmap / Behinder / Godzilla are all absent).
 
 - **What this machine already has**: listed in `preflight`'s `tools_found`; use it directly;

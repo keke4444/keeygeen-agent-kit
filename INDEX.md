@@ -1,4 +1,4 @@
-# purge-core2 index
+# keeygeen-workbench index
 
 > Package map for v3.4.1 - portable multi-agent orchestration and security-research methodology for AI coding agents. Command cheat sheet: `node cli/purge.mjs help`
 

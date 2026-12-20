@@ -1,6 +1,6 @@
 # Multi-Agent Orchestration
 
-`orchestration/` is the host-neutral core of purge-core2. It defines one parent/child task-board protocol, then lets each host adapter apply its own native child-agent mechanism.
+`orchestration/` is the host-neutral core of keeygeen-workbench. It defines one parent/child task-board protocol, then lets each host adapter apply its own native child-agent mechanism.
 
 The rule is simple: **one method, different host execution**. DSH is DSH, Claude Code uses Task/Agent, OpenCode uses subagents, Codex uses `codex exec`, Pi uses `pi --mode json` workers, Hermes uses `delegate_task`. Do not ask one host to imitate another.
 

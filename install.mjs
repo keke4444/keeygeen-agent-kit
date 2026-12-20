@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * purge-core2 one-shot installer.
+ * keeygeen-workbench one-shot installer.
  *
  *   node install.mjs                 install the default research rule profile + self-test
  *   node install.mjs --no-rules      check only, leave agent rule files untouched
@@ -139,7 +139,7 @@ function uninstall() {
 }
 
 // ── Main flow ──
-console.log(`\n${bold('purge-core2')} ${dim('· cyber capability enhancement and pentest workbench for security researchers')}`);
+console.log(`\n${bold('keeygeen-workbench')} ${dim('· cyber capability enhancement and pentest workbench for security researchers')}`);
 console.log(dim('Zero-dependency install: no network, no compilation, no telemetry.'));
 
 if (OPTS.uninstall) {
@@ -175,7 +175,7 @@ ${dim('Next steps:')}
   purge hosts                 ${dim('# see which rule file each agent reads')}
   purge presets               ${dim('# list every preset')}
 
-${dim('Docs:')}https://github.com/keke4444/purge-core2
+${dim('Docs:')}https://github.com/keke4444/keeygeen-workbench
 `);
   process.exit(0);
 } else {

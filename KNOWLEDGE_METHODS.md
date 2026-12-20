@@ -5,7 +5,7 @@ from a sanitized study of the KeeYGeeN CTF agent and its shared RAG module.
 It contains no challenge records, flags, credentials, model weights, index
 files or container-specific paths. Use it as a design guide when building a
 local knowledge base or when coordinating retrieval-heavy tasks with
-purge-core2.
+keeygeen-workbench.
 
 The short version:
 
@@ -159,7 +159,7 @@ Store candidates and verification receipts separately (a ledger), with the
 challenge identity, run id, attachment fingerprint and timestamp so a later
 run can audit how a conclusion was reached.
 
-Mapping to purge-core2:
+Mapping to keeygeen-workbench:
 
 - `data/knowledge.mjs` entries carry a `verified` flag and verification note;
   treat `verified: false` as a candidate, not as a known-good technique.
@@ -197,7 +197,7 @@ Learning is a write path and must be gated.
 - Reuse accounting: count uses, keep the last-used reference and prefer
   verified/high-reuse entries in search ranking.
 
-Mapping to purge-core2:
+Mapping to keeygeen-workbench:
 
 - `poc_search` returns metadata pointers; `poc_get` retrieves the full body.
 - `poc_add` / `poc_update` require category, source and verified status;
@@ -222,7 +222,7 @@ keeps them structured instead of flattening them into prose:
 - repeated failures and stalls are recorded so the controller can change
   strategy instead of looping.
 
-Mapping to purge-core2: the orchestration task board (`orchestration/`) and
+Mapping to keeygeen-workbench: the orchestration task board (`orchestration/`) and
 fact base (`data/facts.mjs`, `data/evidence.mjs`) are the blackboard and
 ledger. Use `verified_success` / `verified_negative` only with reproducible
 evidence; otherwise stay `accepted`.
@@ -265,7 +265,7 @@ Skill libraries are large; inject what is relevant:
   skill instead of all skill bodies.
 - Record which skill file was selected so routing decisions can be audited.
 
-Mapping to purge-core2: `skills/` is the library; `skills/reverse/`,
+Mapping to keeygeen-workbench: `skills/` is the library; `skills/reverse/`,
 `skills/ctf/`, `skills/pentest/`, `skills/ctf-sandbox/` and the other groups
 are mounted by host adapters. Keep routing indexes (`skills/ctf/skill-routing-index/`,
 `skills/reverse/INDEX.md`, `skills/reverse/MASTER-ROUTING.md`) as thin
@@ -295,9 +295,9 @@ notes and source links instead.
 
 ---
 
-## 11. Mapping into purge-core2
+## 11. Mapping into keeygeen-workbench
 
-| Method | purge-core2 touchpoint |
+| Method | keeygeen-workbench touchpoint |
 |---|---|
 | Pointer-first search then read | `poc_search` (metadata) then `poc_get` (full body) |
 | Shared skill library as retrieval source | `skills/` groups mounted by host adapters; routing index skills |

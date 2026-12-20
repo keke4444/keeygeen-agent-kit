@@ -1,4 +1,4 @@
-purge-core2
+keeygeen-workbench
 ===========
 
 Cyber capability research rule profiles and pentest engagement capabilities extracted from dsh-purge, portable across agents.
@@ -115,7 +115,7 @@ Upstream license: Apache License 2.0
   skills/shared/            agent and shared RAG module; no challenge data, flags, index
                             databases, credentials or model weights are included.
                             knowledge-retrieval/ and verification-ledger/ are original
-                            purge-core2 shared skills.
+                            keeygeen-workbench shared skills.
 
 ## New in this package
 

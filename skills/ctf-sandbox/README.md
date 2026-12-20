@@ -6,7 +6,7 @@ packaged by `dhicoc/dsh-reverse-skill`).
 
 License: **GPL-3.0** (see `LICENSE` in this directory). This directory is a
 separate, self-contained work distributed alongside the Apache-2.0
-purge-core2 code; it is not relicensed under Apache-2.0. Keep its `LICENSE`
+keeygeen-workbench code; it is not relicensed under Apache-2.0. Keep its `LICENSE`
 file with any copy of this directory.
 
 ## Layout
@@ -31,7 +31,7 @@ only after the evidence surface is clear. The upstream `agents/openai.yaml`
 metadata files were omitted because they are OpenAI Agents SDK packaging
 metadata and are not used by any host adapter here.
 
-## Relationship to the rest of purge-core2
+## Relationship to the rest of keeygeen-workbench
 
 - `skills/ctf/` remains the repository's general CTF methodology library
   (37 modules from `skills_ctf_full`).

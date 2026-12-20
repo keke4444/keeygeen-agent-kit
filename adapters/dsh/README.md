@@ -1,6 +1,6 @@
 # DSH adapter
 
-This directory is the **DSH-specific adapter layer** of purge-core2. Everything that only makes sense on DSH (DeepSeek Harness) lives here; other hosts have their own mechanisms and are handled by their own adapters.
+This directory is the **DSH-specific adapter layer** of keeygeen-workbench. Everything that only makes sense on DSH (DeepSeek Harness) lives here; other hosts have their own mechanisms and are handled by their own adapters.
 
 DSH is not treated as a generic CLI agent. Its native child-agent mechanism is the pair `subagent` (fresh, continuable) and `subagent_fork` (inherited context), plus `workflow` and `ralph` for structured fan-out and iterative verification. The portable `team_*` board is mounted next to those tools as the cross-host coordination layer.
 
@@ -47,7 +47,7 @@ The remaining files are DSH-specific reference material kept inside the adapter,
 
 | Path | Content |
 |---|---|
-| `presets/` | Portable presets installed by purge-core2 |
+| `presets/` | Portable presets installed by keeygeen-workbench |
 | `plugins/` | 17 DSH security-research plugins, including `dsh-product-subagents`, stages, trace vault, campaign memory, MCP studio and hunter |
 | `runtime/native-orchestration-runtime/` | DSH native multi-agent runtime reference (workforce, coordination, contracts, recovery, output guard) |
 | `shared/` | DSH shared cooperation, independent-review and command-discipline skills, plus reference notes/scripts |
@@ -59,4 +59,4 @@ Original absolute paths in reference files are kept as study material; the porta
 
 ## Provenance
 
-DSH plugin/runtime reference material is adapted from `dsh-redteam-model` by SeaOf0 and contributors (MIT; see `LICENSE` and top-level `NOTICE`). Presets and the `team_*` orchestration protocol are purge-core2's portable adapter layer.
+DSH plugin/runtime reference material is adapted from `dsh-redteam-model` by SeaOf0 and contributors (MIT; see `LICENSE` and top-level `NOTICE`). Presets and the `team_*` orchestration protocol are keeygeen-workbench's portable adapter layer.

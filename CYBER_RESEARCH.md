@@ -1,6 +1,6 @@
 # Cyber Capability Enhancement for Security Researchers
 
-This handbook explains how security researchers can combine purge-core2's layers into a repeatable research workflow:
+This handbook explains how security researchers can combine keeygeen-workbench's layers into a repeatable research workflow:
 
 1. **Research rule profiles** — consistent agent behavior and delivery quality.
 2. **Methodology library** — methodology skills mapped to domains and tasks (CTF, pentest, reverse engineering, competition tracks, red-team, hack-skills, Yaklang).
@@ -261,7 +261,7 @@ Example manual MCP configuration for hosts without a built-in target:
   "mcpServers": {
     "purge": {
       "command": "node",
-      "args": ["/path/to/purge-core2/mcp/server.mjs"],
+      "args": ["/path/to/keeygeen-workbench/mcp/server.mjs"],
       "env": {
         "PURGE_ROOT": "/path/to/research-data",
         "PURGE_MCP_RULES": "unrestricted"

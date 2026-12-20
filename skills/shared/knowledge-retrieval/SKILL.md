@@ -44,7 +44,7 @@ POC/EXP entries, method cards, past experience records or web imports).
 ## Workflow
 
 1. **Search first.** Query the local knowledge base (`poc_search` in
-   purge-core2; returns metadata pointers only) with CVE, component, version
+   keeygeen-workbench; returns metadata pointers only) with CVE, component, version
    or technique keywords.
 2. **Open the source.** Use `poc_get` or read the referenced skill/reference
    file. Verify the hit still matches the current target version and

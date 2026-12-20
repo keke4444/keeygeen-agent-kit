@@ -44,7 +44,7 @@ Support directories: `ops/` (scope/evidence/timeline contracts),
 (routing table), `scripts/` (router, case initialization, evidence append,
 tool bootstrap, tool-index refresh), `tool-index.md.template`.
 
-## Relationship to the rest of purge-core2
+## Relationship to the rest of keeygeen-workbench
 
 - `skills/reverse/` is the broadest reverse-engineering library. The narrower
   `skills/pentest/reverse-engineering/` and `skills/ctf/ctf-reverse/` remain

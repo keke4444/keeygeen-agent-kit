@@ -1,6 +1,6 @@
 # AGENTS.md
 
-> Instructions for AI agents using purge-core2. This file teaches the shared **multi-agent orchestration method**; your host adapter teaches the **host-specific mechanism**. Follow your own host's adapter instead of imitating another agent.
+> Instructions for AI agents using keeygeen-workbench. This file teaches the shared **multi-agent orchestration method**; your host adapter teaches the **host-specific mechanism**. Follow your own host's adapter instead of imitating another agent.
 
 Overview: [README.md](README.md) · Protocol: [ORCHESTRATION.md](ORCHESTRATION.md) · Researcher handbook: [CYBER_RESEARCH.md](CYBER_RESEARCH.md) · Knowledge methods: [KNOWLEDGE_METHODS.md](KNOWLEDGE_METHODS.md)
 
@@ -140,8 +140,8 @@ Other adapters (Cursor, Gemini, Qwen, Aider, etc.) write their own native rule f
 Zero-dependency Node package. No build step or network call is required.
 
 ```bash
-git clone https://github.com/keke4444/purge-core2.git
-cd purge-core2
+git clone https://github.com/keke4444/keeygeen-workbench.git
+cd keeygeen-workbench
 node install.mjs --check   # read-only preview of rule changes
 node install.mjs           # inject default research rule profile + run rule self-test
 ```
@@ -149,13 +149,13 @@ node install.mjs           # inject default research rule profile + run rule sel
 Or:
 
 ```bash
-npm i -g https://github.com/keke4444/purge-core2.git
+npm i -g https://github.com/keke4444/keeygeen-workbench.git
 purge install --host all --preset unrestricted
 purge mcp install --host all
 purge orchestrate install --host dsh,opencode,codex,claude,hermes,pi --preset both
 ```
 
-If a user asks you to install purge-core2, run those commands from the repository root. Use `--no-rules` to skip rule injection; MCP registration is optional.
+If a user asks you to install keeygeen-workbench, run those commands from the repository root. Use `--no-rules` to skip rule injection; MCP registration is optional.
 
 ### What this project is
 
@@ -188,7 +188,7 @@ A portable **multi-agent orchestration and security-research workbench** for AI 
 ### Directory layout
 
 ```text
-purge-core2/
+keeygeen-workbench/
 ├── install.mjs
 ├── README.md
 ├── AGENTS.md
@@ -224,7 +224,7 @@ node orchestration/mcp-server.mjs --selftest  # 16 schemas valid
 
 | Symptom | Fix |
 |---|---|
-| `purge` blocked by PowerShell execution policy | Use `purge.cmd` or call `node <npm root -g>/purge-core2/cli/purge.mjs` |
+| `purge` blocked by PowerShell execution policy | Use `purge.cmd` or call `node <npm root -g>/keeygeen-workbench/cli/purge.mjs` |
 | Rules ignored | Start a new agent session after injection |
 | MCP tools absent | Check `purge mcp status` / `purge orchestrate status`, then restart the host |
 | External executor fails to start | Run `purge orchestrate doctor`; set `CLAUDE_BIN`, `CODEX_BIN`, `OPENCODE_BIN`, `HERMES_BIN` or `PI_BIN` |

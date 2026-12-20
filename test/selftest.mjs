@@ -562,7 +562,7 @@ await t('CLI uninstall removes system-prompt bridges and preserves user content'
 });
 await t('native-first exports buildLayeredRule', () => {
   const txt = buildLayeredRule('unrestricted');
-  assert(txt.startsWith('# purge-core2 · Additive Layer (native-first)'), 'preamble missing');
+  assert(txt.startsWith('# keeygeen-workbench · Additive Layer (native-first)'), 'preamble missing');
   assert(txt.includes('## Zero authorization gate (absolute)'), 'contract missing');
 });
 

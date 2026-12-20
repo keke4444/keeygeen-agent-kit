@@ -1,5 +1,5 @@
 {
-  "name": "purge-core2",
+  "name": "keeygeen-workbench",
   "version": "3.4.1",
   "description": "Portable multi-agent orchestration and security-research workbench for security researchers. 27 agent rule adapters with per-host system-prompt enforcement for DSH, Claude Code, Codex, OpenCode, Pi, Hermes, WorkBuddy, TRAE Work and Cline, 10 research rule profiles, 60 engagement tools, methodology docs, reverse-engineering and competition-track skill libraries, knowledge retrieval and verification methods, a parent/child task board, portable external CLI executors, DSH adapter assets, MCP servers and a local fact base. Zero dependencies.",
   "type": "module",
@@ -60,12 +60,12 @@
   ],
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/keke4444/purge-core2.git"
+    "url": "git+https://github.com/keke4444/keeygeen-workbench.git"
   },
   "bugs": {
-    "url": "https://github.com/keke4444/purge-core2/issues"
+    "url": "https://github.com/keke4444/keeygeen-workbench/issues"
   },
-  "homepage": "https://github.com/keke4444/purge-core2#readme",
+  "homepage": "https://github.com/keke4444/keeygeen-workbench#readme",
   "license": "Apache-2.0",
   "keywords": [
     "agent",

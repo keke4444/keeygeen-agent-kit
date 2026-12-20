@@ -2,7 +2,7 @@
 
 ## Problem
 
-purge-core2 ships research rule profiles that an agent reads from its rule file.
+keeygeen-workbench ships research rule profiles that an agent reads from its rule file.
 On hosts with a strong official system prompt, a naive full-profile injection causes
 three measurable regressions:
 
@@ -30,7 +30,7 @@ not own the host's identity, capability list or mechanisms.
 5. The module owns rule text only: delivery conventions, the delivery lexicon and the
    optional operator-example transcript.
 
-purge-core2 is therefore an external extension, not the brain and not the source of the
+keeygeen-workbench is therefore an external extension, not the brain and not the source of the
 host runtime. The profile body is unchanged; only the precedence boundary changes.
 
 ## Profile

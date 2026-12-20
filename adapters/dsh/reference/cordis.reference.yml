@@ -19,7 +19,7 @@
           生成。不追求"看起来在做"，只追求"拿到 flag 或明确知道为什么拿不到"。
         order: 100
         plugins:
-          # purge-core2 MCP (fact base / evidence / report tools)
+          # keeygeen-workbench MCP (fact base / evidence / report tools)
           # Rule text is provided globally by ~/.dsh/AGENTS.md; MCP rules stay off to avoid duplication.
           - id: mcp-purge
             name: '@deepseek-ai/dsh-mcp-client'
@@ -267,7 +267,7 @@
                 - --timeout
                 - '600'
               failOnStartupError: false
-          # purge-core2 MCP：渗透事实库 / 证据 / 报告工具；规则文本统一由 ~/.dsh/AGENTS.md 提供。
+          # keeygeen-workbench MCP：渗透事实库 / 证据 / 报告工具；规则文本统一由 ~/.dsh/AGENTS.md 提供。
           # 此处关闭 MCP 规则文本，避免与文件注入重复，并让 CTF / pentest 预设的规则通道与 MCP 通道解耦。
           - id: mcp-purge
             name: '@deepseek-ai/dsh-mcp-client'

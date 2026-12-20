@@ -55,7 +55,7 @@ verification evidence.
 5. **Write back only if verified.** Sanitize the reusable record before
    storing; strip historical answers and target-specific identifiers.
 
-## purge-core2 touchpoints
+## keeygeen-workbench touchpoints
 
 - Orchestration board: `orchestration/runtime.mjs` review / finalize gate;
   result states `verified_success`, `verified_negative`, `accepted`,

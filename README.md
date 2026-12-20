@@ -1,4 +1,4 @@
-# purge-core2
+# keeygeen-workbench
 
 **English**
 
@@ -6,7 +6,7 @@
 >
 > One parent/child task-board protocol, taught through `AGENTS.md` and host-specific adapters. Each agent keeps its own native child mechanism: DSH is DSH, Claude Code uses Task/Agent, OpenCode uses subagents, Codex uses `codex exec`, Pi uses `pi --mode json` workers, Hermes uses `delegate_task`.
 
-purge-core2 is built for security researchers, penetration testers, red-team operators, AppSec engineers and CTF players who work across several AI coding agents. It separates **method and mechanism** from **host-specific execution**, so the same coordination discipline works in every agent without pretending every agent works the same way.
+keeygeen-workbench is built for security researchers, penetration testers, red-team operators, AppSec engineers and CTF players who work across several AI coding agents. It separates **method and mechanism** from **host-specific execution**, so the same coordination discipline works in every agent without pretending every agent works the same way.
 
 ---
 
@@ -137,8 +137,8 @@ External CLIs must be installed and authenticated by the user. Tasks without an 
 ## Quick start
 
 ```bash
-git clone https://github.com/keke4444/purge-core2.git
-cd purge-core2
+git clone https://github.com/keke4444/keeygeen-workbench.git
+cd keeygeen-workbench
 
 # 1. Optional: install the research rule profile into detected agents
 node install.mjs
@@ -182,7 +182,7 @@ node cli/purge.mjs team finalize <rootId> --file summary.json
 Global npm install also exposes `purge`, `purge-mcp` and `purge-orchestration-mcp` binaries:
 
 ```bash
-npm i -g https://github.com/keke4444/purge-core2.git
+npm i -g https://github.com/keke4444/keeygeen-workbench.git
 purge orchestrate install --host dsh,opencode,codex,claude,hermes,pi --preset both
 ```
 
@@ -249,7 +249,7 @@ Fact-base writes use a cross-process lock and atomic replacement; sensitive fiel
 ## Repository layout
 
 ```text
-purge-core2/
+keeygeen-workbench/
 ├── AGENTS.md                 orchestration method for AI agents + project guide
 ├── README.md                 this file
 ├── ORCHESTRATION.md          protocol, task lifecycle, host matrix and examples

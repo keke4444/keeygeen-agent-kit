@@ -11,7 +11,7 @@
 node install.mjs
 
 # Option B: global npm install
-npm i -g https://github.com/keke4444/purge-core2.git
+npm i -g https://github.com/keke4444/keeygeen-workbench.git
 purge install --host all --preset unrestricted
 purge mcp install --host all          # optional: register the 60-tool research MCP server
 purge orchestrate install --host dsh,opencode,codex,claude,hermes,pi --preset both
@@ -185,7 +185,7 @@ Use the `.cmd` shim or call Node directly:
 ```powershell
 purge.cmd status
 Set-ExecutionPolicy -Scope CurrentUser RemoteSigned
-node "$env:APPDATA\npm\node_modules\purge-core2\cli\purge.mjs" status
+node "$env:APPDATA\npm\node_modules\keeygeen-workbench\cli\purge.mjs" status
 ```
 
 **`purge` not found**
@@ -212,7 +212,7 @@ Rule files take effect in a **new session** — restart the agent. DSH user rule
 node install.mjs --uninstall          # strip the rule block
 purge mcp uninstall --host all        # remove research MCP entries
 purge orchestrate uninstall --host dsh,opencode,codex,claude,hermes,pi  # remove orchestration config
-npm uninstall -g purge-core2          # delete the package
+npm uninstall -g keeygeen-workbench          # delete the package
 ```
 
 ---

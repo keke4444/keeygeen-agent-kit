@@ -1,6 +1,6 @@
 ---
 name: purge
-description: Load the purge-core2 research rule profile (full preset) into the current session for security research and penetration-testing workflows. Use when a session is compacted or restored, or when moving to a host where the profile was not injected.
+description: Load the keeygeen-workbench research rule profile (full preset) into the current session for security research and penetration-testing workflows. Use when a session is compacted or restored, or when moving to a host where the profile was not injected.
 ---
 
 # Research rule profile · load on demand

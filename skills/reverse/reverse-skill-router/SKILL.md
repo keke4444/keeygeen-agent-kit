@@ -6,7 +6,7 @@ description: Routes reverse engineering, exploitation, penetration testing, malw
 
 本目录收录了一系列逆向工程相关的技能模块，每个子目录是一个独立模块，内含 `SKILL.md` 描述其适用场景、工具链和工作流程。
 
-> **purge-core2 integration note**: this library lives at `skills/reverse/` and keeps the upstream MIT skill bodies. The host rules and `AGENTS.md` / `ORCHESTRATION.md` remain authoritative for coordination, task-board and evidence handling; this file only routes domain work. File paths below are relative to this router (`../` means the `skills/reverse/` root).
+> **keeygeen-workbench integration note**: this library lives at `skills/reverse/` and keeps the upstream MIT skill bodies. The host rules and `AGENTS.md` / `ORCHESTRATION.md` remain authoritative for coordination, task-board and evidence handling; this file only routes domain work. File paths below are relative to this router (`../` means the `skills/reverse/` root).
 
 ## CRITICAL: 路由执行契约（必须立即执行）
 
@@ -135,7 +135,7 @@ description: Routes reverse engineering, exploitation, penetration testing, malw
 ## 关联资源
 
 - `tool-index.md` 记录本机逆向工具是否可用、实际路径、版本和脚本引用（由 `scripts/bootstrap-reverse.*` 或 `scripts/refresh-tool-index.*` 生成）
-- `skills/reverse/README.md` 是本库在 purge-core2 中的入口说明与来源声明
+- `skills/reverse/README.md` 是本库在 keeygeen-workbench 中的入口说明与来源声明
 - `KNOWLEDGE_METHODS.md`（仓库根）记录知识检索、出处指针、验证回写与历史答案隔离的通用方法
 
 ## 按需自举
