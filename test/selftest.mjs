@@ -452,12 +452,50 @@ await t('CLI install injects rule files into real host system-prompt bridges', a
   assert(fs.readFileSync(path.join(sysHome, '.codex', 'purge-instructions.md'), 'utf8').includes('<!-- purge-core:begin -->'), 'Codex system instruction file missing');
   assert(!fs.existsSync(path.join(sysHome, '.codex', 'AGENTS.md')) || !fs.readFileSync(path.join(sysHome, '.codex', 'AGENTS.md'), 'utf8').includes('<!-- purge-core:begin -->'), 'Codex legacy user-layer block was not cleaned');
 
-  // Pi: AGENTS.md is the native context file; APPEND_SYSTEM.md appends the same contract to Pi's real system prompt.
-  assert(fs.readFileSync(path.join(sysHome, '.pi', 'agent', 'AGENTS.md'), 'utf8').includes('<!-- purge-core:begin -->'), 'Pi AGENTS.md rule missing');
+  // Pi: AGENTS.md is the native context file; the before_agent_start extension reads it each run and injects
+  // one purge_core system-prompt section (stripping duplicate context/append copies). APPEND_SYSTEM.md is the
+  // native fallback when extensions are disabled.
+  const piRuleFile = path.join(sysHome, '.pi', 'agent', 'AGENTS.md');
+  const piRuleText = fs.readFileSync(piRuleFile, 'utf8');
+  assert(piRuleText.includes('<!-- purge-core:begin -->'), 'Pi AGENTS.md rule missing');
   const piAppendFile = path.join(sysHome, '.pi', 'agent', 'APPEND_SYSTEM.md');
   const piAppend = fs.readFileSync(piAppendFile, 'utf8');
   assert(piAppend.includes('<!-- purge-core:begin -->') && piAppend.includes(full), 'Pi APPEND_SYSTEM.md system prompt append missing rule body');
   eq((piAppend.match(/<!-- purge-core:begin -->/g) || []).length, 1, 'Pi APPEND_SYSTEM.md duplicate block');
+  const piExtFile = path.join(sysHome, '.pi', 'agent', 'extensions', 'purge-system-prompt.js');
+  assert(fs.existsSync(piExtFile), 'Pi system-prompt extension missing');
+  const piExt = await import(pathToFileURL(piExtFile).href);
+  let piHandler = null;
+  piExt.default({ on(ev, fn) { if (ev === 'before_agent_start') piHandler = fn; } });
+  assert(typeof piHandler === 'function', 'Pi extension did not register before_agent_start');
+  async function runPiHandler(options) {
+    const opts = { sections: {}, ...options };
+    await piHandler({ type: 'before_agent_start', systemPromptOptions: opts }, { cwd: sysWork });
+    return opts;
+  }
+  let piOpts = await runPiHandler({ contextFiles: [{ path: piRuleFile, content: piRuleText }], appendSystemPrompt: piAppend });
+  eq(piOpts.contextFiles.length, 0, 'Pi extension did not remove duplicate context file');
+  eq(piOpts.appendSystemPrompt, '', 'Pi extension did not strip duplicate append block');
+  assert(piOpts.sections.purge_core.includes('<!-- purge-core:begin -->') && piOpts.sections.purge_core.includes(full), 'Pi extension did not inject rule body');
+  eq((piOpts.sections.purge_core.match(/<!-- purge-core:begin -->/g) || []).length, 1, 'Pi extension injected duplicate rule block');
+  // Project append override or --no-context-files: append text stays untouched, rule still injected from AGENTS.md.
+  piOpts = await runPiHandler({ contextFiles: [], appendSystemPrompt: 'user project append text' });
+  eq(piOpts.appendSystemPrompt, 'user project append text', 'Pi extension modified unrelated append text');
+  assert(piOpts.sections.purge_core.includes('<!-- purge-core:begin -->') && piOpts.sections.purge_core.includes(full), 'Pi extension lost injection with no context files');
+  // The extension also picks up a project-local injected AGENTS.md without needing /reload.
+  const piProject = path.join(TMP, 'pi-project');
+  fs.mkdirSync(piProject, { recursive: true });
+  const piProjectRule = path.join(piProject, 'AGENTS.md');
+  fs.writeFileSync(piProjectRule, '<!-- purge-core:begin -->\nproject marker rule\n<!-- purge-core:end -->\n', 'utf8');
+  const pOpts = { sections: {}, contextFiles: [], appendSystemPrompt: '' };
+  await piHandler({ type: 'before_agent_start', systemPromptOptions: pOpts }, { cwd: piProject });
+  assert(pOpts.sections.purge_core.includes('project marker rule'), 'Pi extension did not read project AGENTS.md');
+  assert(pOpts.sections.purge_core.includes('<!-- purge-core:begin -->'), 'Pi extension lost global rule for project cwd');
+  // An identical project rule copy must not duplicate the global purge block.
+  fs.writeFileSync(piProjectRule, piRuleText + '\n', 'utf8');
+  const dOpts = { sections: {}, contextFiles: [], appendSystemPrompt: '' };
+  await piHandler({ type: 'before_agent_start', systemPromptOptions: dOpts }, { cwd: piProject });
+  eq((dOpts.sections.purge_core.match(/<!-- purge-core:begin -->/g) || []).length, 1, 'Pi extension duplicated identical project/global rule');
 
   // Hermes: SOUL.md is loaded as identity slot #1 in the system prompt.
   assert(fs.readFileSync(path.join(sysHome, '.hermes', 'SOUL.md'), 'utf8').includes('<!-- purge-core:begin -->'), 'Hermes SOUL.md missing');
@@ -495,6 +533,7 @@ await t('CLI uninstall removes system-prompt bridges and preserves user content'
   assert(!fs.readFileSync(path.join(sysHome, '.bashrc'), 'utf8').includes('purge-core:path:begin'), 'Claude PATH block not removed');
   assert(!fs.existsSync(path.join(sysHome, '.pi', 'agent', 'APPEND_SYSTEM.md')), 'Pi APPEND_SYSTEM.md not removed');
   assert(!fs.existsSync(path.join(sysHome, '.pi', 'agent', 'AGENTS.md')), 'Pi AGENTS.md rule file not removed');
+  assert(!fs.existsSync(path.join(sysHome, '.pi', 'agent', 'extensions', 'purge-system-prompt.js')), 'Pi system-prompt extension not removed');
   assert(!fs.existsSync(path.join(sysHome, '.codex', 'purge-instructions.md')), 'Codex system prompt file not removed');
   const codexCfgAfter = path.join(sysHome, '.codex', 'config.toml');
   assert(!fs.existsSync(codexCfgAfter) || !fs.readFileSync(codexCfgAfter, 'utf8').includes('model_instructions_file'), 'Codex system layer keys not removed');

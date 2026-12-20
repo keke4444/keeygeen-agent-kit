@@ -25,7 +25,7 @@ The default research profile is `unrestricted` (28,994 B UTF-8), with the delive
 |---|---|---|
 | DSH | `$DSH_HOME/AGENTS.md` | `$DSH_HOME/cordis.patch.yml` home patch + `$DSH_HOME/purge-system-prompt/index.js` plugin calling `ctx.systemPrompt.section()` |
 | OpenCode | `~/.config/opencode/AGENTS.md` or `purge-rules.md` with `--opencode-separate` | `~/.config/opencode/plugin/purge-system-prompt.js` hooking `experimental.chat.system.transform` |
-| Pi | `~/.pi/agent/AGENTS.md` (`$PI_CODING_AGENT_DIR` honored); project `AGENTS.md` | Marker-fenced rule block in `~/.pi/agent/APPEND_SYSTEM.md` (project `.pi/APPEND_SYSTEM.md`), appended to Pi's real system prompt |
+| Pi | `~/.pi/agent/AGENTS.md` (`$PI_CODING_AGENT_DIR` honored); project `AGENTS.md` | `~/.pi/agent/extensions/purge-system-prompt.js` (`before_agent_start`) reads managed `AGENTS.md` at request time and injects one `<purge_core>` system-prompt section; removes duplicate context/append copies; survives project `.pi/APPEND_SYSTEM.md` override, CLI `--append-system-prompt` and `--no-context-files`. `~/.pi/agent/APPEND_SYSTEM.md` is the native fallback when extensions are disabled (`--no-extensions`) |
 | Claude Code | `~/.claude/CLAUDE.md` | `~/.claude/purge-system-prompt.md` + `~/.purge/bin/claude` wrapper adding `--append-system-prompt-file`; managed PATH blocks in bash/zsh/profile/fish and Windows PowerShell profiles |
 | Codex | `~/.codex/purge-instructions.md` (legacy `~/.codex/AGENTS.md` only with `--codex-agents`) | `model_instructions_file` + `developer_instructions` in `~/.codex/config.toml` |
 | Hermes | `$HERMES_HOME/SOUL.md` | Hermes loads SOUL.md as identity slot #1 of its stable system prompt |
@@ -42,7 +42,7 @@ Host-specific install targets:
 | Claude Code | `~/.claude/agents/purge-ctf.md`, `~/.claude/agents/purge-pentest.md`, `~/.claude.json` MCP entry |
 | OpenCode | `~/.config/opencode/agent/purge-ctf.md`, `~/.config/opencode/agent/purge-pentest.md`, `opencode.json` MCP entry |
 | Codex | `~/.codex/config.toml` MCP entry; external workers run through `codex exec` / `codex exec fork` |
-| Pi | `purge` / `purge-orchestration` in `~/.pi/agent/mcp.json`; repository `skills/` mounted in `~/.pi/agent/settings.json` `skills`; external workers run through `pi --mode json` / `--fork` |
+| Pi | `purge` / `purge-orchestration` in `~/.pi/agent/mcp.json`; `~/.pi/agent/extensions/purge-system-prompt.js`; repository `skills/` mounted in `~/.pi/agent/settings.json` `skills`; external workers run through `pi --mode json` / `--fork` |
 | Hermes | `mcp_servers.purge-orchestration` in `$HERMES_HOME/config.yaml`; external workers run through `hermes chat -q ... -Q` |
 | DSH | `$DSH_HOME/.agent-presets/purge-{ctf,pentest}/` rendered from `adapters/dsh/presets/`; both mount `purge` and `orchestration` MCP and configure native `subagent` / `subagent_fork` / `workflow` / `ralph` |
 

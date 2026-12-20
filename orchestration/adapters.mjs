@@ -17,7 +17,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { getAdapter } from '../adapters/hosts.mjs';
 import { installMcp, uninstallMcp, inspectMcp } from '../adapters/mcp-config.mjs';
-import { registerPiSkills, unregisterPiSkills, inspectPiSkills } from '../adapters/pi.mjs';
+import { registerPiSkills, unregisterPiSkills, inspectPiSkills, installPiSystemPrompt } from '../adapters/pi.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(HERE, '..');
@@ -90,14 +90,14 @@ export const HOST_ADAPTERS = Object.freeze({
     notes: 'Injects ~/.claude/CLAUDE.md, registers purge-orchestration in ~/.claude.json, and installs native subagent definitions.',
   },
   pi: {
-    id: 'pi', label: 'Pi', adapterId: 'pi', transport: 'rules + APPEND_SYSTEM.md + MCP + settings skills mount + pi --mode json workers',
+    id: 'pi', label: 'Pi', adapterId: 'pi', transport: 'rules + before_agent_start extension + MCP + settings skills mount + pi --mode json workers',
     mcpTarget: 'pi',
     nativeSubagents: ['pi --mode json worker (fresh session, isolated process)', 'pi --fork <session> worker (inherited context)'],
     nativeChildMethod: 'Pi 1.x has no in-session subagent tool; use the portable task board with `pi` workers. `team_run` / `purge team run` executor `pi` launches `pi --mode json [--model <model>] -- <prompt>`; fork uses `--fork <sessionId>`. Installing this adapter writes the orchestration block to `~/.pi/agent/AGENTS.md`, appends the research contract to `~/.pi/agent/APPEND_SYSTEM.md`, registers both MCP servers in `~/.pi/agent/mcp.json`, and adds the repository `skills/` directory to `~/.pi/agent/settings.json` "skills" (Pi discovers SKILL.md recursively from it).',
     externalAgents: EXTERNAL_IDS.slice(),
     externalMethod: '`team_run` executor `pi` runs `pi --mode json [--model <model>] -- <prompt>` and parses the JSONL session events (session header id + final assistant message); fork uses `--fork <sessionId>`. Pi supports `--provider`/`--thinking` through options or PI_ARGS.',
     capabilities: { freshContext: true, forkContext: true, continuable: true, parallelWorkflow: true, crossCliReview: true, nativeAgentFiles: false, skillsMount: true, externalExecutors: EXTERNAL_IDS.slice() },
-    notes: 'Injects ~/.pi/agent/AGENTS.md and ~/.pi/agent/APPEND_SYSTEM.md, registers purge / purge-orchestration in ~/.pi/agent/mcp.json, mounts the repository skills directory in ~/.pi/agent/settings.json, and uses `pi --mode json` workers. Honors $PI_CODING_AGENT_DIR.',
+    notes: 'Injects ~/.pi/agent/AGENTS.md, installs the before_agent_start system-prompt extension, registers purge / purge-orchestration in ~/.pi/agent/mcp.json, mounts the repository skills directory in ~/.pi/agent/settings.json, and uses `pi --mode json` workers. Honors $PI_CODING_AGENT_DIR.',
   },
   hermes: {
     id: 'hermes', label: 'Hermes', adapterId: 'hermes', transport: 'rules + Hermes config MCP + native delegate_task + hermes chat workers',
@@ -458,10 +458,17 @@ export function installOrchestration(options = {}) {
     let mcp = null;
     let dshPresets = [];
     let skillsMount = null;
+    let piBridge = null;
     if (def.id === 'pi') {
       skillsMount = registerPiSkills({
         repoRoot, agentDir: options.piAgentDir, settingsFile: options.piSettingsFile,
         backup: options.backup !== false,
+      });
+      // Ensure the before_agent_start bridge exists even when orchestration is
+      // installed without `purge install --host pi`; no fallback append body is
+      // written here (the rule installer owns APPEND_SYSTEM.md).
+      piBridge = installPiSystemPrompt({
+        body: '', scope, dir, agentDir: options.piAgentDir, backup: options.backup !== false,
       });
     }
     if (def.id === 'dsh') {
@@ -489,6 +496,7 @@ export function installOrchestration(options = {}) {
       host: def.id, label: def.label, scope, preset, installedAt: new Date().toISOString(),
       ruleFile: file, ruleAction: ruleResult.action, ruleBytes: ruleResult.bytes,
       mcp, dshPresets: dshPresets.map((p) => p.dir), nativeAgents, skillsMount,
+      piBridge: piBridge ? { extensionFile: piBridge.extensionFile, extensionAction: piBridge.extensionAction } : null,
     };
     manifest.hosts[def.id] = entry;
     results.push(entry);

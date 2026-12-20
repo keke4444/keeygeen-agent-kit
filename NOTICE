@@ -42,6 +42,12 @@ v3.4.0 adds Pi coding agent support (`@earendil-works/pi-coding-agent` 1.x, CLI 
 Pi MCP config (`~/.pi/agent/mcp.json`), rule target (`~/.pi/agent/AGENTS.md`), Pi orchestration
 adapter with repository skills mounting, and the `pi --mode json` portable external executor
 including `--fork` context and JSONL session/result parsing.
+v3.4.1 strengthens Pi injection with a managed `before_agent_start` extension
+(`<agent-dir>/extensions/purge-system-prompt.js`): it reads managed `AGENTS.md` files at request
+time, injects them once as a `<purge_core>` system-prompt section, removes duplicate context and
+append copies, and survives project `.pi/APPEND_SYSTEM.md` overrides, CLI `--append-system-prompt`
+replacement and `--no-context-files`. `APPEND_SYSTEM.md` remains the native fallback when
+extensions are disabled (`--no-extensions`).
 
 Upstream project: https://github.com/ZiDuNet/dsh-purge
 Original author: HunYiSage

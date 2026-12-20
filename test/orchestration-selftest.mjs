@@ -579,6 +579,7 @@ await t('MCP registrations are installed for Claude, Codex and OpenCode with sep
   assert(oc.theme === 'dark' && oc.mcp.other && oc.mcp['purge-orchestration'], 'opencode MCP missing or unrelated config lost');
   const piCfg = JSON.parse(fs.readFileSync(path.join(fakeHome, '.pi', 'agent', 'mcp.json'), 'utf8'));
   assert(piCfg.mcpServers['purge-orchestration'] && piCfg.mcpServers['purge-orchestration'].env.PURGE_ORCH_ROOT === path.join(dataRoot, 'orchestration'), 'pi orchestration MCP missing');
+  assert(fs.existsSync(path.join(fakeHome, '.pi', 'agent', 'extensions', 'purge-system-prompt.js')), 'pi system-prompt extension missing after orchestrate install');
   const piSettings = JSON.parse(fs.readFileSync(path.join(fakeHome, '.pi', 'agent', 'settings.json'), 'utf8'));
   eq(piSettings.theme, 'light', 'Pi unrelated settings lost');
   assert(piSettings.skills.includes('./my-skills'), 'Pi user skills entry lost');

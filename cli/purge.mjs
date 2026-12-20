@@ -220,9 +220,13 @@ function cmdInstall() {
       else { ok(`${adapter.label}: system prompt customPrompt ${sp.action} ${sp.file}`); any = true; }
     } else if (h === 'pi') {
       const sp = installPiSystemPrompt({ body, scope, dir, backup: argv['no-backup'] !== true });
-      if (sp.action === 'unchanged') log(`  - ${adapter.label}: system prompt append unchanged (${sp.file})`);
-      else if (sp.action === 'no-body') log(`  - ${adapter.label}: no rule body for APPEND_SYSTEM.md`);
-      else { ok(`${adapter.label}: system prompt append ${sp.action} ${sp.file}`); any = true; }
+      if (sp.extensionAction !== 'unchanged' || sp.action !== 'unchanged') {
+        ok(`${adapter.label}: system prompt extension ${sp.extensionAction} ${sp.extensionFile} + append fallback ${sp.action} ${sp.file}`);
+        any = true;
+      } else {
+        log(`  - ${adapter.label}: system prompt extension and append fallback unchanged`);
+      }
+      if (sp.action === 'no-body') log(`  - ${adapter.label}: no rule body for APPEND_SYSTEM.md fallback`);
     }
   }
   if (!any) log('\nNo files were modified.');
@@ -315,6 +319,8 @@ function cmdUninstall() {
       else log(`  - ${adapter.label}: no system prompt customPrompt block`);
     } else if (h === 'pi') {
       const sp = uninstallPiSystemPrompt({ scope, dir, backup: argv['no-backup'] !== true });
+      if (sp.extensionRemoved) ok(`${adapter.label}: removed system prompt extension ${sp.extensionFile}`);
+      else log(`  - ${adapter.label}: no system prompt extension (${sp.extensionFile})`);
       if (sp.action === 'missing' || sp.action === 'no-block') log(`  - ${adapter.label}: no system prompt append block (${sp.file})`);
       else ok(`${adapter.label}: removed system prompt append block (${sp.file})`);
     }
@@ -372,7 +378,8 @@ function cmdStatus() {
       if (sp.installed) log(`      system prompt: customPrompt active (${sp.file})`);
     } else if (h === 'pi') {
       const sp = inspectPiSystemPrompt({ scope, dir });
-      if (sp.installed) log(`      system prompt: APPEND_SYSTEM.md append active (${sp.file})`);
+      if (sp.extensionInstalled) log(`      system prompt: before_agent_start extension active (${sp.extensionFile})${sp.appendInstalled ? ' + APPEND_SYSTEM.md fallback' : ''}`);
+      else if (sp.appendInstalled) log(`      system prompt: APPEND_SYSTEM.md fallback only (${sp.file})`);
     } else if (h === 'cline' || h === 'trae') {
       log('      system prompt: native rules directory is loaded by the host rules layer');
     }

@@ -78,7 +78,7 @@ purge orchestrate install \
 | **OpenCode** | `task` / subagent tool, `@mention` | `~/.config/opencode/agent/purge-ctf.md`, `purge-pentest.md` with `mode: subagent` (singular `agent/` is the directory loaded by OpenCode CLI 1.19.6); MCP entry in `opencode.json` | `team_run` executor `opencode` -> `opencode run --format json --auto ...` |
 | **Codex** | `codex exec` worker (native multi-agent flags are feature-gated in current CLI) | MCP entry in `~/.codex/config.toml`; rule block in `~/.codex/AGENTS.md` | `team_run` executor `codex` -> `codex exec --json ... -o <file>`; fork via `codex exec fork <id> -` |
 | **Hermes** | `delegate_task` toolset (fresh isolated child conversations, batch `tasks[]`, default depth 1) | `mcp_servers.purge-orchestration` in `$HERMES_HOME/config.yaml`; rule block in `$HERMES_HOME/SOUL.md` | `team_run` executor `hermes` -> `hermes chat -q <prompt> -Q --yolo` |
-| **Pi** | No in-session subagent tool; use the portable task board with `pi --mode json` workers (fresh process) or `pi --fork <session>` for inherited context | Rule block in `~/.pi/agent/AGENTS.md` (`$PI_CODING_AGENT_DIR`), system prompt append `~/.pi/agent/APPEND_SYSTEM.md`, `purge` / `purge-orchestration` in `~/.pi/agent/mcp.json`, repository `skills/` mounted in `~/.pi/agent/settings.json` | `team_run` executor `pi` -> `pi --mode json [--model <model>] [--fork <id>] -- <prompt>` |
+| **Pi** | No in-session subagent tool; use the portable task board with `pi --mode json` workers (fresh process) or `pi --fork <session>` for inherited context | Rule block in `~/.pi/agent/AGENTS.md` (`$PI_CODING_AGENT_DIR`), `before_agent_start` extension `~/.pi/agent/extensions/purge-system-prompt.js`, `APPEND_SYSTEM.md` native fallback, `purge` / `purge-orchestration` in `~/.pi/agent/mcp.json`, repository `skills/` mounted in `~/.pi/agent/settings.json` | `team_run` executor `pi` -> `pi --mode json [--model <model>] [--fork <id>] -- <prompt>` |
 | **ZCode** (optional) | Documented Task/Agent subagents | Rule block, MCP snippet, CLI bridge | `purge team dispatch/run` |
 
 Key point: **DSH is DSH**. Its adapter installs DSH-native presets and configures DSH-native delegation; it does not ask DSH to behave like Claude Code, Codex, OpenCode, Pi or Hermes. The same applies in reverse for every other host.
@@ -104,7 +104,7 @@ See [adapters/dsh/README.md](adapters/dsh/README.md).
 |---|---|---|
 | **DSH** | `$DSH_HOME/AGENTS.md` | `$DSH_HOME/cordis.patch.yml` (home-level patch applied to every profile) loads `$DSH_HOME/purge-system-prompt/index.js`; the plugin calls `ctx.systemPrompt.section()` and reads `AGENTS.md` at request time |
 | **OpenCode** | `~/.config/opencode/AGENTS.md` (or `purge-rules.md` with `--opencode-separate`) | `~/.config/opencode/plugin/purge-system-prompt.js` hooks `experimental.chat.system.transform` and pushes `<purge-core-system>...</purge-core-system>` into the system prompt array on every request |
-| **Pi** | `~/.pi/agent/AGENTS.md` (`$PI_CODING_AGENT_DIR` honored; project `AGENTS.md`) | Marker-fenced rule block in `~/.pi/agent/APPEND_SYSTEM.md` (project `.pi/APPEND_SYSTEM.md`), which Pi appends to its real system prompt; reversible on uninstall |
+| **Pi** | `~/.pi/agent/AGENTS.md` (`$PI_CODING_AGENT_DIR` honored; project `AGENTS.md`) | `~/.pi/agent/extensions/purge-system-prompt.js` runs on `before_agent_start`, reads managed `AGENTS.md` files at request time, injects one `<purge_core>` system-prompt section and removes duplicate context/append copies. Survives project `.pi/APPEND_SYSTEM.md` override, CLI `--append-system-prompt` replacement and `--no-context-files`; edits apply on the next run without `/reload`. `~/.pi/agent/APPEND_SYSTEM.md` is the native fallback when extensions are disabled (`--no-extensions`) |
 | **Claude Code** | `~/.claude/CLAUDE.md` | `CLAUDE.md` is only context in Claude Code. Install also writes `~/.claude/purge-system-prompt.md` and a `~/.purge/bin/claude` (plus `claude.cmd`) wrapper that injects `--append-system-prompt-file`; managed PATH blocks are added to bash/zsh/profile/fish startup files (POSIX) and PowerShell profiles (Windows); the headless `team_run` executor also adds this flag automatically |
 | **Codex** | `~/.codex/purge-instructions.md` (legacy `~/.codex/AGENTS.md` via `--codex-agents`) | `~/.codex/config.toml`: `model_instructions_file` + `developer_instructions` (true system + developer layer); legacy AGENTS.md block is stripped to avoid a duplicate user-role copy |
 | **Hermes** | `$HERMES_HOME/SOUL.md` | Hermes loads `SOUL.md` as identity slot #1 inside its stable system prompt; no extra hook is required |
@@ -260,7 +260,7 @@ purge-core2/
 │   ├── hosts.mjs             rule-file adapters for 27 agents
 │   ├── codex.mjs             Codex system-layer channel
 │   ├── opencode.mjs          OpenCode instructions channel
-│   ├── pi.mjs                Pi APPEND_SYSTEM.md bridge + settings.json skills mount
+│   ├── pi.mjs                Pi before_agent_start bridge + APPEND_SYSTEM.md fallback + settings.json skills mount
 │   ├── system-prompt.mjs     DSH/OpenCode/Claude system-prompt bridges
 │   ├── mcp-config.mjs        MCP config generation/install/inspect
 │   └── dsh/                  DSH-specific presets, plugins, runtime, shared, reference
@@ -294,7 +294,7 @@ Zero runtime dependencies. Node >= 18.
 ## Design principles
 
 - **Method first**: the task board, evidence contract and review gate are host-independent.
-- **Adapters stay host-specific**: DSH presets live in `adapters/dsh/`, Claude/OpenCode agent files are written by their adapters, Pi gets `APPEND_SYSTEM.md` + `settings.json` skills mounting + `pi --mode json` workers, Hermes gets its own `mcp_servers` config and `delegate_task` guidance.
+- **Adapters stay host-specific**: DSH presets live in `adapters/dsh/`, Claude/OpenCode agent files are written by their adapters, Pi gets a `before_agent_start` extension + `APPEND_SYSTEM.md` fallback + `settings.json` skills mounting + `pi --mode json` workers, Hermes gets its own `mcp_servers` config and `delegate_task` guidance.
 - **No environment-specific agents bundled**: KeeYGeeN, PentestGPT, PentestAgent, Kali services and CTF runtimes from one private lab are not part of this repository. A host that has extra backends can wire them through its own local configuration.
 - **Skills in `skills/`, MCP in `mcp/`, adapters in `adapters/`**: no top-level `framework/` directory.
 - **Evidence over assertion**: missing evidence stays unverified; finalize is blocked until tasks settle.

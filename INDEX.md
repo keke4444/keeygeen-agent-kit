@@ -1,6 +1,6 @@
 # purge-core2 index
 
-> Package map for v3.4.0 - portable multi-agent orchestration and security-research methodology for AI coding agents. Command cheat sheet: `node cli/purge.mjs help`
+> Package map for v3.4.1 - portable multi-agent orchestration and security-research methodology for AI coding agents. Command cheat sheet: `node cli/purge.mjs help`
 
 ## Top-level layout
 
@@ -45,7 +45,7 @@
 | `adapters/inject.mjs` | Profile assembly, injection engine and messages builder |
 | `adapters/codex.mjs` | Codex system-layer channel (`model_instructions_file` + `developer_instructions`) |
 | `adapters/system-prompt.mjs` | System-prompt bridges: DSH home-patch plugin, OpenCode `system.transform` plugin, Claude Code `--append-system-prompt-file` wrapper + shell/PowerShell PATH profiles, WorkBuddy `personalization.customPrompt` JSON slot |
-| `adapters/pi.mjs` | Pi host helpers: `APPEND_SYSTEM.md` system-prompt append bridge, reversible marker block, `settings.json` `skills` mount/unmount/inspect |
+| `adapters/pi.mjs` | Pi host helpers: `before_agent_start` extension bridge (`~/.pi/agent/extensions/purge-system-prompt.js`) that injects one `<purge_core>` system-prompt section from managed `AGENTS.md` and removes duplicate context/append copies, `APPEND_SYSTEM.md` native fallback, reversible markers, `settings.json` `skills` mount/unmount/inspect |
 | `adapters/trae.mjs` | TRAE Work / Trae rule writer with `alwaysApply: true` frontmatter and reversible marker block |
 | `adapters/opencode.mjs` | OpenCode `instructions` wiring and JSONC reader |
 | `adapters/mcp-config.mjs` | MCP config generation, install, inspect and uninstall for 11 targets (including Pi `~/.pi/agent/mcp.json`) |
@@ -87,7 +87,7 @@ The task board, evidence contract and review gate live in `orchestration/` and a
 - Claude Code: Task/Agent and `~/.claude/agents/*.md`;
 - OpenCode: task/subagent tool and `~/.config/opencode/agent/*.md` (`mode: subagent`);
 - Codex: `codex exec` / `codex exec fork`;
-- Pi: `pi --mode json` / `--fork <session>` workers through the portable board, with rule + `APPEND_SYSTEM.md` + MCP + `settings.json` skills mount;
+- Pi: `pi --mode json` / `--fork <session>` workers through the portable board, with rule + `before_agent_start` extension + MCP + `settings.json` skills mount;
 - Hermes: `delegate_task` and `hermes chat -q ... -Q`.
 
 ### 2. No top-level framework and no lab-specific agents
@@ -124,6 +124,10 @@ Adding a new agent rule target = one entry in `ADAPTERS` in `adapters/hosts.mjs`
 - `verified_success` / `verified_negative` require evidence, hashed artifacts, a negative branch or platform receipt.
 - Missing evidence produces `accepted` (unverified).
 - `team_finalize` blocks while queued, running, awaiting_review, needs_rework or failed tasks remain.
+
+### 6.1 Pi system-prompt enforcement
+
+`purge install --host pi` writes `~/.pi/agent/AGENTS.md` and installs `~/.pi/agent/extensions/purge-system-prompt.js`. Pi loads the extension on `before_agent_start`; it reads managed `AGENTS.md` files (global agent dir + cwd ancestors up to the repository root) on every run, injects them once as the `<purge_core>` system-prompt section, drops those files from `contextFiles`, and strips the purge block from `appendSystemPrompt`. This survives project `.pi/APPEND_SYSTEM.md` overrides, CLI `--append-system-prompt` replacement and `--no-context-files`; edits to `AGENTS.md` apply on the next run without `/reload`. `~/.pi/agent/APPEND_SYSTEM.md` is installed as a native fallback for runs with `--no-extensions`; it is the only case that still depends on append-file discovery. Project-scope installs place the rule block in `<project>/AGENTS.md`; the global extension still reads it when Pi runs in that project.
 
 ### 7. Knowledge retrieval, verification and write-back
 
