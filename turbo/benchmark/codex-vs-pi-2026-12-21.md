@@ -54,8 +54,8 @@ Pi 运行参数：`node cli.js -p --session-dir <dir> --provider ocgo --model de
 
 ## Codex after（应用 codex-turbo 后，同一 4 项任务重跑）
 
-**workbench 兼容配置（当前默认，`python apply_codex.py`）**：注入执行协议（`codex/protocol.md` → `codex-turbo-instructions.md` 写入 `purge-instructions.md` 副本并保留原文）；
-移除 `node_repl`/`cua_repl`/`[plugins.*]`/`[marketplaces.*]` 等 9 个非 workbench 表；**保留 `mcp_servers.purge*`，`AGENTS.md` 不改动**。
+**能力层兼容配置（当前默认，`python apply_codex.py`）**：注入执行协议（`codex/protocol.md` → `codex-turbo-instructions.md` 写入 `purge-instructions.md` 副本并保留原文）；
+移除 `node_repl`/`cua_repl`/`[plugins.*]`/`[marketplaces.*]` 等 9 个非 workbench 表；**保留 `mcp_servers.kg*`，`AGENTS.md` 不改动**。
 
 | 指标 | Codex 原配置 | Codex + codex-turbo（保留 workbench） | Pi（同一轮重跑） |
 |---|---|---|---|
@@ -66,7 +66,7 @@ Pi 运行参数：`node cli.js -p --session-dir <dir> --provider ocgo --model de
 | 提示词 tokens | 315,819（cached 88.1%） | 396,932（cached 85.3%） | 18,750 + cacheRead 92,928 = 111,678 |
 | 极简 prompt 首轮输入 | 17,557–17,622 | 18,126（协议约 +1k，减掉插件噪声后基本持平） | 15,846 |
 
-结论：保留 workbench 核心后，Codex 仍全对且耗时缩短 17.7%（183.9s → 151.4s，命令 13 → 11），但 workbench 的 MCP 工具 schema 与 8.6KB AGENTS 块让首轮提示略增；
+结论：保留能力层核心后，Codex 仍全对且耗时缩短 17.7%（183.9s → 151.4s，命令 13 → 11），但 能力层的 MCP 工具 schema 与 8.6KB AGENTS 块让首轮提示略增；
 仍慢于 Pi 的主因是 Codex 依旧逐条发命令（11 轮串行，未触发同轮并行）且 reasoning 更多。
 
 参考（不计 workbench 的激进模式，`--trim-agents` + 移除全部 MCP）：首轮输入 17,557 → 12,636（−28%），4 项基准 183.9s → 140.6s，27/27。该模式裁掉了 workbench 编排 MCP/协议块，仅作对比，不建议与 workbench 同用。

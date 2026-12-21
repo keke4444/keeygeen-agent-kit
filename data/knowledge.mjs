@@ -44,7 +44,7 @@ export function guessCategory(text) {
 
 export class KnowledgeBase {
   constructor(root) {
-    this.root = path.resolve(root || path.join(process.cwd(), '.purge'));
+    this.root = path.resolve(root || path.join(process.cwd(), '.keeygeen'));
     this.file = path.join(this.root, 'knowledge.json');
     this._data = null;
   }

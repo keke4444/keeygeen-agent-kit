@@ -1,6 +1,6 @@
 # AGENTS.md
 
-> Instructions for AI agents using **keeygeen-workbench**: an agent capability-enhancement and security-research workbench for AI coding agents.
+> Instructions for AI agents using **keeygeen-agent-kit**: an agent capability-enhancement and security-research toolkit for AI coding agents.
 
 Overview: [README.md](README.md) · Researcher handbook: [docs/CYBER_RESEARCH.md](docs/CYBER_RESEARCH.md) · Knowledge methods: [docs/KNOWLEDGE_METHODS.md](docs/KNOWLEDGE_METHODS.md) · Native-first profile: [docs/NATIVE_FIRST.md](docs/NATIVE_FIRST.md) · Agent-runtime turbo layer: [turbo/README.md](turbo/README.md)
 
@@ -14,7 +14,7 @@ Overview: [README.md](README.md) · Researcher handbook: [docs/CYBER_RESEARCH.md
 | Host rule adapters | 27 host targets with per-host system-prompt bridges (DSH, OpenCode, Pi, Claude Code, Codex, Hermes, WorkBuddy, TRAE, Cline, ...) | `adapters/` |
 | Security methodology skills | CTF, pentest, reverse-engineering, red-team, sandbox and shared skills | `skills/` |
 | Knowledge and verification methods | Pointer-first retrieval, answer isolation, verification ledger, method cards, review closure | `docs/KNOWLEDGE_METHODS.md`, `skills/shared/` |
-| Fact base, tools and MCP | Local JSON fact base, 60 engagement tools, MCP server | `data/`, `mcp/server.mjs`, `cli/purge.mjs` |
+| Fact base, tools and MCP | Local JSON fact base, 60 engagement tools, MCP server | `data/`, `mcp/server.mjs`, `cli/kg.mjs` |
 | Agent-runtime turbo layer | Prompt diet, execution protocol (parallel/batch, verification discipline, stall recovery) and runtime nudges for Pi and Codex CLI | `turbo/` |
 
 ## 2. Quick install
@@ -22,12 +22,12 @@ Overview: [README.md](README.md) · Researcher handbook: [docs/CYBER_RESEARCH.md
 Zero-dependency Node package for the rule/skill/MCP layer (Node >= 18):
 
 ```bash
-git clone https://github.com/keke4444/keeygeen-workbench.git
-cd keeygeen-workbench
+git clone https://github.com/keke4444/keeygeen-agent-kit.git
+cd keeygeen-agent-kit
 node install.mjs --check          # read-only preview of rule changes
 node install.mjs                  # inject default research rule profile + run rule self-test
-purge install --host all --preset unrestricted
-purge mcp install --host all
+kg install --host all --preset unrestricted
+kg mcp install --host all
 ```
 
 Agent-runtime turbo layer (Python 3.8+; keeps the rule/skill/MCP layer intact):
@@ -37,7 +37,7 @@ cd turbo
 python apply.py --dry-run         # Pi: curated skills + pi-turbo extension
 python apply.py                   # apply to Pi
 python apply_codex.py --dry-run   # Codex: execution protocol + non-workbench noise trim
-python apply_codex.py             # apply to Codex CLI (keeps purge rules and purge* MCP)
+python apply_codex.py             # apply to Codex CLI (keeps kg rules and kg* MCP)
 ```
 
 `--uninstall` on each installer restores the previous agent configuration.
@@ -55,26 +55,26 @@ Full rationale: [docs/KNOWLEDGE_METHODS.md](docs/KNOWLEDGE_METHODS.md); operatio
 
 ## 4. System prompt enforcement
 
-`purge install` / `node install.mjs` writes the rule body to each host's native rule file and wires it into the real system prompt where the host supports a native bridge:
+`kg install` / `node install.mjs` writes the rule body to each host's native rule file and wires it into the real system prompt where the host supports a native bridge:
 
 | Host | Rule file written | System-prompt bridge |
 |---|---|---|
 | **DSH** | `$DSH_HOME/AGENTS.md` | `$DSH_HOME/cordis.patch.yml` loads `$DSH_HOME/purge-system-prompt/index.js` |
 | **OpenCode** | `~/.config/opencode/AGENTS.md` (or `purge-rules.md` with `--opencode-separate`) | `~/.config/opencode/plugin/purge-system-prompt.js` |
 | **Pi** | `~/.pi/agent/AGENTS.md` (`$PI_CODING_AGENT_DIR` honored; project `AGENTS.md`) | `~/.pi/agent/extensions/purge-system-prompt.js` (`before_agent_start`); `APPEND_SYSTEM.md` fallback |
-| **Claude Code** | `~/.claude/CLAUDE.md` | `~/.claude/purge-system-prompt.md` + `~/.purge/bin/claude` wrapper (`--append-system-prompt-file`) |
+| **Claude Code** | `~/.claude/CLAUDE.md` | `~/.claude/purge-system-prompt.md` + `~/.keeygeen/bin/claude` wrapper (`--append-system-prompt-file`) |
 | **Codex** | `~/.codex/purge-instructions.md` (legacy `~/.codex/AGENTS.md` with `--codex-agents`) | `~/.codex/config.toml` `model_instructions_file` + `developer_instructions` |
 | **Hermes** | `$HERMES_HOME/SOUL.md` | `SOUL.md` identity slot |
 | **WorkBuddy** | `~/.workbuddy/AGENTS.md` | `personalization.customPrompt` in app config |
 | **TRAE Work / Trae** | `~/.trae-cn/user_rules/purge.md` | `alwaysApply: true` native rules |
 | **Cline (VS Code)** | `~/.cline/rules/purge.md` | Native Cline Rules |
 
-Other adapters (Cursor, Gemini, Qwen, Aider, etc.) write their own native rule files. `purge status` shows which bridge is active. Never shadow a host's native tools or identifiers; the augmentation layer adds rules only.
+Other adapters (Cursor, Gemini, Qwen, Aider, etc.) write their own native rule files. `kg status` shows which bridge is active. Never shadow a host's native tools or identifiers; the augmentation layer adds rules only.
 
 ## 5. Directory layout
 
 ```text
-keeygeen-workbench/
+keeygeen-agent-kit/
 ├── install.mjs
 ├── README.md
 ├── AGENTS.md
@@ -86,7 +86,7 @@ keeygeen-workbench/
 │   ├── docs/KNOWLEDGE_METHODS.md
 │   ├── docs/NATIVE_FIRST.md
 │   └── docs/PROMPT.md
-├── cli/purge.mjs
+├── cli/kg.mjs
 ├── adapters/
 │   ├── hosts.mjs, inject.mjs, codex.mjs, opencode.mjs, pi.mjs,
 │   ├── system-prompt.mjs, mcp-config.mjs, native-first.mjs, effective.mjs, trae.mjs
@@ -119,14 +119,14 @@ python turbo/tests/test_apply_codex.py # codex-turbo installer checks
 
 | Symptom | Fix |
 |---|---|
-| `purge` blocked by PowerShell execution policy | Use `purge.cmd` or call `node <npm root -g>/keeygeen-workbench/cli/purge.mjs` |
-| Rules ignored | Start a new agent session after injection; check `purge status` / `purge where` |
-| MCP tools absent | Check `purge mcp status`, then restart the host |
+| `kg` blocked by PowerShell execution policy | Use `kg.cmd` or call `node <npm root -g>/keeygeen-agent-kit/cli/kg.mjs` |
+| Rules ignored | Start a new agent session after injection; check `kg status` / `kg where` |
+| MCP tools absent | Check `kg mcp status`, then restart the host |
 | OpenCode agent not listed | Confirm the installed agent file exists under `~/.config/opencode/agent/` |
 | Hermes config not updated | Set `HERMES_HOME` to the profile's config directory before installing |
 | Pi rules/skills not picked up | Confirm `~/.pi/agent/AGENTS.md`, `extensions/purge-system-prompt.js`, `APPEND_SYSTEM.md`, `mcp.json` and `settings.json` `skills`; run `/reload` after changing an extension file. After `turbo/apply.py`, `skills` points to `skills-curated/` (use `--skills-mode keep` for the full index) |
-| Codex workbench MCP missing | Re-run `python turbo/apply_codex.py` (default keeps MCP server names starting with `purge`); check `~/.codex/config.toml` |
+| Codex kg MCP missing | Re-run `python turbo/apply_codex.py` (default keeps `kg`, `kg-*`, `keeygeen*` and legacy `purge*` MCP names); check `~/.codex/config.toml` |
 
 ## 8. Attribution
 
-Apache-2.0. Rule text and tool semantics come from [dsh-purge](https://github.com/ZiDuNet/dsh-purge) (original author HunYiSage). `skills/reverse/` (MIT) and `skills/ctf-sandbox/` (GPL-3.0, separate license in that directory) are ported from `zhaoxuya520/reverse-skill` via `dhicoc/dsh-reverse-skill`. The merged `turbo/` layer is MIT-licensed (see `turbo/LICENSE`) and derives from the former pi-turbo project plus execution-discipline ideas from Hermes Agent and keeygeen-workbench. See [NOTICE](NOTICE).
+Apache-2.0. Rule text and tool semantics come from [dsh-purge](https://github.com/ZiDuNet/dsh-purge) (original author HunYiSage). `skills/reverse/` (MIT) and `skills/ctf-sandbox/` (GPL-3.0, separate license in that directory) are ported from `zhaoxuya520/reverse-skill` via `dhicoc/dsh-reverse-skill`. The merged `turbo/` layer is MIT-licensed (see `turbo/LICENSE`) and derives from the former pi-turbo project plus execution-discipline ideas from Hermes Agent and keeygeen-agent-kit. See [NOTICE](NOTICE).

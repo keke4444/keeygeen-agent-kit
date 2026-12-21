@@ -35,7 +35,7 @@ export function evidenceId(semantic) {
 
 export class EvidenceLedger {
   constructor(root) {
-    this.root = path.resolve(root || path.join(process.cwd(), '.purge'));
+    this.root = path.resolve(root || path.join(process.cwd(), '.keeygeen'));
     this.file = path.join(this.root, 'evidence.json');
     this._d = null;
   }

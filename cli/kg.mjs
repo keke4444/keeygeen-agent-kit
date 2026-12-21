@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 /**
- * purge — cyber capability enhancement and penetration-testing workbench for security researchers.
+ * kg - Keeygeen Agent Kit: agent capability enhancement and security-research CLI.
  *
- * Zero dependencies, zero install: node cli/purge.mjs <command>
+ * Zero dependencies, zero install: node cli/kg.mjs <command>
  *
  * Capability groups:
  *   rules  — inject a research rule profile into any agent's rule file
@@ -72,18 +72,18 @@ function parseArgs(argv) {
 const argv = parseArgs(process.argv.slice(2));
 const cmd = argv._[0] || 'help';
 
-const fail = (m) => { console.error(`[purge] ${m}`); process.exit(1); };
+const fail = (m) => { console.error(`[kg] ${m}`); process.exit(1); };
 const log = (m) => console.log(m);
 const ok = (m) => console.log(`  ✓ ${m}`);
 
 function dataRoot() {
-  return argv.root || argv['data-root'] || process.env.PURGE_ROOT || path.join(os.homedir(), '.purge');
+  return argv.root || argv['data-root'] || process.env.KG_ROOT || path.join(os.homedir(), '.keeygeen');
 }
 function store() { return new FactStore(dataRoot()); }
 
 function scopePath() {
   const home = (process.env.HOME || process.env.USERPROFILE || os.homedir()).replace(/\\/g, '/');
-  return path.join(home, '.purge', 'scope.json');
+  return path.join(home, '.keeygeen', 'scope.json');
 }
 function readScope() {
   try {
@@ -321,7 +321,7 @@ function cmdUninstall() {
 }
 
 function cmdStatus() {
-  log(`purge v${VERSION}`);
+  log(`kg v${VERSION}`);
   const cwd = path.resolve(argv.dir || process.cwd());
   const agents = detectAgents();
   log(`Working directory: ${cwd}`);
@@ -337,10 +337,10 @@ function cmdStatus() {
       if (sys.active) {
         log(`  ✓ ${adapter.label.padEnd(20)} system layer: ${sys.bytes} B in ${sys.file}${sys.developerPresent ? ' + developer_instructions' : ''} via ${sys.config}`);
       } else if (sys.fileInjected) {
-        log(`  ⚠ ${adapter.label.padEnd(20)} ${sys.bytes} B in ${sys.file} but config.toml is not wired to it (re-run: purge install --host codex)`);
+        log(`  ⚠ ${adapter.label.padEnd(20)} ${sys.bytes} B in ${sys.file} but config.toml is not wired to it (re-run: kg install --host codex)`);
       } else {
         const legacy = inspectRuleFile(codexAgentsFile());
-        if (legacy.injected) log(`  ⚠ ${adapter.label.padEnd(20)} ${legacy.bytes} B injected in ${legacy.file} (user-layer only; run purge install --host codex for the system layer)`);
+        if (legacy.injected) log(`  ⚠ ${adapter.label.padEnd(20)} ${legacy.bytes} B injected in ${legacy.file} (user-layer only; run kg install --host codex for the system layer)`);
         else log(`  · ${adapter.label.padEnd(20)} not installed`);
       }
       continue;
@@ -591,8 +591,8 @@ async function cmdTool() {
         if (req.length) log(`     required: ${req.join(', ')}`);
       }
     }
-    log('\nUsage: purge tool <name> [--param value ...]');
-    log('       purge tool call <name> --args <JSON>');
+    log('\nUsage: kg tool <name> [--param value ...]');
+    log('       kg tool call <name> --args <JSON>');
     return;
   }
   if (sub === 'roles') {
@@ -632,7 +632,7 @@ async function cmdTool() {
   }
 
   const tool = runner.getTool(name);
-  if (!tool) fail(`Unknown tool: ${name}. Run "purge tool list" to see them all`);
+  if (!tool) fail(`Unknown tool: ${name}. Run "kg tool list" to see them all`);
   const result = await runner.call(name, args);
   if (!result.ok) {
     console.error(JSON.stringify({ error: result.error }, null, 2));
@@ -680,7 +680,7 @@ async function cmdMcp() {
     log('MCP config status:');
     for (const id of targets) {
       const state = inspectMcp(id);
-      const info = state.installed ? 'configured' : (state.exists ? 'file exists but no purge entry' : 'not installed');
+      const info = state.installed ? 'configured' : (state.exists ? 'file exists but no kg entry' : 'not installed');
       log(`  ${state.installed ? '✓' : '·'} ${MCP_TARGETS[id].label.padEnd(22)} ${info}`);
       if (state.file) log(`      ${state.file}`);
     }
@@ -717,9 +717,9 @@ async function cmdMcp() {
 
 // ─────────────────────────────────────────────── help
 function cmdHelp() {
-  log(`purge v${VERSION} — cyber capability enhancement and pentest workbench for security researchers
+  log(`Keeygeen Agent Kit (kg) v${VERSION} - agent capability enhancement and security-research toolkit for AI coding agents
 
-Usage: node cli/purge.mjs <command> [options]
+Usage: node cli/kg.mjs <command> [options]
 
 Research rule profiles
   install    inject a research rule profile into agent rule files    --host all|claude|codex|... --preset unrestricted|unrestricted-native|unrestricted-native-examples|full|lite|terse|redteam|writer|redteam-full|scoped --scope user|project   (default: unrestricted)
@@ -773,15 +773,15 @@ Engagement fact base and research workflow (JSON on disk, no SQLite)
   report     output the report   --out report.md
 
 Global options
-  --root <dir>   data root directory (default ~/.purge; alias --data-root)
+  --root <dir>   data root directory (default ~/.keeygeen; alias --data-root)
   --engagement   target engagement (omitted = active engagement)
 
 Examples
-  node cli/purge.mjs install --host all --preset unrestricted
-  node cli/purge.mjs open "Demo Corp" --scope 10.0.0.0/24
-  node cli/purge.mjs tool asset_query --cidr 10.0.0 --sort priority
-  node cli/purge.mjs asset add --ip 10.0.0.5 --provenance active --port 80,22
-  node cli/purge.mjs report --out report.md`);
+  node cli/kg.mjs install --host all --preset unrestricted
+  node cli/kg.mjs open "Demo Corp" --scope 10.0.0.0/24
+  node cli/kg.mjs tool asset_query --cidr 10.0.0 --sort priority
+  node cli/kg.mjs asset add --ip 10.0.0.5 --provenance active --port 80,22
+  node cli/kg.mjs report --out report.md`);
 }
 
 // ─────────────────────────────────────────────── dispatch
@@ -801,5 +801,5 @@ const COMMANDS = {
 };
 
 const fn = COMMANDS[cmd];
-if (!fn) { console.error(`[purge] Unknown command: ${cmd}`); cmdHelp(); process.exit(1); }
+if (!fn) { console.error(`[kg] Unknown command: ${cmd}`); cmdHelp(); process.exit(1); }
 try { await fn(); } catch (e) { fail(e && e.message ? e.message : String(e)); }

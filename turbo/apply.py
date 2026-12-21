@@ -49,7 +49,7 @@ CORE_SKILLS = [
     "api-sec", "jwt-oauth-token-attacks", "linux-privilege-escalation",
     "binary-protection-bypass", "stack-overflow-and-rop", "rsa-attack-techniques",
     "steganography-techniques", "traffic-analysis-pcap", "symbolic-execution-tools",
-    # shared/ (extracted from keeygeen-workbench)
+    # shared/ (from the capability layer)
     "verification-ledger", "knowledge-retrieval",
 ]
 

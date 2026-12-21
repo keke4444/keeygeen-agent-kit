@@ -112,7 +112,7 @@ function emptyFacts(name, scope) {
 
 export class FactStore {
   constructor(root) {
-    this.root = path.resolve(root || path.join(process.cwd(), '.purge'));
+    this.root = path.resolve(root || path.join(process.cwd(), '.keeygeen'));
     this.dir = path.join(this.root, 'engagements');
     this.lockFile = path.join(this.root, 'facts.lock');
     this.keyFile = path.join(this.root, 'facts.key');
@@ -140,7 +140,7 @@ export class FactStore {
   }
 
   _secretKey(create = true) {
-    const supplied = process.env.PURGE_FACTS_KEY;
+    const supplied = process.env.KG_FACTS_KEY;
     if (supplied) return createHash('sha256').update(supplied, 'utf8').digest();
     try {
       const key = fs.readFileSync(this.keyFile);

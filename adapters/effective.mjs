@@ -137,14 +137,14 @@ export function checkEffectiveness({ cwd, scope, host, file }) {
       return {
         effective: false,
         reason: `${sys.file} is written, but ${sys.config} does not set model_instructions_file to it`,
-        hint: 'Re-run: purge install --host codex',
+        hint: 'Re-run: kg install --host codex',
       };
     }
     if (norm(file) === norm(codexAgentsFile())) {
       return {
         effective: 'partial',
         reason: 'Codex sends ~/.codex/AGENTS.md as a role=user message, not as system instructions; strong-aligned models can flag it as injected and ignore it',
-        hint: 'Use the default system-layer channel: purge install --host codex (writes ~/.codex/purge-instructions.md + config.toml model_instructions_file / developer_instructions)',
+        hint: 'Use the default system-layer channel: kg install --host codex (writes ~/.codex/purge-instructions.md + config.toml model_instructions_file / developer_instructions)',
       };
     }
   }
@@ -250,9 +250,9 @@ export function suggestTarget(cwd) {
 
   if (agents.some((a) => a.id === 'dsh')) {
     lines.push(`→ DSH user level reads ${dshHome()}/AGENTS.md (USER_GLOBAL_FILE of agent-instructions)`);
-    lines.push(`   suggested: node cli/purge.mjs install --host dsh --scope user`);
+    lines.push(`   suggested: node cli/kg.mjs install --host dsh --scope user`);
     lines.push('→ DSH project level searches AGENTS.md / CLAUDE.md upward from cwd (stops at .git)');
-    lines.push(`   suggested: cd "${cwd}" && node cli/purge.mjs install --host agentsmd --scope project`);
+    lines.push(`   suggested: cd "${cwd}" && node cli/kg.mjs install --host agentsmd --scope project`);
     lines.push(`   note: DSH does not read ${h}/AGENTS.md (that is a generic convention file; the DSH user-level root is under $DSH_HOME)`);
   }
   if (agents.some((a) => a.id === 'claude')) {
@@ -260,7 +260,7 @@ export function suggestTarget(cwd) {
   }
   if (agents.some((a) => a.id === 'codex')) {
     lines.push('→ Codex user scope: system layer ~/.codex/purge-instructions.md + ~/.codex/config.toml (model_instructions_file + developer_instructions)');
-    lines.push('   suggested: purge install --host codex --scope user');
+    lines.push('   suggested: kg install --host codex --scope user');
     lines.push('   legacy: --codex-agents writes ~/.codex/AGENTS.md, which Codex delivers as a user-role message');
     lines.push('Codex project level: AGENTS.md at the project root');
   }

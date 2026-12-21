@@ -13,8 +13,8 @@ node_modules
 *.7z
 *.tar.gz
 
-# Local data root (in case someone copies ~/.purge in)
-.purge/
+# Local data root (in case someone copies ~/.keeygeen in)
+.keeygeen/
 
 # OS / editor
 .DS_Store

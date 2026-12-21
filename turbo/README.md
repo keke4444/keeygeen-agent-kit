@@ -1,8 +1,8 @@
 # turbo — agent-runtime optimization layer (Pi + Codex CLI)
 
-**Merged from the former standalone `pi-turbo` project into [keeygeen-workbench](../README.md).**
+**Merged from the former standalone `pi-turbo` project into [keeygeen-agent-kit](../README.md).**
 
-`turbo/` makes the agent runtime underneath keeygeen-workbench faster and more reliable without changing the model, provider or API. It never deletes the capability layer: rule profiles, skills, knowledge methods, fact-base MCP and `purge*` MCP servers stay intact.
+`turbo/` makes the agent runtime underneath keeygeen-agent-kit faster and more reliable without changing the model, provider or API. It never deletes the capability layer: rule profiles, skills, knowledge methods, fact-base MCP and `kg*` MCP servers stay intact.
 
 ## What is inside
 
@@ -10,7 +10,7 @@
 |---|---|
 | `apply.py` | Pi installer/uninstaller: curated skill junctions (`skills-curated/`), `settings.json` skill root swap, installs `extension/pi-turbo/index.js` + `pi-turbo.json` (backup + state, `--uninstall`) |
 | `extension/pi-turbo/index.js` | Pi extension: `before_agent_start` injects `turbo_protocol`; `tool_result` appends runtime nudges; optional `strictDuplicateBlock`; `message_end` tracks output/tool counts |
-| `apply_codex.py` | Codex CLI installer/uninstaller: builds `codex-turbo-instructions.md` (purge instructions + protocol), points `model_instructions_file` at it, removes non-workbench MCP/plugin noise while keeping `purge*` MCP tables |
+| `apply_codex.py` | Codex CLI installer/uninstaller: builds `codex-turbo-instructions.md` (purge instructions + protocol), points `model_instructions_file` at it, removes non-workbench MCP/plugin noise while keeping `kg*` MCP tables |
 | `codex/protocol.md` | codex-turbo execution protocol text |
 | `tests/extension.test.mjs` | 13 Node tests for the Pi extension |
 | `tests/test_apply_codex.py` | 32 Python checks for the Codex installer |
@@ -33,7 +33,7 @@ python apply.py --uninstall     # restore
 ## Codex CLI (`apply_codex.py`)
 
 - Appends `codex/protocol.md` to a copy of the existing `purge-instructions.md` (`codex-turbo-instructions.md`) and repoints `model_instructions_file`; the original file and `AGENTS.md` are untouched.
-- Removes only non-workbench noise: `node_repl`, `cua_repl`, `[plugins.*]`, `[marketplaces.*]`; **keeps MCP servers whose name starts with `purge`** (use `--keep-mcp` to keep all).
+- Removes only non-workbench noise: `node_repl`, `cua_repl`, `[plugins.*]`, `[marketplaces.*]`; **keeps kit MCP servers (`kg`, `kg-*`, `keeygeen*`) and legacy `purge*` names** (use `--keep-mcp` to keep all).
 - Measured on the 4-track benchmark (same opencode-go API): 27/27, **183.9s → 151.4s (−17.7%)**, commands 13 → 11; first-call prompt 22,452 tokens with the 60-tool fact-base MCP attached (18,126 before the MCP server was repointed to the repo's `mcp/server.mjs`; protocol +~1k, noise trimmed).
 
 ```bash
@@ -63,4 +63,4 @@ python benchmark/measure_prompt.py
 
 ## License
 
-MIT (see `LICENSE`). The surrounding keeygeen-workbench repository is Apache-2.0 with third-party skill exceptions listed in the top-level `NOTICE`.
+MIT (see `LICENSE`). The surrounding keeygeen-agent-kit repository is Apache-2.0 with third-party skill exceptions listed in the top-level `NOTICE`.

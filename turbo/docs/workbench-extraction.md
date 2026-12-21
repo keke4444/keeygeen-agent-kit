@@ -1,9 +1,9 @@
-# keeygeen-workbench → turbo (what was extracted)
+# keeygeen-agent-kit → turbo (what was extracted)
 
-Source: the keeygeen-workbench capability layer (now the same repository; `turbo/` is its runtime layer).
-What transfers cheaply to the agent runtime is the workbench's **verification and knowledge discipline** plus two shared skills.
+Source: the keeygeen-agent-kit capability layer (now the same repository; `turbo/` is its runtime layer).
+What transfers cheaply to the agent runtime is the capability layer's **verification and knowledge discipline** plus two shared skills.
 
-| Workbench source | Idea | Extracted into pi-turbo |
+| Capability-layer source | Idea | Extracted into pi-turbo |
 |---|---|---|
 | `docs/KNOWLEDGE_METHODS.md` §5, `skills/shared/verification-ledger/SKILL.md` | Separate execution / knowledge / conclusion states; candidate only becomes `verified` after an accepted receipt or reproduced check; validate format/prefix/placeholders/low-confidence OCR | `turbo_protocol` → **Evidence and final answers** bullet 2–3 (candidate ≠ answer; literal validation against raw tool output, exact chars/case/prefix; one missing/extra char = wrong answer) + skill `verification-ledger` in curated list |
 | `docs/KNOWLEDGE_METHODS.md` §2–4, `skills/shared/knowledge-retrieval/SKILL.md` | Pointer-first retrieval: search returns pointers, read the source, hits are hints not evidence, strip historical answers | `turbo_protocol` bullet 4 + skill `knowledge-retrieval` in curated list |

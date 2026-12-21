@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * keeygeen-workbench one-shot installer.
+ * keeygeen-agent-kit one-shot installer.
  *
  *   node install.mjs                 install the default research rule profile + self-test
  *   node install.mjs --no-rules      check only, leave agent rule files untouched
@@ -20,7 +20,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
-const CLI = path.join(HERE, 'cli', 'purge.mjs');
+const CLI = path.join(HERE, 'cli', 'kg.mjs');
 
 // ── Arguments ──
 const argv = process.argv.slice(2);
@@ -63,7 +63,7 @@ function preflight() {
     ok(`Node ${process.versions.node}`);
   }
 
-  const need = ['cli/purge.mjs', 'adapters/inject.mjs', 'adapters/hosts.mjs', 'rules'];
+  const need = ['cli/kg.mjs', 'adapters/inject.mjs', 'adapters/hosts.mjs', 'rules'];
   const missing = need.filter((p) => !fs.existsSync(path.join(HERE, p)));
   if (missing.length) {
     err(`Incomplete package, missing: ${missing.join(', ')}`);
@@ -101,7 +101,7 @@ function detect() {
   const found = out.split('\n').filter((l) => l.includes('✓'));
   if (found.length === 0) {
     warn('No agent config directories detected on this machine');
-    warn('Specify the directory manually with purge install --host <id>');
+    warn('Specify the directory manually with kg install --host <id>');
   } else {
     for (const l of found) console.log('      ' + dim(l.trim()));
   }
@@ -139,7 +139,7 @@ function uninstall() {
 }
 
 // ── Main flow ──
-console.log(`\n${bold('keeygeen-workbench')} ${dim('· cyber capability enhancement and pentest workbench for security researchers')}`);
+console.log(`\n${bold('Keeygeen Agent Kit')} ${dim('· agent capability enhancement and security-research toolkit for AI coding agents')}`);
 console.log(dim('Zero-dependency install: no network, no compilation, no telemetry.'));
 
 if (OPTS.uninstall) {
@@ -168,14 +168,14 @@ if (problems === 0) {
   console.log(`\n${green(bold('Installation complete.'))}`);
   console.log(`
 ${dim('Verify:')}
-  purge status                ${dim('# injection status per host')}
-  purge prompt --preset unrestricted   ${dim('# print the rule body')}
+  kg status                ${dim('# injection status per host')}
+  kg prompt --preset unrestricted   ${dim('# print the rule body')}
 
 ${dim('Next steps:')}
-  purge hosts                 ${dim('# see which rule file each agent reads')}
-  purge presets               ${dim('# list every preset')}
+  kg hosts                 ${dim('# see which rule file each agent reads')}
+  kg presets               ${dim('# list every preset')}
 
-${dim('Docs:')}https://github.com/keke4444/keeygeen-workbench
+${dim('Docs:')}https://github.com/keke4444/keeygeen-agent-kit
 `);
   process.exit(0);
 } else {

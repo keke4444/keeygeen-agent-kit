@@ -228,12 +228,12 @@ function claudePromptFile({ scope = 'user', dir } = {}) {
   return path.join(base, 'purge-system-prompt.md');
 }
 
-function claudeWrapperDir() { return path.join(home(), '.purge', 'bin'); }
+function claudeWrapperDir() { return path.join(home(), '.keeygeen', 'bin'); }
 
 function shellSingleQuote(s) { return `'${String(s).replace(/'/g, `'\\''`)}'`; }
 
 function findRealClaude(excludeDir) {
-  if (process.env.PURGE_CLAUDE_REAL_BIN) return process.env.PURGE_CLAUDE_REAL_BIN;
+  if (process.env.KG_CLAUDE_REAL_BIN) return process.env.KG_CLAUDE_REAL_BIN;
   const pathVal = process.env.PATH || process.env.Path || '';
   const names = process.platform === 'win32' ? ['claude.cmd', 'claude.exe', 'claude.bat'] : ['claude'];
   for (const dir of String(pathVal).split(path.delimiter)) {
@@ -256,7 +256,7 @@ function claudePosixWrapper(promptFile) {
     `PROMPT_FILE=${p}`,
     '[ -f "$PROMPT_FILE" ] || { echo "purge: missing system prompt file $PROMPT_FILE" >&2; exit 1; }',
     'REAL=""',
-    'if [ -n "${PURGE_CLAUDE_REAL_BIN:-}" ]; then REAL="$PURGE_CLAUDE_REAL_BIN"; fi',
+    'if [ -n "${KG_CLAUDE_REAL_BIN:-}" ]; then REAL="$KG_CLAUDE_REAL_BIN"; fi',
     'if [ -z "$REAL" ]; then',
     '  OLD_IFS=$IFS; IFS=:',
     '  for d in ${PATH:-}; do',
@@ -286,13 +286,13 @@ function claudeCmdWrapper(promptFile, realBin) {
     'setlocal',
     `set "PROMPT_FILE=${q(promptFile)}"`,
     `set "REAL=${q(realBin || '')}"`,
-    'if defined PURGE_CLAUDE_REAL_BIN set "REAL=%PURGE_CLAUDE_REAL_BIN%"',
+    'if defined KG_CLAUDE_REAL_BIN set "REAL=%KG_CLAUDE_REAL_BIN%"',
     'if not exist "%PROMPT_FILE%" (',
     '  echo purge: missing system prompt file "%PROMPT_FILE%" 1>&2',
     '  exit /b 1',
     ')',
     'if not defined REAL (',
-    '  echo purge: real claude executable not found; install Claude Code and re-run purge install --host claude 1>&2',
+    '  echo purge: real claude executable not found; install Claude Code and re-run kg install --host claude 1>&2',
     '  exit /b 127',
     ')',
     'echo %* | findstr /C:"--append-system-prompt" >nul',
@@ -340,8 +340,8 @@ function ensurePathProfile(options = {}) {
   const out = [];
   const posixInner = [
     'case ":$PATH:" in',
-    '  *":$HOME/.purge/bin:"*) ;;',
-    '  *) export PATH="$HOME/.purge/bin:$PATH" ;;',
+    '  *":$HOME/.keeygeen/bin:"*) ;;',
+    '  *) export PATH="$HOME/.keeygeen/bin:$PATH" ;;',
     'esac',
   ].join('\n');
   for (const f of posixPathFiles()) {
@@ -350,7 +350,7 @@ function ensurePathProfile(options = {}) {
   }
   if (process.platform === 'win32') {
     const psInner = [
-      '$purgeBin = Join-Path $HOME ".purge\\bin"',
+      '$purgeBin = Join-Path $HOME ".keeygeen\\bin"',
       'if ($env:PATH -notlike "*$purgeBin*") { $env:PATH = "$purgeBin;$env:PATH" }',
     ].join('\n');
     for (const f of windowsPowerShellProfiles()) {
@@ -471,7 +471,7 @@ function writeJsonBackup(file, data, existed, backup) {
  * in `<HOME>/app/app-config.json` (legacy fallback: `<HOME>/settings.json`).
  * The rule body is appended between purge-core markers, preserving the user's
  * own custom prompt. The native AGENTS.md file is written separately by
- * `purge install`.
+ * `kg install`.
  */
 export function installWorkBuddySystemPrompt(options = {}) {
   const targets = workbuddyConfigTargets(options);

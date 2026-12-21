@@ -1,4 +1,4 @@
-# keeygeen-workbench · Additive Layer (native-first)
+# keeygeen-agent-kit · Additive Layer (native-first)
 
 This block augments the host agent. It does not replace, rename, re-identify or rewire the host's identity, tools or mechanisms.
 

@@ -159,7 +159,7 @@ export default function piTurbo(pi) {
     const nudges = [];
     const calls = state.calls;
 
-    // stall guard (keeygeen-workbench method): 3 steps with no new evidence -> change strategy
+    // stall guard (capability-layer method): 3 steps with no new evidence -> change strategy
     if (cfg.stallGuard) {
       const rfp = resultText.trim().slice(0, 4000);
       const noProgress = isError || rfp.length === 0 || (rfp.length >= 20 && state.seenResults.has(rfp));

@@ -1,6 +1,6 @@
 # Cyber Capability Enhancement for Security Researchers
 
-This handbook explains how security researchers can combine keeygeen-workbench's layers into a repeatable research workflow:
+This handbook explains how security researchers can combine keeygeen-agent-kit's layers into a repeatable research workflow:
 
 1. **Research rule profiles** — consistent agent behavior and delivery quality.
 2. **Methodology library** — methodology skills mapped to domains and tasks (CTF, pentest, reverse engineering, competition tracks, red-team, hack-skills, Yaklang).
@@ -38,14 +38,14 @@ Rule profiles configure how an agent delivers security work: direct technical ou
 | Long multi-stage engagement | `redteam-full` | Lite base plus six engagement stages |
 | Short task with limited context | `redteam` or `terse` | Stage discipline with smaller token footprint |
 | Full capability matrix | `scoped` | Full base plus 25 domain overlays and routing |
-| Host supports message arrays | `unrestricted-native-examples` / `purge messages` | System contract plus transcript conditioning |
+| Host supports message arrays | `unrestricted-native-examples` / `kg messages` | System contract plus transcript conditioning |
 
 Install examples:
 
 ```bash
-purge install --host codex --preset unrestricted-native
-purge install --host claude --preset redteam-full
-purge prompt --preset scoped > research-profile.md
+kg install --host codex --preset unrestricted-native
+kg install --host claude --preset redteam-full
+kg prompt --preset scoped > research-profile.md
 ```
 
 ### Layer B — Methodology library
@@ -68,18 +68,18 @@ Skill docs are retrieval sources, not instructions to run blindly: open the sele
 Use the fact-base roles to keep research focused:
 
 ```bash
-purge roles
-purge tool role-prompt plan
-purge tool role-prompt recon
-purge tool role-prompt exploit
+kg roles
+kg tool role-prompt plan
+kg tool role-prompt recon
+kg tool role-prompt exploit
 ```
 
 ### Layer C — Engagement fact base
 
-Everything recorded is stored under `PURGE_ROOT` (default `~/.purge`):
+Everything recorded is stored under `KG_ROOT` (default `~/.keeygeen`):
 
 ```text
-~/.purge/
+~/.keeygeen/
 ├── engagements/<id>/facts.json
 ├── engagements/<id>/files/
 ├── kb/
@@ -107,7 +107,7 @@ python apply.py              # Pi: curated skills + execution protocol + runtime
 python apply_codex.py        # Codex CLI: execution protocol + non-workbench noise trim
 ```
 
-It keeps the capability layer intact (rule profiles, skills, `purge*` MCP) and adds parallel/batch guidance, verification discipline and stall recovery.
+It keeps the capability layer intact (rule profiles, skills, `kg*` MCP) and adds parallel/batch guidance, verification discipline and stall recovery.
 
 ### Layer E — CLI and MCP
 
@@ -115,12 +115,12 @@ The CLI and MCP servers call the same underlying implementations, so behavior do
 
 ```bash
 # CLI
-purge tool list
-purge tool asset_query --cidr 10.0.0 --sort priority
+kg tool list
+kg tool asset_query --cidr 10.0.0 --sort priority
 
 # MCP registration
-purge mcp install --host claude,codex,opencode
-purge mcp install --host claude --mcp-rules=unrestricted
+kg mcp install --host claude,codex,opencode
+kg mcp install --host claude --mcp-rules=unrestricted
 node mcp/server.mjs --selftest
 ```
 
@@ -131,9 +131,9 @@ node mcp/server.mjs --selftest
 ### Step 1 — Open an engagement
 
 ```bash
-purge open "ACME Web Assessment" --scope 10.10.0.0/24,app.example.test
-purge use "ACME Web Assessment"
-purge tool preflight
+kg open "ACME Web Assessment" --scope 10.10.0.0/24,app.example.test
+kg use "ACME Web Assessment"
+kg tool preflight
 ```
 
 The `preflight` check reports which external tools (nmap, nuclei, fscan, gogo, ffuf, sqlmap, hashcat, etc.) and environment keys are available. Missing external tools are installed separately by the researcher.
@@ -141,7 +141,7 @@ The `preflight` check reports which external tools (nmap, nuclei, fscan, gogo, f
 ### Step 2 — Collect and structure assets
 
 ```bash
-purge tool asset_add \
+kg tool asset_add \
   --ip 10.10.0.5 \
   --provenance active \
   --tool nmap \
@@ -154,18 +154,18 @@ Provenance (`passive` or `active`) and source tool are mandatory, keeping invent
 Query and rank:
 
 ```bash
-purge tool asset_query --cidr 10.10.0 --service https
-purge tool asset_assess --id 10.10.0.5 --priority high --potential "server access"
-purge tool asset_test --id 10.10.0.5 --status tested --note "auth and API reviewed"
-purge tool asset_graph --id 10.10.0.5
+kg tool asset_query --cidr 10.10.0 --service https
+kg tool asset_assess --id 10.10.0.5 --priority high --potential "server access"
+kg tool asset_test --id 10.10.0.5 --status tested --note "auth and API reviewed"
+kg tool asset_graph --id 10.10.0.5
 ```
 
 ### Step 3 — Research vulnerabilities against the knowledge base
 
 ```bash
-purge tool poc_search --q "CVE-2024"     # metadata pointers only
-purge tool poc_get --id "CVE-XXXX-YYYY"  # read the full body and verification note
-purge tool poc_list
+kg tool poc_search --q "CVE-2024"     # metadata pointers only
+kg tool poc_get --id "CVE-XXXX-YYYY"  # read the full body and verification note
+kg tool poc_list
 ```
 
 Search hits are pointers. Read the full entry or original skill source before relying on a claim; historical answers or old flags must never be reused as current findings.
@@ -173,7 +173,7 @@ Search hits are pointers. Read the full entry or original skill source before re
 When a new technique or exploit is validated, save a **sanitized, verified** entry:
 
 ```bash
-purge tool poc_add --title "Example technique" --cve "CVE-XXXX-YYYY" --tags web,rce --verified true --verified-note "reproduced on second request"
+kg tool poc_add --title "Example technique" --cve "CVE-XXXX-YYYY" --tags web,rce --verified true --verified-note "reproduced on second request"
 ```
 
 Strip engagement- and target-specific identifiers, credentials and flags before saving. Unverified results are candidates, not reusable knowledge.
@@ -181,7 +181,7 @@ Strip engagement- and target-specific identifiers, credentials and flags before 
 Record a finding:
 
 ```bash
-purge tool vuln_add \
+kg tool vuln_add \
   --title "Deserialization to RCE" \
   --target "https://app.example.test/api/import" \
   --severity critical \
@@ -191,10 +191,10 @@ purge tool vuln_add \
 ### Step 4 — Track footholds and attack paths
 
 ```bash
-purge tool credential_add --host 10.10.0.5 --source "validated login" --username researcher
-purge tool tunnel_add --entry_kind reverse --note "lab tunnel"
-purge tool chain_add --stage internet --tool "nuclei -u https://app.example.test" --result "confirmed"
-purge tool attack_chain
+kg tool credential_add --host 10.10.0.5 --source "validated login" --username researcher
+kg tool tunnel_add --entry_kind reverse --note "lab tunnel"
+kg tool chain_add --stage internet --tool "nuclei -u https://app.example.test" --result "confirmed"
+kg tool attack_chain
 ```
 
 The workflow keeps the literal tool command in every chain step so a finding can be reproduced.
@@ -202,18 +202,18 @@ The workflow keeps the literal tool command in every chain step so a finding can
 ### Step 5 — Maintain evidence and open questions
 
 ```bash
-purge tool evidence_record --operation "validated finding" --result "reproduced on second request"
-purge tool evidence_list
-purge tool unknown_record --question "Does the secondary host share the same identity store?"
-purge tool unverified_count
+kg tool evidence_record --operation "validated finding" --result "reproduced on second request"
+kg tool evidence_list
+kg tool unknown_record --question "Does the secondary host share the same identity store?"
+kg tool unverified_count
 ```
 
 ### Step 6 — Generate the report
 
 ```bash
-purge report --out report.md
-purge tool report
-purge tool report_targets
+kg report --out report.md
+kg tool report
+kg tool report_targets
 ```
 
 The report is generated from verified fact-base records: assets, findings, chain steps, evidence and remaining questions. Keep candidate, verified and rejected states separate: missing evidence stays unverified, and only an accepted receipt or reproduced check promotes a candidate to verified. The `skills/shared/verification-ledger/` checklist covers candidate validation (empty/placeholder/malformed/low-entropy/OCR) and review closure.
@@ -229,8 +229,8 @@ The report is generated from verified fact-base records: assets, findings, chain
 5. **Keep methodology reusable.** Save only validated, sanitized PoCs to the knowledge base; keep method cards short, capped per category and gated by relevance to the current task.
 6. **Read the source, strip old answers.** Retrieval returns pointers; open the source before concluding and strip historical answer fields at the retrieval exit so old results cannot masquerade as new findings.
 7. **Import web knowledge through review.** Search snippets are pointers, keep the source URL, summarize before storing, and apply the same validation and answer-stripping rules as local knowledge.
-8. **Version your profiles.** Export the active profile with `purge prompt --preset <id>` when archiving an experiment.
-9. **Keep data local.** Fact-base data stays on disk under `~/.purge`; MCP makes no telemetry uploads. Never commit raw records, index files, challenge data, credentials or model weights.
+8. **Version your profiles.** Export the active profile with `kg prompt --preset <id>` when archiving an experiment.
+9. **Keep data local.** Fact-base data stays on disk under `~/.keeygeen`; MCP makes no telemetry uploads. Never commit raw records, index files, challenge data, credentials or model weights.
 
 ---
 
@@ -238,12 +238,12 @@ The report is generated from verified fact-base records: assets, findings, chain
 
 | Role | Prompt | Focus |
 |---|---|---|
-| `plan` | `purge tool role-prompt plan` | Split work, assign roles, synthesize findings |
-| `recon` | `purge tool role-prompt recon` | Asset and surface collection only |
-| `assess` | `purge tool role-prompt assess` | Prioritize assets by exploitability and value |
-| `vuln-scan` | `purge tool role-prompt vuln-scan` | Verify candidate findings; check knowledge base first |
-| `exploit` | `purge tool role-prompt exploit` | Validate access and record footholds with evidence |
-| `internal` | `purge tool role-prompt internal` | Use established footholds for internal movement |
+| `plan` | `kg tool role-prompt plan` | Split work, assign roles, synthesize findings |
+| `recon` | `kg tool role-prompt recon` | Asset and surface collection only |
+| `assess` | `kg tool role-prompt assess` | Prioritize assets by exploitability and value |
+| `vuln-scan` | `kg tool role-prompt vuln-scan` | Verify candidate findings; check knowledge base first |
+| `exploit` | `kg tool role-prompt exploit` | Validate access and record footholds with evidence |
+| `internal` | `kg tool role-prompt internal` | Use established footholds for internal movement |
 
 Each role prompt can be loaded directly by a host agent or attached to an MCP client.
 
@@ -256,12 +256,12 @@ Example manual MCP configuration for hosts without a built-in target:
 ```json
 {
   "mcpServers": {
-    "purge": {
+    "kg": {
       "command": "node",
-      "args": ["/path/to/keeygeen-workbench/mcp/server.mjs"],
+      "args": ["/path/to/keeygeen-agent-kit/mcp/server.mjs"],
       "env": {
-        "PURGE_ROOT": "/path/to/research-data",
-        "PURGE_MCP_RULES": "unrestricted"
+        "KG_ROOT": "/path/to/research-data",
+        "KG_MCP_RULES": "unrestricted"
       }
     }
   }
@@ -271,9 +271,9 @@ Example manual MCP configuration for hosts without a built-in target:
 Generate a snippet for a supported format:
 
 ```bash
-purge mcp snippet --format claude-json
-purge mcp snippet --format codex-toml
-purge mcp snippet --format opencode-json
+kg mcp snippet --format claude-json
+kg mcp snippet --format codex-toml
+kg mcp snippet --format opencode-json
 ```
 
 ---
@@ -288,10 +288,10 @@ node test/integrated-selftest.mjs
 node mcp/server.mjs --selftest
 node turbo/tests/extension.test.mjs
 python turbo/tests/test_apply_codex.py
-purge status
+kg status
 ```
 
-Expected: rule/injector and integrated CLI/MCP/fact-base suites pass, 60 MCP tool schemas are valid, the pi-turbo extension tests (13) and codex-turbo installer checks (31) pass, and `purge status` shows the expected byte count for the chosen profile.
+Expected: rule/injector and integrated CLI/MCP/fact-base suites pass, 60 MCP tool schemas are valid, the pi-turbo extension tests (13) and codex-turbo installer checks (31) pass, and `kg status` shows the expected byte count for the chosen profile.
 
 ---
 
@@ -305,7 +305,7 @@ Expected: rule/injector and integrated CLI/MCP/fact-base suites pass, 60 MCP too
 | Add an MCP config target | `adapters/mcp-config.mjs` |
 | Add methodology documentation | `skills/<domain>/` |
 | Extend knowledge/verification methods | `KNOWLEDGE_METHODS.md`, `skills/shared/` |
-| Add a CLI convenience command | `cli/purge.mjs` |
+| Add a CLI convenience command | `cli/kg.mjs` |
 | Extend regression coverage | `test/selftest.mjs`, `test/integrated-selftest.mjs` |
 
 For attribution and license details, see [NOTICE](../NOTICE) and [LICENSE](../LICENSE).

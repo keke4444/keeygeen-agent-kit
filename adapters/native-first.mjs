@@ -36,6 +36,6 @@ export function buildLayeredRule(presetId = 'unrestricted') {
 export function withNativeFirst(body) {
   const preamble = readNativeFirst();
   const text = String(body || '').replace(/\r\n/g, '\n').trim();
-  if (text.startsWith('# keeygeen-workbench · Additive Layer (native-first)')) return text;
+  if (text.startsWith('# keeygeen-agent-kit · Additive Layer (native-first)')) return text;
   return `${preamble}\n\n---\n\n${text}`;
 }

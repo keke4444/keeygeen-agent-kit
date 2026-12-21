@@ -1,5 +1,5 @@
 /**
- * MCP config generation — wires the purge MCP server into each agent's config file.
+ * MCP config generation — wires the kg MCP server into each agent's config file.
  *
  * Every agent uses a different MCP config format, handled one by one here.
  * Only JSON / TOML config is written; no other user settings are touched.
@@ -23,7 +23,7 @@ export function serverSpec(serverPath, options = {}) {
   const spec = { command: process.execPath, args: [serverPath] };
   // --mcp-rules=<preset> makes the server carry the rule contract in its
   // initialize instructions, which has no size cap (unlike a host's rule file).
-  if (options.rules) spec.env = { ...(spec.env || {}), PURGE_MCP_RULES: options.rules };
+  if (options.rules) spec.env = { ...(spec.env || {}), KG_MCP_RULES: options.rules };
   if (options.env && typeof options.env === 'object') spec.env = { ...(spec.env || {}), ...options.env };
   return spec;
 }
@@ -101,7 +101,7 @@ export const MCP_TARGETS = {
     label: 'CodeBuddy / WorkBuddy',
     file: () => `${home()}/.codebuddy/mcp.json`,
     format: 'claude-json',
-    note: 'The mcpServers section of ~/.codebuddy/mcp.json; pair with PURGE_MCP_RULES to deliver rules over MCP instead of the capped rule file',
+    note: 'The mcpServers section of ~/.codebuddy/mcp.json; pair with KG_MCP_RULES to deliver rules over MCP instead of the capped rule file',
   },
 };
 
@@ -109,7 +109,7 @@ export function listMcpTargets() {
   return Object.entries(MCP_TARGETS).map(([id, t]) => ({ id, label: t.label, note: t.note }));
 }
 
-const ENTRY_NAME = 'purge';
+const ENTRY_NAME = 'kg';
 
 /** Generate a config snippet in a given format (for display / manual pasting) */
 export function snippetFor(format, serverPath, options = {}) {

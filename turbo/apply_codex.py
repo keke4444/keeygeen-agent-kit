@@ -4,9 +4,9 @@
 What it does (all reversible with --uninstall):
   1. Builds codex-turbo-instructions.md = original purge/model instructions + codex protocol,
      and points config.toml `model_instructions_file` at it.
-  2. Trims prompt bloat from config.toml without touching keeygeen-workbench:
-     removes [plugins.*], [marketplaces.*] and NON-workbench [mcp_servers.*] tables
-     (workbench servers whose name starts with "purge" are kept; --keep-mcp keeps all).
+  2. Trims prompt bloat from config.toml without touching the capability layer:
+     removes [plugins.*], [marketplaces.*] and non-kit [mcp_servers.*] tables
+     (kg / keeygeen MCP servers and legacy purge* names are kept; --keep-mcp keeps all).
      ~/.codex/AGENTS.md is left untouched.
   3. Writes backups + codex-turbo-state.json; --uninstall restores everything.
 
@@ -34,8 +34,10 @@ STAMP = _dt.datetime.now().strftime("%Y%m%d-%H%M%S")
 PLUGIN_TABLE_RE = re.compile(r"^\[\s*(plugins|marketplaces)(\..*)?\s*\]\s*$")
 MCP_TABLE_RE = re.compile(r"^\[\s*mcp_servers\.([^\].]+?)(?:\..*)?\s*\]\s*$")
 ANY_TABLE_RE = re.compile(r"^\s*\[")
-# keeygeen-workbench MCP servers: keep them by default (the workbench is the core project).
-WORKBENCH_MCP_PREFIX = "purge"
+# Keeygeen Agent Kit MCP servers: keep them by default (the capability layer is the core project).
+KEEP_MCP_EXACT = {"kg", "kg-mcp", "keeygeen", "keeygeen-mcp"}
+KEEP_MCP_PREFIXES = ("kg-", "keeygeen",)
+LEGACY_MCP_PREFIX = "purge"
 
 
 def info(msg: str) -> None:
@@ -78,14 +80,15 @@ def _is_workbench_mcp(header: str) -> bool:
     if not m:
         return False
     name = m.group(1).strip().strip('"').strip("'")
-    return name.lower().startswith(WORKBENCH_MCP_PREFIX)
+    n = name.lower()
+    return n in KEEP_MCP_EXACT or n.startswith(KEEP_MCP_PREFIXES) or n.startswith(LEGACY_MCP_PREFIX)
 
 
 def strip_mcp_plugins(cfg_text: str) -> str:
-    """Drop plugins/marketplaces tables and non-workbench mcp_servers tables.
+    """Drop plugins/marketplaces tables and non-kit mcp_servers tables.
 
-    Workbench MCP servers (names starting with "purge", e.g. purge, purge-facts or
-    legacy purge-* names) are preserved so keeygeen-workbench keeps working.
+    Kit MCP servers (kg, kg-*, keeygeen*) and legacy purge* names are preserved so the
+    capability layer keeps working.
     """
     out, skipping = [], False
     for line in cfg_text.splitlines(keepends=True):
@@ -171,7 +174,7 @@ def apply(codex_home: Path, dry_run: bool, keep_mcp: bool) -> int:
         info(f"would write {codex_home / INSTR_FILE} ({len(combined)} chars; base={base_instr_path or 'none'})")
         info(f"would point model_instructions_file -> {codex_home / INSTR_FILE}")
         if not keep_mcp:
-            info(f"would remove {removed_tables} non-workbench mcp_servers/plugins/marketplaces tables (workbench purge* MCP kept)")
+            info(f"would remove {removed_tables} non-kit mcp_servers/plugins/marketplaces tables (kg*/keeygeen*/legacy purge* MCP kept)")
         return 0
 
     backup_suffix = f".bak.codex-turbo-{STAMP}"
@@ -193,7 +196,7 @@ def apply(codex_home: Path, dry_run: bool, keep_mcp: bool) -> int:
     info(f"instructions: {codex_home / INSTR_FILE} ({len(combined)} chars; base={base_instr_path or 'none'})")
     info("config.toml: model_instructions_file -> " + str(codex_home / INSTR_FILE))
     if not keep_mcp:
-        info("config.toml: removed non-workbench mcp_servers/plugins/marketplaces tables (workbench purge* MCP kept)")
+        info("config.toml: removed non-kit mcp_servers/plugins/marketplaces tables (kg*/keeygeen*/legacy purge* MCP kept)")
     info("done. New codex sessions use the trimmed prompt + codex-turbo protocol.")
     info("verify:  codex exec --json ... 'Reply OK'  (compare input_tokens)")
     return 0

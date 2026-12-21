@@ -5,7 +5,7 @@ from a sanitized study of the KeeYGeeN CTF agent and its shared RAG module.
 It contains no challenge records, flags, credentials, model weights, index
 files or container-specific paths. Use it as a design guide when building a
 local knowledge base or when coordinating retrieval-heavy tasks with
-keeygeen-workbench.
+keeygeen-agent-kit.
 
 The short version:
 
@@ -159,7 +159,7 @@ Store candidates and verification receipts separately (a ledger), with the
 challenge identity, run id, attachment fingerprint and timestamp so a later
 run can audit how a conclusion was reached.
 
-Mapping to keeygeen-workbench:
+Mapping to keeygeen-agent-kit:
 
 - `data/knowledge.mjs` entries carry a `verified` flag and verification note;
   treat `verified: false` as a candidate, not as a known-good technique.
@@ -196,7 +196,7 @@ Learning is a write path and must be gated.
 - Reuse accounting: count uses, keep the last-used reference and prefer
   verified/high-reuse entries in search ranking.
 
-Mapping to keeygeen-workbench:
+Mapping to keeygeen-agent-kit:
 
 - `poc_search` returns metadata pointers; `poc_get` retrieves the full body.
 - `poc_add` / `poc_update` require category, source and verified status;
@@ -221,7 +221,7 @@ keeps them structured instead of flattening them into prose:
 - repeated failures and stalls are recorded so the controller can change
   strategy instead of looping.
 
-Mapping to keeygeen-workbench: the fact base (`data/facts.mjs`,
+Mapping to keeygeen-agent-kit: the fact base (`data/facts.mjs`,
 `data/evidence.mjs`) is the blackboard and ledger. Mark a conclusion verified
 only with reproducible evidence; otherwise keep it as a candidate. The
 `turbo/` execution protocol enforces the same stall rule (3 steps without new
@@ -265,7 +265,7 @@ Skill libraries are large; inject what is relevant:
   skill instead of all skill bodies.
 - Record which skill file was selected so routing decisions can be audited.
 
-Mapping to keeygeen-workbench: `skills/` is the library; `skills/reverse/`,
+Mapping to keeygeen-agent-kit: `skills/` is the library; `skills/reverse/`,
 `skills/ctf/`, `skills/pentest/`, `skills/ctf-sandbox/` and the other groups
 are mounted by host adapters. Keep routing indexes (`skills/ctf/skill-routing-index/`,
 `skills/reverse/INDEX.md`, `skills/reverse/MASTER-ROUTING.md`) as thin
@@ -295,9 +295,9 @@ notes and source links instead.
 
 ---
 
-## 11. Mapping into keeygeen-workbench
+## 11. Mapping into keeygeen-agent-kit
 
-| Method | keeygeen-workbench touchpoint |
+| Method | keeygeen-agent-kit touchpoint |
 |---|---|
 | Pointer-first search then read | `poc_search` (metadata) then `poc_get` (full body) |
 | Shared skill library as retrieval source | `skills/` groups mounted by host adapters; routing index skills |

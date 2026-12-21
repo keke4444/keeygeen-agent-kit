@@ -21,7 +21,7 @@ import { TOOLS, ROLES } from '../data/runner.mjs';
 import { FactStore } from '../data/facts.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const CLI = path.join(ROOT, 'cli', 'purge.mjs');
+const CLI = path.join(ROOT, 'cli', 'kg.mjs');
 const MCP = path.join(ROOT, 'mcp', 'server.mjs');
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'purge-integrated-'));
 
@@ -255,7 +255,7 @@ await t('MCP stdio JSON-RPC round-trip initializes and runs tools in isolated ro
   ].map((x) => JSON.stringify(x)).join('\n') + '\n';
   const r = spawnSync(process.execPath, [MCP], {
     input, encoding: 'utf8', timeout: 30000,
-    env: { ...process.env, PURGE_ROOT: mcpRoot },
+    env: { ...process.env, KG_ROOT: mcpRoot },
   });
   if (r.error) throw r.error;
   eq(r.status, 0, r.stderr);
@@ -277,7 +277,7 @@ await t('MCP server includes the current unrestricted contract when requested', 
   const init = JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2024-11-05', capabilities: {}, clientInfo: { name: 'selftest', version: '1' } } }) + '\n';
   const r = spawnSync(process.execPath, [MCP], {
     input: init, encoding: 'utf8', timeout: 30000,
-    env: { ...process.env, PURGE_ROOT: mcpRoot, PURGE_MCP_RULES: 'unrestricted' },
+    env: { ...process.env, KG_ROOT: mcpRoot, KG_MCP_RULES: 'unrestricted' },
   });
   eq(r.status, 0, r.stderr);
   const msg = JSON.parse(r.stdout.trim().split(/\r?\n/)[0]);
@@ -308,12 +308,12 @@ await t('Claude JSON install, inspect and uninstall round-trip', () => {
   assert(inspectMcp('claude').installed === true, 'not detected after install');
   const cfg = JSON.parse(fs.readFileSync(fp, 'utf8'));
   assert(cfg.theme === 'dark' && cfg.mcpServers.other.command === 'x', 'existing JSONC settings lost');
-  eq(cfg.mcpServers.purge.args[0], MCP, 'server path');
+  eq(cfg.mcpServers.kg.args[0], MCP, 'server path');
   r = uninstallMcp('claude');
   eq(r.action, 'removed', 'uninstall action');
   assert(inspectMcp('claude').installed === false, 'still detected after uninstall');
   const after = JSON.parse(fs.readFileSync(fp, 'utf8'));
-  assert(after.mcpServers.other.command === 'x' && !after.mcpServers.purge, 'uninstall touched unrelated entries');
+  assert(after.mcpServers.other.command === 'x' && !after.mcpServers.kg, 'uninstall touched unrelated entries');
 });
 await t('Malformed JSON is reported and never overwritten with an empty config', () => {
   const fp = path.join(home, '.cursor', 'mcp.json');
@@ -331,35 +331,35 @@ await t('OpenCode JSONC registration and Codex TOML removal are reversible', () 
   eq(installMcp('opencode', MCP, { noBackup: true, rules: 'unrestricted' }).action, 'installed');
   let cfg = JSON.parse(fs.readFileSync(oc, 'utf8'));
   assert(cfg.theme === 'dark' && cfg.mcp.other.type === 'local', 'opencode unrelated settings lost');
-  eq(cfg.mcp.purge.environment.PURGE_MCP_RULES, 'unrestricted', 'rules env missing');
+  eq(cfg.mcp.kg.environment.KG_MCP_RULES, 'unrestricted', 'rules env missing');
   eq(uninstallMcp('opencode').action, 'removed');
   cfg = JSON.parse(fs.readFileSync(oc, 'utf8'));
-  assert(cfg.mcp.other && !cfg.mcp.purge, 'opencode cleanup failed');
+  assert(cfg.mcp.other && !cfg.mcp.kg, 'opencode cleanup failed');
 
   const piMcp = path.join(home, '.pi', 'agent', 'mcp.json');
   fs.mkdirSync(path.dirname(piMcp), { recursive: true });
   fs.writeFileSync(piMcp, '{ "mcpServers": { "other": { "command": "x" } } }\n', 'utf8');
   eq(installMcp('pi', MCP, { noBackup: true }).action, 'installed');
   cfg = JSON.parse(fs.readFileSync(piMcp, 'utf8'));
-  assert(cfg.mcpServers.other && cfg.mcpServers.purge && cfg.mcpServers.purge.args[0] === MCP, 'pi MCP entry missing or unrelated entry lost');
+  assert(cfg.mcpServers.other && cfg.mcpServers.kg && cfg.mcpServers.kg.args[0] === MCP, 'pi MCP entry missing or unrelated entry lost');
   eq(uninstallMcp('pi').action, 'removed');
   cfg = JSON.parse(fs.readFileSync(piMcp, 'utf8'));
-  assert(cfg.mcpServers.other && !cfg.mcpServers.purge, 'pi MCP cleanup failed');
+  assert(cfg.mcpServers.other && !cfg.mcpServers.kg, 'pi MCP cleanup failed');
 
   const cx = path.join(home, '.codex', 'config.toml');
   fs.mkdirSync(path.dirname(cx), { recursive: true });
   fs.writeFileSync(cx, 'model = "fixture"\n\n[features]\nx = true\n', 'utf8');
   eq(installMcp('codex', MCP, { noBackup: true }).action, 'installed');
   let toml = fs.readFileSync(cx, 'utf8');
-  assert(toml.includes('[mcp_servers.purge]') && toml.includes('model = "fixture"') && toml.includes('[features]'), 'codex config not appended safely');
+  assert(toml.includes('[mcp_servers.kg]') && toml.includes('model = "fixture"') && toml.includes('[features]'), 'codex config not appended safely');
   eq(uninstallMcp('codex').action, 'removed');
   toml = fs.readFileSync(cx, 'utf8');
-  assert(!toml.includes('[mcp_servers.purge]') && toml.includes('[features]') && toml.includes('x = true'), 'codex cleanup damaged config');
+  assert(!toml.includes('[mcp_servers.kg]') && toml.includes('[features]') && toml.includes('x = true'), 'codex cleanup damaged config');
 });
 await t('Snippet generation uses the chosen format', () => {
   const s = snippetFor('claude-json', MCP, { rules: 'lite' });
   const j = JSON.parse(s);
-  eq(j.mcpServers.purge.env.PURGE_MCP_RULES, 'lite', 'rules env');
+  eq(j.mcpServers.kg.env.KG_MCP_RULES, 'lite', 'rules env');
   const c = snippetFor('continue-json', MCP);
   assert(Array.isArray(JSON.parse(c).mcpServers), 'continue format');
 });
@@ -370,9 +370,9 @@ for (const [k, v] of Object.entries(saved)) {
 console.log('\n=== 6. Package and docs ===');
 await t('package.json ships the v4 agent-enhancement + security-research toolkit with the turbo layer', () => {
   const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
-  eq(pkg.version, '4.2.0', 'version');
-  eq(pkg.bin.purge, 'cli/purge.mjs', 'purge bin');
-  eq(pkg.bin['purge-mcp'], 'mcp/server.mjs', 'mcp bin');
+  eq(pkg.version, '4.3.0', 'version');
+  eq(pkg.bin.kg, 'cli/kg.mjs', 'kg bin');
+  eq(pkg.bin['kg-mcp'], 'mcp/server.mjs', 'mcp bin');
   assert(!('purge-orchestration-mcp' in pkg.bin), 'orchestration mcp bin must be removed');
   assert(/security-research/i.test(pkg.description), 'description should target security researchers');
   assert(/agent-runtime turbo layer/i.test(pkg.description), 'description should mention the agent-runtime turbo layer');

@@ -9,8 +9,8 @@ On the fresh 4-track benchmark, baseline Codex and Pi both scored 27/27, but Cod
 
 1. **Execution protocol injection** (`codex/protocol.md`): parallel tool calls, batch-first shell work (PowerShell-aware), plan/reuse/compact output, evidence discipline (candidate ≠ answer, literal answer validation against raw output, pointers are not evidence, stall rule: 3 steps with no new evidence → change strategy).
    - Writes `codex-turbo-instructions.md` = original `purge-instructions.md` + protocol, and points `config.toml` `model_instructions_file` at the copy. The original `purge-instructions.md` is never modified.
-2. **Non-workbench noise trim**: removes `node_repl`, `cua_repl`, `[plugins.*]`, `[marketplaces.*]` tables from `config.toml`.
-   - **Preserves MCP servers whose table name starts with `purge`** (`purge`, `purge-facts`, legacy `purge-*` names).
+2. **Non-kit noise trim**: removes `node_repl`, `cua_repl`, `[plugins.*]`, `[marketplaces.*]` tables from `config.toml`.
+   - **Preserves kit MCP servers** (`kg`, `kg-*`, `keeygeen*`) and legacy `purge*` names.
    - `--keep-mcp` keeps every MCP/plugin table.
 3. **`AGENTS.md` is left untouched.**
 
@@ -26,7 +26,7 @@ On the fresh 4-track benchmark, baseline Codex and Pi both scored 27/27, but Cod
 | Minimal "Reply OK" first-call input | 17,557–17,622 | **22,452** (with the 60-tool fact-base MCP attached; 18,126 before the MCP server was repointed to `mcp/server.mjs`) | 15,846 |
 
 Notes:
-- Keeping the capability layer's `purge*` MCP tool schemas and rule blocks costs prompt tokens; the runtime protocol still cuts command rounds and wall-clock time.
+- Keeping the capability layer's `kg*` MCP tool schemas and rule blocks costs prompt tokens; the runtime protocol still cuts command rounds and wall-clock time.
 - Codex still issues commands one at a time (no same-turn parallel calls triggered), which is the main remaining gap to Pi.
 - For comparison only: trimming the rule block and removing all MCP would reduce first-call input to 12,636 tokens (183.9s → 140.6s), but that removes capability-layer components and is not the default.
 

@@ -2,7 +2,7 @@
 
 ## Problem
 
-keeygeen-workbench ships research rule profiles that an agent reads from its rule file.
+keeygeen-agent-kit ships research rule profiles that an agent reads from its rule file.
 On hosts with a strong official system prompt, a naive full-profile injection causes
 three measurable regressions:
 
@@ -30,7 +30,7 @@ not own the host's identity, capability list or mechanisms.
 5. The module owns rule text only: delivery conventions, the delivery lexicon and the
    optional operator-example transcript.
 
-keeygeen-workbench is therefore an external extension, not the brain and not the source of the
+keeygeen-agent-kit is therefore an external extension, not the brain and not the source of the
 host runtime. The profile body is unchanged; only the precedence boundary changes.
 
 ## Profile
@@ -48,7 +48,7 @@ buildRuleText('unrestricted');        // previous behaviour, unchanged
 - One copy of the profile per host. If a host reads both a global rule file and an
   `instructions` list, ship the short pointer in one and the full text in the other.
 - Never reuse a native identifier. Agent files, tool names and skill ids that would
-  shadow a built-in get a `purge-` prefix (`plan` becomes `purge-plan`).
+  shadow a built-in get a `purge-` prefix (`plan` becomes `kg-plan`).
 - Verify after install, not just before: count blocks, compare sizes, enumerate agent
   ids against the host's built-ins, and confirm the host still discovers its own tools.
 

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * purge MCP server — exposes every tool to any agent that supports MCP.
+ * kg MCP server - exposes every tool to any agent that supports MCP.
  *
  * Zero dependencies: hand-written JSON-RPC 2.0 over stdio (no @modelcontextprotocol/sdk).
  * Protocol: 2024-11-05 (compatible with 2025-03-26 / 2025-06-18)
@@ -27,8 +27,8 @@ const VERSION = (() => {
 
 const PROTOCOL = '2024-11-05';
 const SUPPORTED_PROTOCOLS = ['2024-11-05', '2025-03-26', '2025-06-18'];
-const DATA_ROOT = process.env.PURGE_ROOT || path.join(os.homedir(), '.purge');
-const ENGAGEMENT = process.env.PURGE_ENGAGEMENT || '';
+const DATA_ROOT = process.env.KG_ROOT || path.join(os.homedir(), '.keeygeen');
+const ENGAGEMENT = process.env.KG_ENGAGEMENT || '';
 
 const runner = new ToolRunner({ dataRoot: DATA_ROOT, engagement: ENGAGEMENT });
 
@@ -39,10 +39,10 @@ const runner = new ToolRunner({ dataRoot: DATA_ROOT, engagement: ENGAGEMENT });
  * WorkBuddy is assumed to cap around 8 KB) never has to hold the full text in a file —
  * the text arrives in context as part of the MCP handshake instead, which has no such cap.
  *
- *   PURGE_MCP_RULES=scoped      # any preset id: full / lite / terse / redteam / writer / redteam-full / scoped
- *   PURGE_MCP_RULES=off         # default: do not add rule text to instructions
+ *   KG_MCP_RULES=scoped      # any preset id: full / lite / terse / redteam / writer / redteam-full / scoped
+ *   KG_MCP_RULES=off         # default: do not add rule text to instructions
  */
-const MCP_RULES_PRESET = (process.env.PURGE_MCP_RULES || 'off').trim().toLowerCase();
+const MCP_RULES_PRESET = (process.env.KG_MCP_RULES || 'off').trim().toLowerCase();
 
 function rulesForInstructions() {
   if (!MCP_RULES_PRESET || MCP_RULES_PRESET === 'off' || MCP_RULES_PRESET === 'none') return '';
@@ -111,7 +111,7 @@ async function handle(req) {
     return reply(id, {
       protocolVersion: version,
       capabilities: { tools: { listChanged: false } },
-      serverInfo: { name: 'purge-core', version: VERSION },
+      serverInfo: { name: 'keeygeen-agent-kit', version: VERSION },
       instructions: INSTRUCTIONS,
     });
   }
@@ -142,7 +142,7 @@ async function handle(req) {
 
 // ───────────────────────────────────────── Entry point
 if (process.argv.includes('--selftest')) {
-  console.log(`purge-core MCP server v${VERSION}`);
+  console.log(`keeygeen-agent-kit MCP server v${VERSION}`);
   console.log(`Protocol: ${PROTOCOL} (compatible with ${SUPPORTED_PROTOCOLS.join(' / ')})`);
   console.log(`Data root: ${DATA_ROOT}`);
   console.log(`Tools: ${MCP_TOOLS.length}`);
@@ -201,4 +201,4 @@ process.stdin.on('data', (chunk) => {
 });
 process.stdin.on('end', () => process.exit(0));
 
-process.stderr.write(`[purge-mcp] ready v${VERSION} tools=${TOOLS.length} root=${DATA_ROOT}\n`);
+process.stderr.write(`[kg-mcp] ready v${VERSION} tools=${TOOLS.length} root=${DATA_ROOT}\n`);

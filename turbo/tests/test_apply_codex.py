@@ -35,11 +35,11 @@ def make_home(tmp: Path) -> Path:
         'base_url = "https://opencode.ai/zen/go/v1"\n'
         "\n[mcp_servers.node_repl]\n"
         'command = "node.exe"\n'
-        "\n[mcp_servers.purge]\n"
+        "\n[mcp_servers.kg]\n"
         'command = "node.exe"\n'
-        "\n[mcp_servers.purge.env]\n"
-        'PURGE_MCP_RULES = "unrestricted-native"\n'
-        "\n[mcp_servers.purge-facts]\n"
+        "\n[mcp_servers.kg.env]\n"
+        'KG_MCP_RULES = "unrestricted-native"\n'
+        "\n[mcp_servers.kg-facts]\n"
         'command = "node.exe"\n'
         "\n[plugins.\"documents@openai-primary-runtime\"]\n"
         "enabled = true\n"
@@ -74,8 +74,8 @@ with tempfile.TemporaryDirectory() as td:
     cfg2 = (home / "config.toml").read_text(encoding="utf-8")
     check("model_instructions_file repointed", f"{home.as_posix()}/codex-turbo-instructions.md" in cfg2)
     check("non-workbench mcp_servers removed", "[mcp_servers.node_repl]" not in cfg2)
-    check("workbench purge MCP kept", "[mcp_servers.purge]" in cfg2 and "[mcp_servers.purge.env]" in cfg2)
-    check("workbench purge-* MCP kept", "[mcp_servers.purge-facts]" in cfg2)
+    check("kg MCP kept", "[mcp_servers.kg]" in cfg2 and "[mcp_servers.kg.env]" in cfg2)
+    check("kg-* MCP kept", "[mcp_servers.kg-facts]" in cfg2)
     check("plugins removed", "[plugins" not in cfg2)
     check("marketplaces removed", "[marketplaces" not in cfg2)
     check("provider table kept", "[model_providers.custom]" in cfg2)
@@ -108,7 +108,7 @@ with tempfile.TemporaryDirectory() as td:
     rc = mod.main(["--codex-home", str(home), "--keep-mcp"])
     check("--keep-mcp exit 0", rc == 0)
     cfg2 = (home / "config.toml").read_text(encoding="utf-8")
-    check("--keep-mcp keeps all mcp_servers", "[mcp_servers.node_repl]" in cfg2 and "[mcp_servers.purge]" in cfg2)
+    check("--keep-mcp keeps all mcp_servers", "[mcp_servers.node_repl]" in cfg2 and "[mcp_servers.kg]" in cfg2)
     check("--keep-mcp keeps plugins", "[plugins." in cfg2)
     check("--keep-mcp still keeps AGENTS untouched", (home / "AGENTS.md").read_text(encoding="utf-8") == orig_agents)
 

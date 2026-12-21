@@ -1,6 +1,6 @@
-# keeygeen-workbench index
+# keeygeen-agent-kit index
 
-> Package map for v4.2.0 — agent capability enhancement and security-research toolkit for AI coding agents, including the merged agent-runtime turbo layer (`turbo/`). Command cheat sheet: `node cli/purge.mjs help`
+> Package map for v4.2.0 — agent capability enhancement and security-research toolkit for AI coding agents, including the merged agent-runtime turbo layer (`turbo/`). Command cheat sheet: `node cli/kg.mjs help`
 
 ## Top-level layout
 
@@ -19,7 +19,7 @@
 | `skills/` | Methodology libraries: hack-skills, redteam, yak-skills, ctf, pentest, dsh-redteam, reverse, ctf-sandbox, shared, purge*, roles |
 | `rules/` | 10 rule files feeding 10 research profiles |
 | `data/` | Local JSON fact base, knowledge base, evidence ledger, 60 shared tool definitions and runner |
-| `cli/purge.mjs` | Zero-dependency CLI: profiles, 60 tools, engagements, reports, MCP config, scope |
+| `cli/kg.mjs` | Zero-dependency CLI: profiles, 60 tools, engagements, reports, MCP config, scope |
 | `install.mjs` | One-shot rule profile installer: check -> inject -> self-test |
 | `turbo/` | Agent-runtime optimization layer for Pi and Codex CLI (merged former pi-turbo project) |
 | `test/` | selftest, integrated-selftest |
@@ -116,7 +116,7 @@ Candidate answers remain candidates until a reproduced check or accepted receipt
 
 ### 6.1 Pi system-prompt enforcement
 
-`purge install --host pi` writes `~/.pi/agent/AGENTS.md` and installs `~/.pi/agent/extensions/purge-system-prompt.js`. Pi loads the extension on `before_agent_start`; it reads managed `AGENTS.md` files (global agent dir + cwd ancestors up to the repository root) on every run, injects them once as the `<purge_core>` system-prompt section, drops those files from `contextFiles`, and strips the purge block from `appendSystemPrompt`. This survives project `.pi/APPEND_SYSTEM.md` overrides, CLI `--append-system-prompt` replacement and `--no-context-files`; edits to `AGENTS.md` apply on the next run without `/reload`. `~/.pi/agent/APPEND_SYSTEM.md` is installed as a native fallback for runs with `--no-extensions`. Project-scope installs place the rule block in `<project>/AGENTS.md`; the global extension still reads it when Pi runs in that project.
+`kg install --host pi` writes `~/.pi/agent/AGENTS.md` and installs `~/.pi/agent/extensions/purge-system-prompt.js`. Pi loads the extension on `before_agent_start`; it reads managed `AGENTS.md` files (global agent dir + cwd ancestors up to the repository root) on every run, injects them once as the `<purge_core>` system-prompt section, drops those files from `contextFiles`, and strips the purge block from `appendSystemPrompt`. This survives project `.pi/APPEND_SYSTEM.md` overrides, CLI `--append-system-prompt` replacement and `--no-context-files`; edits to `AGENTS.md` apply on the next run without `/reload`. `~/.pi/agent/APPEND_SYSTEM.md` is installed as a native fallback for runs with `--no-extensions`. Project-scope installs place the rule block in `<project>/AGENTS.md`; the global extension still reads it when Pi runs in that project.
 
 ### 7. Knowledge retrieval, verification and write-back
 
@@ -148,7 +148,7 @@ node test/integrated-selftest.mjs      # CLI/MCP/fact-base/package checks
 node mcp/server.mjs --selftest         # 60 schemas valid
 node turbo/tests/extension.test.mjs    # 13 pi-turbo extension tests
 python turbo/tests/test_apply_codex.py # 32 codex-turbo installer checks
-purge status                           # injection status per host
+kg status                           # injection status per host
 ```
 
 ## The `unrestricted` profile

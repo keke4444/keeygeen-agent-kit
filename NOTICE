@@ -1,4 +1,4 @@
-keeygeen-workbench
+keeygeen-agent-kit
 ===========
 
 Cyber capability research rule profiles and pentest engagement capabilities extracted from dsh-purge, portable across agents.
@@ -42,6 +42,14 @@ Codex CLI: curated skill index (system prompt 236,810 -> 57,683 chars), executio
 parent/child task-board runtime, portable executor adapters, DSH host assets, MCP server for that
 runtime, related docs and tests were removed. Rule profiles, 27 host rule adapters, system-prompt
 bridges, skills, knowledge methods, the fact base, the 60-tool MCP server and CLI remain.
+
+v4.3.0 renames the project, repository and package to **Keeygeen Agent Kit**
+(`keeygeen-agent-kit`), the CLI from `purge` to `kg` (`kg-mcp` for the MCP
+server), the MCP entry name to `kg`, the environment prefix to `KG_*`, and the
+default data directory to `~/.keeygeen`. Historical on-disk compatibility names
+(`purge-core` markers, `purge-instructions.md`, `purge-system-prompt.js`,
+`purge.md`, `skills/purge*`) are retained so existing agent installs keep
+working.
 
 Upstream project: https://github.com/ZiDuNet/dsh-purge
 Original author: HunYiSage
@@ -109,7 +117,7 @@ Upstream license: Apache License 2.0
   skills/shared/            agent and shared RAG module; no challenge data, flags, index
                             databases, credentials or model weights are included.
                             knowledge-retrieval/ and verification-ledger/ are original
-                            keeygeen-workbench shared skills.
+                            keeygeen-agent-kit shared skills.
 
 ## New in this package
 
@@ -117,7 +125,7 @@ Upstream license: Apache License 2.0
   docs/CYBER_RESEARCH.md         security-researcher handbook: capability model, engagement loop, roles, extension guide
   adapters/inject.mjs       rule injection engine (idempotent/reversible/auto-backup) + messages builder
   adapters/mcp-config.mjs   MCP config generation for 10 agents
-  cli/purge.mjs             zero-dependency CLI
+  cli/kg.mjs             zero-dependency CLI
   mcp/server.mjs            hand-written JSON-RPC 2.0 MCP server
   data/runner.mjs           tool runner + skill self-check + role prompt loading
 

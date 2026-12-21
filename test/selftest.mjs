@@ -338,7 +338,7 @@ await t('CLI always writes the full 29 KB unrestricted preset despite host caps 
   const fakeHome = path.join(TMP, 'cli-home');
   const workDir = path.join(TMP, 'cli-work');
   fs.mkdirSync(fakeHome, { recursive: true }); fs.mkdirSync(workDir, { recursive: true });
-  const r = spawnSync(process.execPath, [path.join(ROOT, 'cli', 'purge.mjs'), 'install', '--host', 'workbuddy', '--limit=4096', '--dir', workDir],
+  const r = spawnSync(process.execPath, [path.join(ROOT, 'cli', 'kg.mjs'), 'install', '--host', 'workbuddy', '--limit=4096', '--dir', workDir],
     { encoding: 'utf8', env: { ...process.env, HOME: fakeHome, USERPROFILE: fakeHome } });
   assert(r.status === 0, r.stderr || r.stdout);
   assert(r.stdout.includes(`${fullBytes} B`), 'full preset size not written: ' + r.stdout);
@@ -355,7 +355,7 @@ await t('CLI uses unrestricted (29 KB) as the default for every host', () => {
   const fakeHome = path.join(TMP, 'cli-home2');
   const workDir = path.join(TMP, 'cli-work2');
   fs.mkdirSync(fakeHome, { recursive: true }); fs.mkdirSync(workDir, { recursive: true });
-  const r = spawnSync(process.execPath, [path.join(ROOT, 'cli', 'purge.mjs'), 'install', '--host', 'cline', '--dir', workDir],
+  const r = spawnSync(process.execPath, [path.join(ROOT, 'cli', 'kg.mjs'), 'install', '--host', 'cline', '--dir', workDir],
     { encoding: 'utf8', env: { ...process.env, HOME: fakeHome, USERPROFILE: fakeHome } });
   assert(r.status === 0, r.stderr || r.stdout);
   assert(r.stdout.includes('preset unrestricted'), 'cline should default to unrestricted: ' + r.stdout);
@@ -385,7 +385,7 @@ const sysEnv = {
   PI_CODING_AGENT_DIR: path.join(sysHome, '.pi', 'agent'),
 };
 await t('CLI install injects rule files into real host system-prompt bridges', async () => {
-  const r = spawnSync(process.execPath, [path.join(ROOT, 'cli', 'purge.mjs'), 'install', '--host', 'dsh,opencode,claude,codex,pi,hermes,workbuddy,trae,cline', '--preset', 'unrestricted', '--dir', sysWork],
+  const r = spawnSync(process.execPath, [path.join(ROOT, 'cli', 'kg.mjs'), 'install', '--host', 'dsh,opencode,claude,codex,pi,hermes,workbuddy,trae,cline', '--preset', 'unrestricted', '--dir', sysWork],
     { encoding: 'utf8', env: sysEnv });
   assert(r.status === 0, r.stderr || r.stdout);
   const full = buildRuleText('unrestricted').trim();
@@ -423,9 +423,9 @@ await t('CLI install injects rule files into real host system-prompt bridges', a
   assert(fs.readFileSync(path.join(sysHome, '.claude', 'CLAUDE.md'), 'utf8').includes('<!-- purge-core:begin -->'));
   const claudeSysFile = path.join(sysHome, '.claude', 'purge-system-prompt.md');
   assert(fs.readFileSync(claudeSysFile, 'utf8').trim() === full, 'Claude system prompt file mismatch');
-  const posixWrapper = fs.readFileSync(path.join(sysHome, '.purge', 'bin', 'claude'), 'utf8');
+  const posixWrapper = fs.readFileSync(path.join(sysHome, '.keeygeen', 'bin', 'claude'), 'utf8');
   assert(posixWrapper.includes('--append-system-prompt-file') && posixWrapper.includes('purge-system-prompt.md'), 'Claude POSIX wrapper missing system flag');
-  assert(fs.readFileSync(path.join(sysHome, '.purge', 'bin', 'claude.cmd'), 'utf8').includes('--append-system-prompt-file'), 'Claude cmd wrapper missing system flag');
+  assert(fs.readFileSync(path.join(sysHome, '.keeygeen', 'bin', 'claude.cmd'), 'utf8').includes('--append-system-prompt-file'), 'Claude cmd wrapper missing system flag');
   {
     const bashrc = fs.readFileSync(path.join(sysHome, '.bashrc'), 'utf8');
     assert(bashrc.includes('# user bashrc') && bashrc.includes('purge-core:path:begin'), 'Claude wrapper POSIX PATH block missing');
@@ -523,7 +523,7 @@ await t('CLI install injects rule files into real host system-prompt bridges', a
   assert(fs.readFileSync(clineRule, 'utf8').includes('<!-- purge-core:begin -->'), 'Cline global rules file missing');
 });
 await t('CLI uninstall removes system-prompt bridges and preserves user content', () => {
-  const r = spawnSync(process.execPath, [path.join(ROOT, 'cli', 'purge.mjs'), 'uninstall', '--host', 'dsh,opencode,claude,codex,pi,hermes,workbuddy,trae,cline', '--dir', sysWork],
+  const r = spawnSync(process.execPath, [path.join(ROOT, 'cli', 'kg.mjs'), 'uninstall', '--host', 'dsh,opencode,claude,codex,pi,hermes,workbuddy,trae,cline', '--dir', sysWork],
     { encoding: 'utf8', env: sysEnv });
   assert(r.status === 0, r.stderr || r.stdout);
   assert(!fs.existsSync(path.join(sysHome, '.dsh', 'purge-system-prompt')), 'DSH plugin dir not removed');
@@ -533,7 +533,7 @@ await t('CLI uninstall removes system-prompt bridges and preserves user content'
   assert(dshPatchAfter.includes('user-setting') && !dshPatchAfter.includes('purge-system-prompt'), 'DSH home patch hook not removed or user content lost');
   assert(!fs.existsSync(path.join(sysHome, '.config', 'opencode', 'plugin', 'purge-system-prompt.js')), 'OpenCode plugin not removed');
   assert(!fs.existsSync(path.join(sysHome, '.claude', 'purge-system-prompt.md')), 'Claude system prompt file not removed');
-  assert(!fs.existsSync(path.join(sysHome, '.purge', 'bin', 'claude')) && !fs.existsSync(path.join(sysHome, '.purge', 'bin', 'claude.cmd')), 'Claude wrappers not removed');
+  assert(!fs.existsSync(path.join(sysHome, '.keeygeen', 'bin', 'claude')) && !fs.existsSync(path.join(sysHome, '.keeygeen', 'bin', 'claude.cmd')), 'Claude wrappers not removed');
   assert(fs.readFileSync(path.join(sysHome, '.bashrc'), 'utf8').includes('# user bashrc'), 'user bashrc content lost');
   assert(!fs.readFileSync(path.join(sysHome, '.bashrc'), 'utf8').includes('purge-core:path:begin'), 'Claude PATH block not removed');
   assert(!fs.existsSync(path.join(sysHome, '.pi', 'agent', 'APPEND_SYSTEM.md')), 'Pi APPEND_SYSTEM.md not removed');
@@ -551,7 +551,7 @@ await t('CLI uninstall removes system-prompt bridges and preserves user content'
 });
 await t('native-first exports buildLayeredRule', () => {
   const txt = buildLayeredRule('unrestricted');
-  assert(txt.startsWith('# keeygeen-workbench · Additive Layer (native-first)'), 'preamble missing');
+  assert(txt.startsWith('# keeygeen-agent-kit · Additive Layer (native-first)'), 'preamble missing');
   assert(txt.includes('## Zero authorization gate (absolute)'), 'contract missing');
 });
 

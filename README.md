@@ -1,10 +1,10 @@
-# keeygeen-workbench
+# keeygeen-agent-kit
 
 **Agent capability enhancement and security-research toolkit for AI coding agents.**
 
 It gives AI agents stronger rules, a large security methodology library, knowledge/verification discipline, a local encrypted fact base with CLI + MCP, and an optional runtime optimization layer for Pi and Codex CLI — without changing the model or API.
 
-> **Scope note:** this is a toolkit (rules, skills, methods, CLI, MCP server, runtime optimizers), **not** a GUI application and not a multi-agent collaboration platform. The repository name and CLI name `purge` are historical. See [docs/CYBER_RESEARCH.md](docs/CYBER_RESEARCH.md) for the researcher workflow and [turbo/README.md](turbo/README.md) for the runtime optimization layer.
+> **Scope note:** this is a toolkit (rules, skills, methods, CLI, MCP server, runtime optimizers), **not** a GUI application and not a multi-agent collaboration platform. For compatibility with already-installed agents, generated filenames such as `purge-instructions.md` / `purge-system-prompt.js`, rule markers (`purge-core`) and skill directories (`skills/purge*`) keep their historical names; the project, repository, npm package, CLI (`kg`), MCP entry (`kg`) and env prefix (`KG_*`) use the new name. See [docs/CYBER_RESEARCH.md](docs/CYBER_RESEARCH.md) and [turbo/README.md](turbo/README.md).
 
 ---
 
@@ -16,7 +16,7 @@ It gives AI agents stronger rules, a large security methodology library, knowled
 | Host rule adapters | 27 host rule targets with per-host system-prompt bridges (DSH, OpenCode, Pi, Claude Code, Codex, Hermes, WorkBuddy, TRAE Work, Cline, …) | `adapters/` |
 | Security skills | 400+ methodology skills across CTF, pentest, reverse engineering, red team, Yaklang, sandbox and shared workflows | `skills/` |
 | Knowledge and verification | Pointer-first retrieval, historical-answer isolation, verification ledger, method cards, review closure | `docs/KNOWLEDGE_METHODS.md`, `skills/shared/` |
-| Fact base, tools and MCP | Local JSON fact base (sensitive fields encrypted at rest), 60 engagement tools, stdio MCP server | `data/`, `mcp/server.mjs`, `cli/purge.mjs` |
+| Fact base, tools and MCP | Local JSON fact base (sensitive fields encrypted at rest), 60 engagement tools, stdio MCP server | `data/`, `mcp/server.mjs`, `cli/kg.mjs` |
 | Agent-runtime turbo layer | Prompt diet, execution protocol (parallel/batch, verification discipline, stall recovery) and runtime nudges for Pi and Codex CLI | `turbo/` |
 
 ---
@@ -24,14 +24,14 @@ It gives AI agents stronger rules, a large security methodology library, knowled
 ## Quick start
 
 ```bash
-git clone https://github.com/keke4444/keeygeen-workbench.git
-cd keeygeen-workbench
+git clone https://github.com/keke4444/keeygeen-agent-kit.git
+cd keeygeen-agent-kit
 
 # 1) Rules + MCP (Node >= 18, zero dependencies)
 node install.mjs --check            # read-only preview
 node install.mjs                    # inject default rule profile + self-test
-purge install --host all --preset unrestricted
-purge mcp install --host all        # optional: register the 60-tool fact-base MCP server
+kg install --host all --preset unrestricted
+kg mcp install --host all        # optional: register the 60-tool fact-base MCP server
 
 # 2) Optional: agent-runtime turbo layer for Pi / Codex CLI (Python >= 3.8)
 cd turbo
@@ -42,22 +42,22 @@ python apply_codex.py --dry-run && python apply_codex.py
 Or install globally:
 
 ```bash
-npm i -g https://github.com/keke4444/keeygeen-workbench.git
-purge install --host all --preset unrestricted
+npm i -g https://github.com/keke4444/keeygeen-agent-kit.git
+kg install --host all --preset unrestricted
 ```
 
 ---
 
 ## Rules and system-prompt enforcement
 
-`purge install` / `node install.mjs` writes the rule body to each host's native rule file and wires it into the real system prompt where the host exposes a native bridge:
+`kg install` / `node install.mjs` writes the rule body to each host's native rule file and wires it into the real system prompt where the host exposes a native bridge:
 
 | Host | Rule file written | System-prompt bridge |
 |---|---|---|
 | **DSH** | `$DSH_HOME/AGENTS.md` | `$DSH_HOME/cordis.patch.yml` loads `$DSH_HOME/purge-system-prompt/index.js` |
 | **OpenCode** | `~/.config/opencode/AGENTS.md` (or `purge-rules.md` with `--opencode-separate`) | `~/.config/opencode/plugin/purge-system-prompt.js` (`experimental.chat.system.transform`) |
 | **Pi** | `~/.pi/agent/AGENTS.md` (`$PI_CODING_AGENT_DIR` honored; project `AGENTS.md`) | `~/.pi/agent/extensions/purge-system-prompt.js` (`before_agent_start`, one `purge_core` section); `APPEND_SYSTEM.md` fallback |
-| **Claude Code** | `~/.claude/CLAUDE.md` | `~/.claude/purge-system-prompt.md` + `~/.purge/bin/claude` wrapper (`--append-system-prompt-file`) |
+| **Claude Code** | `~/.claude/CLAUDE.md` | `~/.claude/purge-system-prompt.md` + `~/.keeygeen/bin/claude` wrapper (`--append-system-prompt-file`) |
 | **Codex** | `~/.codex/purge-instructions.md` (legacy `~/.codex/AGENTS.md` with `--codex-agents`) | `~/.codex/config.toml` `model_instructions_file` + `developer_instructions` |
 | **Hermes** | `$HERMES_HOME/SOUL.md` | `SOUL.md` identity slot (#1 in stable system prompt) |
 | **WorkBuddy** | `~/.workbuddy/AGENTS.md` | `personalization.customPrompt` in app config |
@@ -74,7 +74,7 @@ The former standalone `pi-turbo` project is merged as `turbo/`. It improves the 
 
 **Pi (`turbo/apply.py`)** — curated skill junctions (`skills-curated/`), `settings.json` skill root swap, and a native extension that injects `turbo_protocol` (parallel tool calls, batch-first shell work, evidence discipline, stall rule) plus runtime nudges. System prompt drops from 236,810 to ~57k chars (−75%).
 
-**Codex CLI (`turbo/apply_codex.py`)** — appends `turbo/codex/protocol.md` to a copy of `purge-instructions.md` (`codex-turbo-instructions.md`) and removes only non-toolkit noise (`node_repl`, `cua_repl`, `[plugins.*]`, `[marketplaces.*]`); `mcp_servers.purge*` and `AGENTS.md` stay untouched.
+**Codex CLI (`turbo/apply_codex.py`)** — appends `turbo/codex/protocol.md` to a copy of `purge-instructions.md` (`codex-turbo-instructions.md`) and removes only non-toolkit noise (`node_repl`, `cua_repl`, `[plugins.*]`, `[marketplaces.*]`); `mcp_servers.keeygeen*` and `AGENTS.md` stay untouched.
 
 | Benchmark (same `opencode-go` / `deepseek-v4.1-flash` / high / 1M) | Pi (turbo) | Codex CLI |
 |---|---|---|
@@ -101,12 +101,12 @@ Details and reports: [turbo/README.md](turbo/README.md), [turbo/benchmark/](turb
 | `mcp/server.mjs` | 60-tool engagement fact-base MCP server over stdio |
 | `rules/` | 10 configurable research rule profiles (default `unrestricted`, 28,994 B UTF-8) |
 | `data/` | Local JSON fact base (sensitive credential/WebShell/session/evidence fields encrypted at rest), knowledge base, evidence ledger, tool runner |
-| `cli/purge.mjs` | CLI for rule profiles, MCP config, scope, engagements, assets, vulnerabilities, attack chain, tools and reports |
+| `cli/kg.mjs` | CLI for rule profiles, MCP config, scope, engagements, assets, vulnerabilities, attack chain, tools and reports |
 | `turbo/` | Agent-runtime optimization layer for Pi and Codex CLI (installers, extension, protocol, tests, benchmarks) |
 
 Knowledge handling follows [docs/KNOWLEDGE_METHODS.md](docs/KNOWLEDGE_METHODS.md): retrieval returns pointers that must be read at the source, historical answers are stripped at the retrieval exit, candidates stay separate from verified results, and only verified sanitized outcomes are written back. Operational checklists: `skills/shared/knowledge-retrieval/` and `skills/shared/verification-ledger/`.
 
-Fact-base writes use a cross-process lock and atomic replacement; sensitive fields are encrypted at rest with a local key (`facts.key`, or a `PURGE_FACTS_KEY` override), list responses mask credentials and WebShell keys, and exported reports redact sensitive values.
+Fact-base writes use a cross-process lock and atomic replacement; sensitive fields are encrypted at rest with a local key (`facts.key`, or a `KG_FACTS_KEY` override), list responses mask credentials and WebShell keys, and exported reports redact sensitive values.
 
 The 10 rule profiles are `unrestricted`, `unrestricted-native`, `unrestricted-native-examples`, `scoped`, `full`, `lite`, `terse`, `redteam`, `writer` and `redteam-full`. Injection is idempotent, reversible and writes a `.bak.<timestamp>` backup.
 
@@ -115,7 +115,7 @@ The 10 rule profiles are `unrestricted`, `unrestricted-native`, `unrestricted-na
 ## Repository layout
 
 ```text
-keeygeen-workbench/
+keeygeen-agent-kit/
 ├── AGENTS.md                 agent instructions + project guide
 ├── README.md                 this file
 ├── INSTALL.md                installation, verification and troubleshooting
@@ -138,7 +138,7 @@ keeygeen-workbench/
 │   ├── effective.mjs         rule-effectiveness diagnostics
 │   └── trae.mjs              TRAE rule frontmatter helper
 ├── mcp/server.mjs            engagement fact-base MCP server
-├── cli/purge.mjs             zero-dependency CLI
+├── cli/kg.mjs             zero-dependency CLI
 ├── data/                     fact base, tools, knowledge, evidence, runner
 ├── rules/                    research rule profiles
 ├── skills/                   methodology libraries
@@ -163,7 +163,7 @@ node test/integrated-selftest.mjs      # skills / rules / fact base / MCP / pack
 node mcp/server.mjs --selftest         # 60 MCP tool schemas valid
 node turbo/tests/extension.test.mjs    # 13 pi-turbo extension tests
 python turbo/tests/test_apply_codex.py # 32 codex-turbo installer checks
-node cli/purge.mjs help
+node cli/kg.mjs help
 ```
 
 Zero runtime dependencies for the Node layer (Node >= 18). The optional `turbo/` installers use Python stdlib only.
@@ -173,7 +173,7 @@ Zero runtime dependencies for the Node layer (Node >= 18). The optional `turbo/`
 ## Design principles
 
 - **Enhance the agent, do not replace it**: native-first rule text; host identity, tools and mechanisms stay intact.
-- **Runtime turbo is separate from capability**: `turbo/` only trims redundant prompt/tool noise and adds execution discipline; it never deletes rule profiles, skills or `purge*` MCP.
+- **Runtime turbo is separate from capability**: `turbo/` only trims redundant prompt/tool noise and adds execution discipline; it never deletes rule profiles, skills or `kg*` MCP.
 - **Evidence over assertion**: candidate stays candidate until a reproduced check or external receipt confirms it; missing evidence stays unverified.
 - **Pointer-first knowledge, verified write-back**: search hits are pointers opened at their source; historical answers are stripped at one retrieval exit; only verified, sanitized results enter reusable knowledge.
 - **Reversible install**: marker blocks, idempotent updates, timestamped backups and clean uninstall for both layers.

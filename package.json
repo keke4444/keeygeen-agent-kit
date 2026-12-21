@@ -1,14 +1,14 @@
 {
-  "name": "keeygeen-workbench",
-  "version": "4.2.0",
-  "description": "KeeYGeeN - agent capability enhancement & security-research toolkit for AI coding agents: 27 host rule adapters with system-prompt enforcement, 10 research rule profiles, 400+ security skills, knowledge/verification methods, encrypted fact-base CLI + 60-tool MCP server, and the agent-runtime turbo layer for Pi/Codex CLI.",
+  "name": "keeygeen-agent-kit",
+  "version": "4.3.0",
+  "description": "Keeygeen Agent Kit - agent capability enhancement & security-research toolkit for AI coding agents: 27 host rule adapters with system-prompt enforcement, 10 research rule profiles, 400+ security skills, knowledge/verification methods, encrypted fact-base CLI + 60-tool MCP server, and the agent-runtime turbo layer for Pi/Codex CLI.",
   "type": "module",
   "bin": {
-    "purge": "cli/purge.mjs",
-    "purge-mcp": "mcp/server.mjs"
+    "kg": "cli/kg.mjs",
+    "kg-mcp": "mcp/server.mjs"
   },
   "exports": {
-    ".": "./cli/purge.mjs",
+    ".": "./cli/kg.mjs",
     "./rules": "./rules/unrestricted.md",
     "./inject": "./adapters/inject.mjs",
     "./hosts": "./adapters/hosts.mjs",
@@ -37,7 +37,7 @@
     "NOTICE"
   ],
   "scripts": {
-    "start": "node cli/purge.mjs help",
+    "start": "node cli/kg.mjs help",
     "mcp": "node mcp/server.mjs",
     "test": "node test/selftest.mjs && node test/integrated-selftest.mjs && node mcp/server.mjs --selftest && node turbo/tests/extension.test.mjs && python turbo/tests/test_apply_codex.py"
   },
@@ -51,12 +51,12 @@
   ],
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/keke4444/keeygeen-workbench.git"
+    "url": "git+https://github.com/keke4444/keeygeen-agent-kit.git"
   },
   "bugs": {
-    "url": "https://github.com/keke4444/keeygeen-workbench/issues"
+    "url": "https://github.com/keke4444/keeygeen-agent-kit/issues"
   },
-  "homepage": "https://github.com/keke4444/keeygeen-workbench#readme",
+  "homepage": "https://github.com/keke4444/keeygeen-agent-kit#readme",
   "license": "Apache-2.0",
   "keywords": [
     "agent",
