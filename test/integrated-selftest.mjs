@@ -368,45 +368,42 @@ for (const [k, v] of Object.entries(saved)) {
 }
 
 console.log('\n=== 6. Package and docs ===');
-await t('package.json ships the v4 agent-enhancement + research workbench with the turbo layer', () => {
+await t('package.json ships the v4 agent-enhancement + security-research toolkit with the turbo layer', () => {
   const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
-  eq(pkg.version, '4.1.0', 'version');
+  eq(pkg.version, '4.2.0', 'version');
   eq(pkg.bin.purge, 'cli/purge.mjs', 'purge bin');
   eq(pkg.bin['purge-mcp'], 'mcp/server.mjs', 'mcp bin');
   assert(!('purge-orchestration-mcp' in pkg.bin), 'orchestration mcp bin must be removed');
   assert(/security-research/i.test(pkg.description), 'description should target security researchers');
   assert(/agent-runtime turbo layer/i.test(pkg.description), 'description should mention the agent-runtime turbo layer');
-  assert(/browser workbench UI/i.test(pkg.description), 'description should mention the local browser workbench UI');
   assert(/adapters/i.test(pkg.description), 'description should mention adapter layer');
   assert(/system-prompt/i.test(pkg.description), 'description should mention system-prompt enforcement');
   assert(!/orchestrat|multi-agent|task board/i.test(pkg.description), 'orchestration wording must be gone from description');
   assert(pkg.keywords.includes('security-research') && pkg.keywords.includes('penetration-testing'), 'research keywords missing');
-  for (const d of ['cli', 'adapters', 'mcp', 'data', 'skills', 'rules', 'ui', 'turbo', 'test']) assert(pkg.files.includes(d), `files missing ${d}`);
-  eq(pkg.bin['purge-ui'], 'ui/server.mjs', 'ui bin');
+  for (const d of ['cli', 'adapters', 'mcp', 'data', 'skills', 'rules', 'docs', 'turbo', 'test']) assert(pkg.files.includes(d), `files missing ${d}`);
   assert(!pkg.files.includes('orchestration'), 'orchestration must not be shipped');
   assert(!pkg.files.includes('framework'), 'framework directory should no longer be shipped');
-  for (const f of ['NOTICE', 'CYBER_RESEARCH.md', 'KNOWLEDGE_METHODS.md', 'NATIVE_FIRST.md', 'INSTALL.md', 'INDEX.md', 'AGENTS.md']) assert(pkg.files.includes(f), `files missing ${f}`);
+  for (const f of ['NOTICE', 'INSTALL.md', 'INDEX.md', 'AGENTS.md']) assert(pkg.files.includes(f), `files missing ${f}`);
+  for (const f of ['CYBER_RESEARCH.md', 'KNOWLEDGE_METHODS.md', 'NATIVE_FIRST.md', 'PROMPT.md']) assert(!pkg.files.includes(f), `moved doc should not be listed at root: ${f}`);
   assert(!pkg.files.includes('ORCHESTRATION.md'), 'ORCHESTRATION.md must not be shipped');
   assert(pkg.exports['./mcp'].includes('mcp/server.mjs'), 'mcp export missing');
   assert(!pkg.exports['./orchestration'], 'orchestration export must be removed');
   assert(pkg.exports['./turbo'].includes('turbo/extension/pi-turbo/index.js'), 'turbo export missing');
-  assert(pkg.exports['./ui'].includes('ui/server.mjs'), 'ui export missing');
-  assert(pkg.scripts.test.includes('ui-selftest.mjs'), 'test script missing ui selftest');
   assert(pkg.scripts.test.includes('integrated-selftest.mjs') && pkg.scripts.test.includes('extension.test.mjs') && pkg.scripts.test.includes('test_apply_codex.py'), 'test script missing checks');
   const readme = fs.readFileSync(path.join(ROOT, 'README.md'), 'utf8');
   assert(/security-research/i.test(readme) && /turbo/i.test(readme), 'README positioning missing');
   assert(/agent-runtime turbo layer/i.test(readme), 'README should describe the merged turbo layer');
-  assert(/purge ui/i.test(readme), 'README should document the local workbench UI');
   assert(!/multi-agent orchestration/i.test(readme), 'README must not advertise multi-agent orchestration');
   assert(/(?:^|[^a-z])orchestration(?:[^a-z]|$)/i.test(readme) === false, 'README must not contain orchestration wording');
-  assert(/CYBER_RESEARCH\.md/.test(readme) && /KNOWLEDGE_METHODS\.md/.test(readme), 'README should link core docs');
-  for (const f of ['CYBER_RESEARCH.md', 'KNOWLEDGE_METHODS.md', 'NATIVE_FIRST.md', 'INSTALL.md', 'INDEX.md', 'mcp/server.mjs', 'ui/server.mjs', 'ui/index.html', 'test/ui-selftest.mjs', 'turbo/README.md', 'turbo/apply_codex.py', 'turbo/extension/pi-turbo/index.js', 'skills/ctf', 'skills/pentest', 'skills/dsh-redteam', 'skills/reverse', 'skills/ctf-sandbox', 'skills/shared/knowledge-retrieval/SKILL.md', 'skills/shared/verification-ledger/SKILL.md']) {
+  assert(/docs\/CYBER_RESEARCH\.md/.test(readme) && /docs\/KNOWLEDGE_METHODS\.md/.test(readme), 'README should link core docs under docs/');
+  for (const f of ['docs/CYBER_RESEARCH.md', 'docs/KNOWLEDGE_METHODS.md', 'docs/NATIVE_FIRST.md', 'docs/PROMPT.md', 'INSTALL.md', 'INDEX.md', 'mcp/server.mjs', 'turbo/README.md', 'turbo/apply_codex.py', 'turbo/extension/pi-turbo/index.js', 'skills/ctf', 'skills/pentest', 'skills/dsh-redteam', 'skills/reverse', 'skills/ctf-sandbox', 'skills/shared/knowledge-retrieval/SKILL.md', 'skills/shared/verification-ledger/SKILL.md']) {
     assert(fs.existsSync(path.join(ROOT, f)), `${f} missing`);
   }
   for (const gone of ['orchestration', 'ORCHESTRATION.md', 'adapters/dsh', 'test/orchestration-selftest.mjs']) {
     assert(!fs.existsSync(path.join(ROOT, gone)), `${gone} must be removed`);
   }
   assert(!fs.existsSync(path.join(ROOT, 'framework')), 'framework directory must be gone');
+  for (const gone of ['ui', 'test/ui-selftest.mjs']) assert(!fs.existsSync(path.join(ROOT, gone)), `${gone} must be removed`);
 });
 await t('All skill markdown files are non-empty UTF-8 text', () => {
   const skills = walk(path.join(ROOT, 'skills')).filter((f) => /\.(md|yak)$/i.test(f));

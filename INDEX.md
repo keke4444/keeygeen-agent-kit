@@ -1,6 +1,6 @@
 # keeygeen-workbench index
 
-> Package map for v4.0.0 — agent capability enhancement and security-research workbench for AI coding agents, with the merged agent-runtime turbo layer (`turbo/`). Command cheat sheet: `node cli/purge.mjs help`
+> Package map for v4.2.0 — agent capability enhancement and security-research toolkit for AI coding agents, including the merged agent-runtime turbo layer (`turbo/`). Command cheat sheet: `node cli/purge.mjs help`
 
 ## Top-level layout
 
@@ -8,15 +8,14 @@
 |---|---|
 | `README.md` | Project definition, capability map, turbo layer summary, quick start and repository layout |
 | `AGENTS.md` | Agent instructions, research discipline and project guide |
-| `CYBER_RESEARCH.md` | Security-researcher handbook: capability model, engagement loop, roles and habits |
-| `KNOWLEDGE_METHODS.md` | Knowledge-engineering methods: pointer-first retrieval, answer isolation, verification states, verified-only write-back, method cards, review closure, internet intake |
-| `NATIVE_FIRST.md` | Native-first precedence design for host agents |
 | `INSTALL.md` | Installation, verification, turbo-layer setup and troubleshooting |
-| `PROMPT.md` | Rule profile source notes |
 | `NOTICE` | Attribution and license notes |
+| `docs/CYBER_RESEARCH.md` | Security-researcher handbook: capability model, engagement loop, roles and habits |
+| `docs/KNOWLEDGE_METHODS.md` | Knowledge-engineering methods: pointer-first retrieval, answer isolation, verification states, verified-only write-back, method cards, review closure, internet intake |
+| `docs/NATIVE_FIRST.md` | Native-first precedence design for host agents |
+| `docs/PROMPT.md` | Rule profile source notes (mirrors `rules/overlay.scoped.md`) |
 | `adapters/` | Rule-file adapters and host-specific system-prompt bridges |
 | `mcp/server.mjs` | 60-tool engagement fact-base MCP server over stdio |
-| `ui/` | Local browser workbench: `ui/server.mjs` (zero-dependency HTTP server + read-only `/api/*` endpoints) and `ui/index.html` (dashboard: overview, assets, vulnerabilities, chain, skills, tools, rules, turbo, report); started with `purge ui` |
 | `skills/` | Methodology libraries: hack-skills, redteam, yak-skills, ctf, pentest, dsh-redteam, reverse, ctf-sandbox, shared, purge*, roles |
 | `rules/` | 10 rule files feeding 10 research profiles |
 | `data/` | Local JSON fact base, knowledge base, evidence ledger, 60 shared tool definitions and runner |
@@ -30,13 +29,13 @@
 | File | Role |
 |---|---|
 | `turbo/apply.py` | Pi installer/uninstaller: curated skill links (`skills-curated/`), `settings.json` skill root swap, installs the pi-turbo extension and config |
-| `turbo/apply_codex.py` | Codex CLI installer/uninstaller: protocol injection via `codex-turbo-instructions.md`, trims non-workbench MCP/plugin noise, preserves workbench MCP |
+| `turbo/apply_codex.py` | Codex CLI installer/uninstaller: protocol injection via `codex-turbo-instructions.md`, trims non-toolkit MCP/plugin noise, preserves `purge*` MCP |
 | `turbo/extension/pi-turbo/index.js` | Pi extension: `before_agent_start` protocol section (`turbo_protocol`) + `tool_result` runtime nudges + optional strict duplicate block |
 | `turbo/codex/protocol.md` | codex-turbo execution protocol text |
 | `turbo/tests/extension.test.mjs` | 13 Node tests for the Pi extension |
-| `turbo/tests/test_apply_codex.py` | 31 Python checks for the Codex installer |
+| `turbo/tests/test_apply_codex.py` | 32 Python checks for the Codex installer |
 | `turbo/benchmark/` | Prompt measurement, Pi/Codex session analyzers, competition and CTF PK reports |
-| `turbo/docs/` | Architecture (capability layer vs runtime layer), Hermes/workbench extraction notes, Codex optimization notes |
+| `turbo/docs/` | Architecture (capability layer vs runtime layer), extraction notes, Codex optimization notes |
 
 ### Adapter files
 
@@ -75,7 +74,6 @@
 | `data/knowledge.mjs`, `data/evidence.mjs` | Knowledge base and evidence ledger |
 | `test/selftest.mjs` | Rule, injector, system-prompt bridge and adapter checks |
 | `test/integrated-selftest.mjs` | CLI, MCP, fact-base and package checks |
-| `test/ui-selftest.mjs` | Local workbench UI HTTP/API checks |
 
 ## Design decisions
 
@@ -122,7 +120,7 @@ Candidate answers remain candidates until a reproduced check or accepted receipt
 
 ### 7. Knowledge retrieval, verification and write-back
 
-`KNOWLEDGE_METHODS.md` records the transferable methods extracted from a sanitized study of the KeeYGeeN agent and its shared RAG module: local pointer index with excerpts, layered retrieval (skill index + verified experience + workspace + method cards), historical-answer stripping at the retrieval exit, candidate validation, explicit `no_candidate` / `has_candidate` / `verified` states, verified-only and sanitized write-back, relevance-gated method cards, review closure and reviewed internet intake. The operational skills are `skills/shared/knowledge-retrieval/` and `skills/shared/verification-ledger/`.
+`docs/KNOWLEDGE_METHODS.md` records the transferable methods extracted from a sanitized study of the KeeYGeeN agent and its shared RAG module: local pointer index with excerpts, layered retrieval (skill index + verified experience + workspace + method cards), historical-answer stripping at the retrieval exit, candidate validation, explicit `no_candidate` / `has_candidate` / `verified` states, verified-only and sanitized write-back, relevance-gated method cards, review closure and reviewed internet intake. The operational skills are `skills/shared/knowledge-retrieval/` and `skills/shared/verification-ledger/`.
 
 Third-party license boundary: `skills/reverse/` is MIT (upstream `zhaoxuya520/reverse-skill`; `pentest-tools/src-hunter` is MIT by MyuriKanao); `skills/ctf-sandbox/` is GPL-3.0 and keeps its own `LICENSE` file, separate from the Apache-2.0 repository license. The merged `turbo/` layer is MIT (`turbo/LICENSE`).
 
@@ -138,9 +136,8 @@ Third-party license boundary: `skills/reverse/` is MIT (upstream `zhaoxuya520/re
 | Change curated Pi skill list | `CORE_SKILLS` in `turbo/apply.py` |
 | Add or change a tool | `data/tools.mjs` (shared by CLI and MCP) |
 | Add an MCP target | `MCP_TARGETS` in `adapters/mcp-config.mjs` |
-| Change the workbench UI | `ui/index.html`, `ui/server.mjs` |
-| Update the researcher handbook | `CYBER_RESEARCH.md` |
-| Update knowledge/verification methods | `KNOWLEDGE_METHODS.md`, `skills/shared/` |
+| Update the researcher handbook | `docs/CYBER_RESEARCH.md` |
+| Update knowledge/verification methods | `docs/KNOWLEDGE_METHODS.md`, `skills/shared/` |
 | Add reverse-engineering or competition-track skills | `skills/reverse/`, `skills/ctf-sandbox/` (keep the GPL-3.0 `LICENSE` with the latter) |
 
 ## Verification
@@ -148,7 +145,6 @@ Third-party license boundary: `skills/reverse/` is MIT (upstream `zhaoxuya520/re
 ```bash
 node test/selftest.mjs                 # rule/injector/system-prompt/bridge checks
 node test/integrated-selftest.mjs      # CLI/MCP/fact-base/package checks
-node test/ui-selftest.mjs              # local workbench UI checks
 node mcp/server.mjs --selftest         # 60 schemas valid
 node turbo/tests/extension.test.mjs    # 13 pi-turbo extension tests
 python turbo/tests/test_apply_codex.py # 32 codex-turbo installer checks

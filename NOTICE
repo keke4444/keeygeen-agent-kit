@@ -18,7 +18,7 @@ global/workspace rules directories.
 v3.2.1 hardened Claude wrapper PATH setup across bash/zsh/profile/fish and Windows PowerShell
 profiles, added `alwaysApply: true` frontmatter for TRAE rules, and updated adapter/effectiveness
 paths for Cline, WorkBuddy and TRAE.
-v3.3.0 added `KNOWLEDGE_METHODS.md` (sanitized knowledge retrieval, answer isolation,
+v3.3.0 added `docs/KNOWLEDGE_METHODS.md` (sanitized knowledge retrieval, answer isolation,
 verification and write-back methods) with two shared skills (`knowledge-retrieval`,
 `verification-ledger`), and integrated the portable `reverse-skill` collection:
 `skills/reverse/` (MIT, with router, ops contracts, field journal, references and helper
@@ -42,12 +42,6 @@ Codex CLI: curated skill index (system prompt 236,810 -> 57,683 chars), executio
 parent/child task-board runtime, portable executor adapters, DSH host assets, MCP server for that
 runtime, related docs and tests were removed. Rule profiles, 27 host rule adapters, system-prompt
 bridges, skills, knowledge methods, the fact base, the 60-tool MCP server and CLI remain.
-
-v4.1.0 adds a real local browser workbench (`ui/server.mjs` + `ui/index.html`,
-zero dependencies, binds 127.0.0.1): dashboard over engagements, assets,
-vulnerabilities, attack chain, 400+ skills browser, 60-tool catalog, rule
-profiles, redacted report export and Pi/Codex runtime-turbo status, started
-with `purge ui`. The CLI gains `purge ui [--port N] [--no-open]`.
 
 Upstream project: https://github.com/ZiDuNet/dsh-purge
 Original author: HunYiSage
@@ -111,7 +105,7 @@ Upstream license: Apache License 2.0
                             skills/ctf-sandbox/LICENSE and not relicensed under Apache-2.0.
                             Upstream agents/openai.yaml packaging metadata is omitted.
 
-  KNOWLEDGE_METHODS.md      sanitized method summary derived from studying the KeeYGeeN
+  docs/KNOWLEDGE_METHODS.md      sanitized method summary derived from studying the KeeYGeeN
   skills/shared/            agent and shared RAG module; no challenge data, flags, index
                             databases, credentials or model weights are included.
                             knowledge-retrieval/ and verification-ledger/ are original
@@ -120,7 +114,7 @@ Upstream license: Apache License 2.0
 ## New in this package
 
   adapters/hosts.mjs        27 host adapters (upstream multi-client supported only 2)
-  CYBER_RESEARCH.md         security-researcher handbook: capability model, engagement loop, roles, extension guide
+  docs/CYBER_RESEARCH.md         security-researcher handbook: capability model, engagement loop, roles, extension guide
   adapters/inject.mjs       rule injection engine (idempotent/reversible/auto-backup) + messages builder
   adapters/mcp-config.mjs   MCP config generation for 10 agents
   cli/purge.mjs             zero-dependency CLI

@@ -122,9 +122,6 @@ purge tool asset_query --cidr 10.0.0 --sort priority
 purge mcp install --host claude,codex,opencode
 purge mcp install --host claude --mcp-rules=unrestricted
 node mcp/server.mjs --selftest
-
-# Local browser workbench over the fact base
-purge ui                 # http://127.0.0.1:8787 (read-only, localhost only)
 ```
 
 ---
@@ -311,4 +308,4 @@ Expected: rule/injector and integrated CLI/MCP/fact-base suites pass, 60 MCP too
 | Add a CLI convenience command | `cli/purge.mjs` |
 | Extend regression coverage | `test/selftest.mjs`, `test/integrated-selftest.mjs` |
 
-For attribution and license details, see [NOTICE](NOTICE) and [LICENSE](LICENSE).
+For attribution and license details, see [NOTICE](../NOTICE) and [LICENSE](../LICENSE).

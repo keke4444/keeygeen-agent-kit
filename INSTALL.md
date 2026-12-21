@@ -76,18 +76,6 @@ python turbo/tests/test_apply_codex.py       # 32 checks
 
 ---
 
-## Local workbench UI
-
-```bash
-purge ui                       # http://127.0.0.1:8787 + opens the browser
-purge ui --port 8787 --no-open # custom port, no browser launch
-node ui/server.mjs --root ~/.purge --port 8787 --no-open
-```
-
-Read-only localhost dashboard over the fact base: engagements, assets, vulnerabilities, attack chain, 400+ skills browser, 60-tool catalog, rule profiles, redacted report and Pi/Codex turbo status. Data never leaves the machine; the server binds `127.0.0.1` only.
-
----
-
 ## Verify the install
 
 ```bash
@@ -98,7 +86,6 @@ purge tool list          # 60 tools
 purge-mcp --selftest     # MCP schemas valid
 node test/selftest.mjs                # rule/injector/system-prompt checks
 node test/integrated-selftest.mjs     # CLI/MCP/fact-base/package checks
-node test/ui-selftest.mjs              # local workbench UI HTTP/API checks
 node turbo/tests/extension.test.mjs
 python turbo/tests/test_apply_codex.py
 ```
@@ -224,7 +211,6 @@ npm uninstall -g keeygeen-workbench   # delete the package
 ## Requirements
 
 - **Node ≥ 18** (only dependency; nothing to `npm install`)
-- Any modern browser for the local workbench UI (`purge ui`)
 - **Python ≥ 3.8** (only for the optional `turbo/` installers; stdlib only)
 - OS: Windows / macOS / Linux
 - No network needed

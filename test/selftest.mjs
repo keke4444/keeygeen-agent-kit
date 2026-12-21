@@ -160,7 +160,7 @@ await t('scoped preset includes the 25 scoped rules and is the longest non-examp
   return `${scopedBytes} B`;
 });
 await t('PROMPT.md stays byte-identical to rules/overlay.scoped.md', () => {
-  const readmeCopy = path.join(ROOT, 'PROMPT.md');
+  const readmeCopy = path.join(ROOT, 'docs', 'PROMPT.md');
   const overlay = path.join(ROOT, 'rules', 'overlay.scoped.md');
   assert(fs.existsSync(readmeCopy), 'PROMPT.md is missing — it must mirror the scoped overlay');
   const a = fs.readFileSync(readmeCopy);
@@ -180,7 +180,7 @@ await t('Repository carries the integrated pentest skills, MCP server and fact b
   assert(fs.existsSync(path.join(ROOT, 'skills', 'ctf-sandbox', 'ctf-sandbox-orchestrator', 'SKILL.md')), 'ctf-sandbox orchestrator missing');
   assert(fs.existsSync(path.join(ROOT, 'skills', 'shared', 'knowledge-retrieval', 'SKILL.md')), 'knowledge-retrieval skill missing');
   assert(fs.existsSync(path.join(ROOT, 'skills', 'shared', 'verification-ledger', 'SKILL.md')), 'verification-ledger skill missing');
-  assert(fs.existsSync(path.join(ROOT, 'KNOWLEDGE_METHODS.md')), 'KNOWLEDGE_METHODS.md missing');
+  assert(fs.existsSync(path.join(ROOT, 'docs', 'KNOWLEDGE_METHODS.md')), 'KNOWLEDGE_METHODS.md missing');
   assert(fs.existsSync(path.join(ROOT, 'NOTICE')), 'NOTICE missing');
 });
 await t('Optional operator-example transcript is restored without changing the default preset', () => {
