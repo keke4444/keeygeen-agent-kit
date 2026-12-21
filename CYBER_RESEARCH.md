@@ -97,20 +97,17 @@ The fact base tracks:
 - evidence-ledger records and open questions;
 - generated technical reports.
 
-### Layer D — Multi-agent orchestration
+### Layer D - Agent-runtime turbo layer
 
-For parallel or multi-stage research, use the portable parent/child task board:
+For faster, lower-token, more reliable execution, the merged `turbo/` layer tunes the host agent itself:
 
 ```bash
-purge orchestrate install --host dsh,opencode,zcode,codex,claude,hermes --preset both
-purge team open "Assess the lab application" --preset pentest --adapter dsh
-purge team dispatch <rootId> --file assignments.json
-purge team inbox <rootId>
-purge team review <taskId> --reviewer <rootId> --disposition accept --note "evidence checked"
-purge team finalize <rootId> --file summary.json
+cd turbo
+python apply.py              # Pi: curated skills + execution protocol + runtime nudges
+python apply_codex.py        # Codex CLI: execution protocol + non-workbench noise trim
 ```
 
-A coordinator dispatches bounded task contracts; workers claim tasks, submit results back to the parent inbox, and the parent accepts only reproducible evidence or requests rework. Each host adapter installs its own native child mechanism: DSH gets the DSH-native presets `purge-ctf` and `purge-pentest`, Claude Code gets Task/Agent custom agents, OpenCode gets `mode: subagent` agents, Codex uses `codex exec` workers and Hermes uses `delegate_task` plus `hermes chat` workers. See [ORCHESTRATION.md](ORCHESTRATION.md).
+It keeps the capability layer intact (rule profiles, skills, `purge*` MCP) and adds parallel/batch guidance, verification discipline and stall recovery.
 
 ### Layer E — CLI and MCP
 
@@ -288,21 +285,13 @@ Run before starting an experiment or sharing a build:
 ```bash
 node test/selftest.mjs
 node test/integrated-selftest.mjs
-node test/orchestration-selftest.mjs
 node mcp/server.mjs --selftest
-node orchestration/mcp-server.mjs --selftest
+node turbo/tests/extension.test.mjs
+python turbo/tests/test_apply_codex.py
 purge status
-purge orchestrate status
 ```
 
-Expected:
-
-- rule and injector suite: 39/39;
-- integrated CLI/MCP/fact-base suite: 18/18;
-- orchestration/adapters suite: 36/36;
-- research MCP tool schemas: 60 valid, unique names;
-- orchestration MCP tool schemas: 16 valid, unique names;
-- selected host shows the expected byte count for the chosen profile and orchestration adapter status.
+Expected: rule/injector and integrated CLI/MCP/fact-base suites pass, 60 MCP tool schemas are valid, the pi-turbo extension tests (13) and codex-turbo installer checks (31) pass, and `purge status` shows the expected byte count for the chosen profile.
 
 ---
 

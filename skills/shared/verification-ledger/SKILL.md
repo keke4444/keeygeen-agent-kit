@@ -57,9 +57,7 @@ verification evidence.
 
 ## keeygeen-workbench touchpoints
 
-- Orchestration board: `orchestration/runtime.mjs` review / finalize gate;
-  result states `verified_success`, `verified_negative`, `accepted`,
-  `needs_rework`.
+- Runtime protocol: `turbo/codex/protocol.md` and the Pi `turbo_protocol` section state the same candidate/verified/evidence rules at agent runtime.
 - Fact base: `data/evidence.mjs` evidence ledger and `data/knowledge.mjs`
   `verified` flag / verification note.
 - Knowledge retrieval: pair with `skills/shared/knowledge-retrieval/SKILL.md`.

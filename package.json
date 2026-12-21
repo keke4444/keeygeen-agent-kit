@@ -1,12 +1,11 @@
 {
   "name": "keeygeen-workbench",
-  "version": "3.4.1",
-  "description": "Portable multi-agent orchestration and security-research workbench for security researchers. 27 agent rule adapters with per-host system-prompt enforcement for DSH, Claude Code, Codex, OpenCode, Pi, Hermes, WorkBuddy, TRAE Work and Cline, 10 research rule profiles, 60 engagement tools, methodology docs, reverse-engineering and competition-track skill libraries, knowledge retrieval and verification methods, a parent/child task board, portable external CLI executors, DSH adapter assets, MCP servers and a local fact base. Zero dependencies.",
+  "version": "4.0.0",
+  "description": "Agent capability enhancement and security-research workbench for AI coding agents. Ships the agent-runtime turbo layer (Pi and Codex CLI prompt diet, execution protocol, runtime nudges), 27 host rule adapters with per-host system-prompt enforcement (DSH, Claude Code, Codex, OpenCode, Pi, Hermes, WorkBuddy, TRAE Work, Cline, ...), 10 research rule profiles, 60 engagement tools, methodology docs, reverse-engineering and competition-track skill libraries, knowledge retrieval and verification methods, an MCP fact-base server and a local fact base. Zero dependencies.",
   "type": "module",
   "bin": {
     "purge": "cli/purge.mjs",
-    "purge-mcp": "mcp/server.mjs",
-    "purge-orchestration-mcp": "orchestration/mcp-server.mjs"
+    "purge-mcp": "mcp/server.mjs"
   },
   "exports": {
     ".": "./cli/purge.mjs",
@@ -16,8 +15,7 @@
     "./data": "./data/facts.mjs",
     "./mcp": "./mcp/server.mjs",
     "./mcp/server": "./mcp/server.mjs",
-    "./orchestration": "./orchestration/index.mjs",
-    "./orchestration/mcp": "./orchestration/mcp-server.mjs",
+    "./turbo": "./turbo/extension/pi-turbo/index.js",
     "./package.json": "./package.json"
   },
   "files": [
@@ -27,14 +25,13 @@
     "data",
     "skills",
     "rules",
-    "orchestration",
+    "turbo",
     "test",
     "PROMPT.md",
     "INDEX.md",
     "README.md",
     "CYBER_RESEARCH.md",
     "KNOWLEDGE_METHODS.md",
-    "ORCHESTRATION.md",
     "NATIVE_FIRST.md",
     "LICENSE",
     "install.mjs",
@@ -45,10 +42,7 @@
   "scripts": {
     "start": "node cli/purge.mjs help",
     "mcp": "node mcp/server.mjs",
-    "orchestration-mcp": "node orchestration/mcp-server.mjs",
-    "verify:dsh-compiled": "node adapters/dsh/plugins/dsh-webshell-mgr/payload-src/verify-compiled.mjs",
-    "pack:dsh-compiled": "node adapters/dsh/plugins/dsh-webshell-mgr/payload-src/pack-compiled.mjs",
-    "test": "node test/selftest.mjs && node test/integrated-selftest.mjs && node test/orchestration-selftest.mjs && node mcp/server.mjs --selftest && node orchestration/mcp-server.mjs --selftest && node adapters/dsh/plugins/dsh-webshell-mgr/payload-src/verify-compiled.mjs"
+    "test": "node test/selftest.mjs && node test/integrated-selftest.mjs && node mcp/server.mjs --selftest && node turbo/tests/extension.test.mjs && python turbo/tests/test_apply_codex.py"
   },
   "engines": {
     "node": ">=18"
@@ -69,8 +63,12 @@
   "license": "Apache-2.0",
   "keywords": [
     "agent",
+    "agent-optimization",
     "rules",
     "prompt",
+    "prompt-optimization",
+    "pi-turbo",
+    "codex-turbo",
     "cybersecurity",
     "security-research",
     "penetration-testing",

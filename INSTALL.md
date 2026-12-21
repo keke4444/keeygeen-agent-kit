@@ -14,10 +14,9 @@ node install.mjs
 npm i -g https://github.com/keke4444/keeygeen-workbench.git
 purge install --host all --preset unrestricted
 purge mcp install --host all          # optional: register the 60-tool research MCP server
-purge orchestrate install --host dsh,opencode,codex,claude,hermes,pi --preset both
 ```
 
-The default research profile is `unrestricted` (28,994 B UTF-8), with the delivery lexicon appended. `purge install` (and `node install.mjs`) writes the rule body to each host's native rule file and wires it into the real system prompt for DSH, OpenCode, Pi, Claude Code, Codex, Hermes, WorkBuddy, TRAE Work/Trae and Cline. `purge orchestrate install` additionally installs the v3.4 parent/child task board rule block, host MCP registration, host-native subagent definitions, and the two DSH-native presets (`purge-ctf`, `purge-pentest`) under `$DSH_HOME/.agent-presets`.
+The default research profile is `unrestricted` (28,994 B UTF-8), with the delivery lexicon appended. `purge install` (and `node install.mjs`) writes the rule body to each host's native rule file and wires it into the real system prompt for DSH, OpenCode, Pi, Claude Code, Codex, Hermes, WorkBuddy, TRAE Work/Trae and Cline.
 
 ### System prompt enforcement
 
@@ -34,17 +33,6 @@ The default research profile is `unrestricted` (28,994 B UTF-8), with the delive
 | Cline (VS Code) | `~/.cline/rules/purge.md`; project `.clinerules/purge.md` | Native Cline Rules injected into Cline's system prompt before every interaction |
 
 `purge status` reports the active system-prompt bridge. `purge uninstall` removes hooks, plugins, wrappers and PATH blocks while preserving unrelated user content.
-
-Host-specific install targets:
-
-| Host | Extra files installed |
-|---|---|
-| Claude Code | `~/.claude/agents/purge-ctf.md`, `~/.claude/agents/purge-pentest.md`, `~/.claude.json` MCP entry |
-| OpenCode | `~/.config/opencode/agent/purge-ctf.md`, `~/.config/opencode/agent/purge-pentest.md`, `opencode.json` MCP entry |
-| Codex | `~/.codex/config.toml` MCP entry; external workers run through `codex exec` / `codex exec fork` |
-| Pi | `purge` / `purge-orchestration` in `~/.pi/agent/mcp.json`; `~/.pi/agent/extensions/purge-system-prompt.js`; repository `skills/` mounted in `~/.pi/agent/settings.json` `skills`; external workers run through `pi --mode json` / `--fork` |
-| Hermes | `mcp_servers.purge-orchestration` in `$HERMES_HOME/config.yaml`; external workers run through `hermes chat --query-file - -Q` with the prompt on stdin |
-| DSH | `$DSH_HOME/.agent-presets/purge-{ctf,pentest}/` rendered from `adapters/dsh/presets/`; both mount `purge` and `orchestration` MCP and configure native `subagent` / `subagent_fork` / `workflow` / `ralph` |
 
 ---
 
@@ -63,6 +51,31 @@ Existing content is preserved — the injected block sits between `<!-- purge-co
 
 ---
 
+## Agent-runtime turbo layer (`turbo/`)
+
+After installing the capability layer, optionally apply the agent-runtime optimization for Pi and Codex CLI:
+
+```bash
+cd turbo
+python apply.py --dry-run           # Pi: preview curated skills + pi-turbo extension
+python apply.py                     # Pi: apply
+python apply_codex.py --dry-run     # Codex CLI: preview protocol + noise trim
+python apply_codex.py               # Codex CLI: apply (keeps purge rules and purge* MCP)
+```
+
+- `python apply.py --skills-mode core|none|keep` controls Pi's skill diet; `--uninstall` restores.
+- `python apply_codex.py --keep-mcp` keeps all MCP tables; `--trim-agents` opts into trimming the rule block in `AGENTS.md`; `--uninstall` restores.
+- Both installers write timestamped backups and never modify the model/provider settings.
+
+Verify:
+
+```bash
+node turbo/tests/extension.test.mjs          # 13 tests
+python turbo/tests/test_apply_codex.py       # 32 checks
+```
+
+---
+
 ## Verify the install
 
 ```bash
@@ -71,11 +84,10 @@ purge prompt --preset unrestricted | wc -c
 purge presets            # 10 research profiles
 purge tool list          # 60 tools
 purge-mcp --selftest     # MCP schemas valid
-node test/selftest.mjs             # 39 checks in a temp dir
-node test/integrated-selftest.mjs  # 18 CLI/MCP/fact-base checks
-node test/orchestration-selftest.mjs  # 36 orchestration/executor/host-adapter checks
-purge orchestrate status           # orchestration adapter status
-node orchestration/mcp-server.mjs --selftest  # 16 orchestration tools valid
+node test/selftest.mjs                # rule/injector/system-prompt checks
+node test/integrated-selftest.mjs     # CLI/MCP/fact-base/package checks
+node turbo/tests/extension.test.mjs
+python turbo/tests/test_apply_codex.py
 ```
 
 ---
@@ -153,27 +165,6 @@ purge report --out report.md
 
 Fact data is stored locally in `~/.purge/`; override it with `--root <dir>` or `PURGE_ROOT`. Restart the agent after changing MCP configuration.
 
-### Multi-agent orchestration
-
-```bash
-purge orchestrate adapters
-purge orchestrate doctor
-purge orchestrate install --host dsh,opencode,codex,claude,hermes,pi --preset both
-# optional compatibility host: add zcode
-purge orchestrate status
-purge team open "Research objective" --preset pentest --adapter dsh
-purge team dispatch <rootId> --file assignments.json
-purge team run <taskId> --executor claude --cwd ./lab
-purge team inbox <rootId>
-purge orchestrate uninstall --host dsh,opencode,codex,claude,hermes,pi
-```
-
-`purge orchestrate doctor` probes the local PATH for `claude`, `codex`, `opencode`, `hermes` and `pi`; override binaries with `CLAUDE_BIN`, `CODEX_BIN`, `OPENCODE_BIN`, `HERMES_BIN` and `PI_BIN`.
-
-DSH adapter assets live in `adapters/dsh/` (presets, plugins, runtime reference, shared skills, reference patch/compat MCP). Generic methodology lives in `skills/`, MCP servers live in `mcp/` and `orchestration/`, and no Kali-specific external agents or top-level `framework/` directory are bundled.
-
-The board state is stored at `<PURGE_ROOT>/orchestration/state.json` and is shared by CLI and both MCP servers. See [ORCHESTRATION.md](ORCHESTRATION.md).
-
 ---
 
 ## Troubleshooting
@@ -211,8 +202,8 @@ Rule files take effect in a **new session** — restart the agent. DSH user rule
 ```bash
 node install.mjs --uninstall          # strip the rule block
 purge mcp uninstall --host all        # remove research MCP entries
-purge orchestrate uninstall --host dsh,opencode,codex,claude,hermes,pi  # remove orchestration config
-npm uninstall -g keeygeen-workbench          # delete the package
+cd turbo && python apply.py --uninstall && python apply_codex.py --uninstall
+npm uninstall -g keeygeen-workbench   # delete the package
 ```
 
 ---
@@ -220,5 +211,6 @@ npm uninstall -g keeygeen-workbench          # delete the package
 ## Requirements
 
 - **Node ≥ 18** (only dependency; nothing to `npm install`)
+- **Python ≥ 3.8** (only for the optional `turbo/` installers; stdlib only)
 - OS: Windows / macOS / Linux
 - No network needed

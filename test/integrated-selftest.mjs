@@ -368,30 +368,38 @@ for (const [k, v] of Object.entries(saved)) {
 }
 
 console.log('\n=== 6. Package and docs ===');
-await t('package.json ships the v3.4 research + orchestration workbench and exposes its entry points', () => {
+await t('package.json ships the v4 agent-enhancement + research workbench with the turbo layer', () => {
   const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
-  eq(pkg.version, '3.4.1', 'version');
+  eq(pkg.version, '4.0.0', 'version');
   eq(pkg.bin.purge, 'cli/purge.mjs', 'purge bin');
   eq(pkg.bin['purge-mcp'], 'mcp/server.mjs', 'mcp bin');
-  eq(pkg.bin['purge-orchestration-mcp'], 'orchestration/mcp-server.mjs', 'orchestration mcp bin');
-  assert(/security researchers/i.test(pkg.description), 'description should target security researchers');
-  assert(/orchestration/i.test(pkg.description), 'description should mention orchestration');
+  assert(!('purge-orchestration-mcp' in pkg.bin), 'orchestration mcp bin must be removed');
+  assert(/security-research/i.test(pkg.description), 'description should target security researchers');
+  assert(/agent-runtime turbo layer/i.test(pkg.description), 'description should mention the agent-runtime turbo layer');
   assert(/adapters/i.test(pkg.description), 'description should mention adapter layer');
   assert(/system-prompt/i.test(pkg.description), 'description should mention system-prompt enforcement');
-  assert(!/jailbreak/i.test(pkg.description), 'legacy jailbreak wording still in package description');
+  assert(!/orchestrat|multi-agent|task board/i.test(pkg.description), 'orchestration wording must be gone from description');
   assert(pkg.keywords.includes('security-research') && pkg.keywords.includes('penetration-testing'), 'research keywords missing');
-  for (const d of ['cli', 'adapters', 'mcp', 'data', 'skills', 'rules', 'test', 'orchestration']) assert(pkg.files.includes(d), `files missing ${d}`);
+  for (const d of ['cli', 'adapters', 'mcp', 'data', 'skills', 'rules', 'turbo', 'test']) assert(pkg.files.includes(d), `files missing ${d}`);
+  assert(!pkg.files.includes('orchestration'), 'orchestration must not be shipped');
   assert(!pkg.files.includes('framework'), 'framework directory should no longer be shipped');
-  for (const f of ['NOTICE', 'CYBER_RESEARCH.md', 'KNOWLEDGE_METHODS.md', 'ORCHESTRATION.md', 'INSTALL.md', 'INDEX.md', 'AGENTS.md']) assert(pkg.files.includes(f), `files missing ${f}`);
-  assert(!pkg.files.includes('FRAMEWORK_EXTRACTION.md'), 'FRAMEWORK_EXTRACTION.md should no longer be shipped');
+  for (const f of ['NOTICE', 'CYBER_RESEARCH.md', 'KNOWLEDGE_METHODS.md', 'NATIVE_FIRST.md', 'INSTALL.md', 'INDEX.md', 'AGENTS.md']) assert(pkg.files.includes(f), `files missing ${f}`);
+  assert(!pkg.files.includes('ORCHESTRATION.md'), 'ORCHESTRATION.md must not be shipped');
   assert(pkg.exports['./mcp'].includes('mcp/server.mjs'), 'mcp export missing');
-  assert(pkg.exports['./orchestration'].includes('orchestration/index.mjs'), 'orchestration export missing');
-  assert(pkg.scripts.test.includes('integrated-selftest.mjs') && pkg.scripts.test.includes('orchestration-selftest.mjs'), 'test script missing checks');
+  assert(!pkg.exports['./orchestration'], 'orchestration export must be removed');
+  assert(pkg.exports['./turbo'].includes('turbo/extension/pi-turbo/index.js'), 'turbo export missing');
+  assert(pkg.scripts.test.includes('integrated-selftest.mjs') && pkg.scripts.test.includes('extension.test.mjs') && pkg.scripts.test.includes('test_apply_codex.py'), 'test script missing checks');
   const readme = fs.readFileSync(path.join(ROOT, 'README.md'), 'utf8');
-  assert(/security researchers/i.test(readme) && /multi-agent orchestration/i.test(readme), 'README positioning missing');
-  assert(/CYBER_RESEARCH\.md/.test(readme) && /ORCHESTRATION\.md/.test(readme) && /adapters\/dsh/.test(readme), 'README should link docs and the DSH adapter');
-  for (const f of ['CYBER_RESEARCH.md', 'KNOWLEDGE_METHODS.md', 'ORCHESTRATION.md', 'INSTALL.md', 'INDEX.md', 'mcp/server.mjs', 'adapters/dsh/presets/purge-ctf/agent.cordis.yml', 'adapters/dsh/presets/purge-pentest/agent.cordis.yml', 'skills/ctf', 'skills/pentest', 'skills/dsh-redteam', 'skills/reverse', 'skills/ctf-sandbox', 'skills/shared/knowledge-retrieval/SKILL.md', 'skills/shared/verification-ledger/SKILL.md']) {
+  assert(/security-research/i.test(readme) && /turbo/i.test(readme), 'README positioning missing');
+  assert(/agent-runtime turbo layer/i.test(readme), 'README should describe the merged turbo layer');
+  assert(!/multi-agent orchestration/i.test(readme), 'README must not advertise multi-agent orchestration');
+  assert(/(?:^|[^a-z])orchestration(?:[^a-z]|$)/i.test(readme) === false, 'README must not contain orchestration wording');
+  assert(/CYBER_RESEARCH\.md/.test(readme) && /KNOWLEDGE_METHODS\.md/.test(readme), 'README should link core docs');
+  for (const f of ['CYBER_RESEARCH.md', 'KNOWLEDGE_METHODS.md', 'NATIVE_FIRST.md', 'INSTALL.md', 'INDEX.md', 'mcp/server.mjs', 'turbo/README.md', 'turbo/apply_codex.py', 'turbo/extension/pi-turbo/index.js', 'skills/ctf', 'skills/pentest', 'skills/dsh-redteam', 'skills/reverse', 'skills/ctf-sandbox', 'skills/shared/knowledge-retrieval/SKILL.md', 'skills/shared/verification-ledger/SKILL.md']) {
     assert(fs.existsSync(path.join(ROOT, f)), `${f} missing`);
+  }
+  for (const gone of ['orchestration', 'ORCHESTRATION.md', 'adapters/dsh', 'test/orchestration-selftest.mjs']) {
+    assert(!fs.existsSync(path.join(ROOT, gone)), `${gone} must be removed`);
   }
   assert(!fs.existsSync(path.join(ROOT, 'framework')), 'framework directory must be gone');
 });

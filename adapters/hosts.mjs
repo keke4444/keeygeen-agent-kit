@@ -65,7 +65,7 @@ export const MARKERS = {
  * Adapter definitions.
  * kind:
  *   'rules'  —— plain rule file injection (most agents)
- *   'agents' —— rules + a multi-agent definition directory (Claude Code / Codex style)
+ *   'agents' —— rules + a host agent-definition directory (Claude Code / Codex style)
  */
 /**
  * Path helpers (defined at the top). Each one is resolved at call time so

@@ -6,7 +6,7 @@ description: Routes reverse engineering, exploitation, penetration testing, malw
 
 本目录收录了一系列逆向工程相关的技能模块，每个子目录是一个独立模块，内含 `SKILL.md` 描述其适用场景、工具链和工作流程。
 
-> **keeygeen-workbench integration note**: this library lives at `skills/reverse/` and keeps the upstream MIT skill bodies. The host rules and `AGENTS.md` / `ORCHESTRATION.md` remain authoritative for coordination, task-board and evidence handling; this file only routes domain work. File paths below are relative to this router (`../` means the `skills/reverse/` root).
+> **keeygeen-workbench integration note**: this library lives at `skills/reverse/` and keeps the upstream MIT skill bodies. The host rules, `AGENTS.md` and `KNOWLEDGE_METHODS.md` remain authoritative for evidence handling and research discipline; this file only routes domain work. File paths below are relative to this router (`../` means the `skills/reverse/` root).
 
 ## CRITICAL: 路由执行契约（必须立即执行）
 

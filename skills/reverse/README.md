@@ -52,7 +52,7 @@ tool bootstrap, tool-index refresh), `tool-index.md.template`.
   playbooks at once.
 - `skills/reverse/case-review/` and `ops/evidence-finding-path.md` describe
   the same Evidence -> Finding -> Path discipline as the repository's
-  `data/evidence.mjs`, `orchestration/runtime.mjs` review gate and
+  `data/evidence.mjs`, `data/knowledge.mjs` and
   `KNOWLEDGE_METHODS.md`.
 - `skills/ctf-sandbox/` (GPL-3.0, separate license) is the competition-track
   sidecar referenced by the router's CTF entry. `skills/ctf/` stays the

@@ -23,7 +23,6 @@ import {
   instructionsFile as codexInstructionsFile, configFile as codexConfigFile,
   agentsFile as codexAgentsFile, BEGIN as CODEX_BEGIN, END as CODEX_END,
 } from '../adapters/codex.mjs';
-import { buildInvocation } from '../orchestration/executors.mjs';
 
 let pass = 0, fail = 0;
 const bad = [];
@@ -434,16 +433,6 @@ await t('CLI install injects rule files into real host system-prompt bridges', a
       const psProfile = path.join(sysHome, 'Documents', 'PowerShell', 'Microsoft.PowerShell_profile.ps1');
       assert(fs.existsSync(psProfile) && fs.readFileSync(psProfile, 'utf8').includes('purge-core:path:begin'), 'Claude wrapper PowerShell PATH block missing');
     }
-  }
-  const savedPromptEnv = process.env.PURGE_CLAUDE_SYSTEM_PROMPT_FILE;
-  process.env.PURGE_CLAUDE_SYSTEM_PROMPT_FILE = claudeSysFile;
-  try {
-    const inv = buildInvocation('claude', { id: 'sp', executor: 'claude', prompt: 'x', context: 'fresh', metadata: {}, cwd: sysWork }, { cwd: sysWork, bin: 'claude' });
-    const idx = inv.args.indexOf('--append-system-prompt-file');
-    assert(idx >= 0 && path.normalize(inv.args[idx + 1]) === path.normalize(claudeSysFile), 'Claude headless executor did not inject system prompt file');
-  } finally {
-    if (savedPromptEnv === undefined) delete process.env.PURGE_CLAUDE_SYSTEM_PROMPT_FILE;
-    else process.env.PURGE_CLAUDE_SYSTEM_PROMPT_FILE = savedPromptEnv;
   }
 
   // Codex: true system/developer layer via config.toml; legacy AGENTS.md is cleaned.

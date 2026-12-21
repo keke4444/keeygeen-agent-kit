@@ -65,8 +65,6 @@ export function piExtensionFile({ scope = 'user', dir, agentDir } = {}) {
 }
 
 const PI_EXTENSION_MARKER = 'purge-core Pi system prompt bridge (managed)';
-const PI_ORCH_BEGIN = '<!-- purge-orchestration:begin -->';
-const PI_ORCH_END = '<!-- purge-orchestration:end -->';
 
 function extensionOwnersFile(extensionFile) {
   return `${extensionFile}.owners.json`;
@@ -103,9 +101,6 @@ function detectInstalledOwners({ scope, dir, agentDir, appendFile }) {
   const rulesPresent = readTextSafe(appendFile).includes(MARK_BEGIN)
     || piRuleFiles({ scope, dir, agentDir }).some((file) => readTextSafe(file).includes(MARK_BEGIN));
   if (rulesPresent) owners.push('rules');
-  if (piRuleFiles({ scope, dir, agentDir }).some((file) => readTextSafe(file).includes(PI_ORCH_BEGIN))) {
-    owners.push('orchestration');
-  }
   return owners;
 }
 
@@ -145,17 +140,15 @@ const USER_HOME_KEY = (() => {
 })();
 const PURGE_BEGIN = "<!-- purge-core:begin -->";
 const PURGE_END = "<!-- purge-core:end -->";
-const ORCH_BEGIN = "<!-- purge-orchestration:begin -->";
-const ORCH_END = "<!-- purge-orchestration:end -->";
 const SECTION_NAME = "purge_core";
-const BLOCK_KINDS = [["purge", PURGE_BEGIN, PURGE_END], ["orchestration", ORCH_BEGIN, ORCH_END]];
+const BLOCK_KINDS = [["purge", PURGE_BEGIN, PURGE_END]];
 
 function readText(file) { try { return fs.readFileSync(file, "utf8"); } catch { return ""; } }
 function keyOf(file) {
   const abs = path.resolve(String(file));
   return process.platform === "win32" ? abs.toLowerCase() : abs;
 }
-function hasManagedMarkers(text) { return text.includes(PURGE_BEGIN) || text.includes(ORCH_BEGIN); }
+function hasManagedMarkers(text) { return text.includes(PURGE_BEGIN); }
 function stripManagedBlocks(text) {
   let s = String(text || "");
   for (const [, begin, end] of BLOCK_KINDS) {
@@ -310,7 +303,7 @@ function stripMarked(file, options = {}) {
 export function installPiSystemPrompt(options = {}) {
   const body = String(options.body || '').trim();
   const scope = options.scope === 'project' ? 'project' : 'user';
-  const owner = options.owner === 'orchestration' ? 'orchestration' : 'rules';
+  const owner = 'rules';
   const file = piAppendSystemFile({ scope, dir: options.dir, agentDir: options.agentDir });
   const extensionFile = piExtensionFile({ scope, dir: options.dir, agentDir: options.agentDir });
   const existedExt = fs.existsSync(extensionFile);
@@ -339,7 +332,7 @@ export function installPiSystemPrompt(options = {}) {
 
 export function uninstallPiSystemPrompt(options = {}) {
   const scope = options.scope === 'project' ? 'project' : 'user';
-  const owner = options.owner === 'orchestration' ? 'orchestration' : 'rules';
+  const owner = 'rules';
   const removeAppend = options.removeAppend !== false && owner === 'rules';
   const file = piAppendSystemFile({ scope, dir: options.dir, agentDir: options.agentDir });
   const extensionFile = piExtensionFile({ scope, dir: options.dir, agentDir: options.agentDir });

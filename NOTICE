@@ -8,46 +8,40 @@ with the restored v1.2 penetration toolkit (60 tools, 147 methodology documents,
 v1.5 repositions the public documentation and package metadata as an English-language Cyber Capability
 Enhancement and Penetration Testing Workbench for security researchers; preset IDs, CLI commands,
 MCP endpoints and data formats remain compatible with v1.4.
-v2.0 added the portable parent/child orchestration runtime and extracted sanitized DSH presets,
-plugins, native multi-agent runtime and additional research skills from the author's Kali agent
-container. Credentials, user sessions, challenge data, model weights and caches are excluded.
-Extracted DSH reference assets are from dsh-redteam-model (https://github.com/SeaOf0/dsh-redteam-model,
-MIT License); the license is retained at adapters/dsh/LICENSE.
-v2.1 added executable external-agent adapters and native custom subagent definitions.
-v3.0 reorganizes the project around the orchestration method and host-specific adapters:
-DSH assets move under adapters/dsh/, generic skills live in skills/, MCP servers live in mcp/ and
-orchestration/, and the top-level framework/ directory is gone. Kali-specific external agents
-(KeeYGeeN, PentestGPT, PentestAgent), their bridges, MCP servers and CTF runtime are not bundled.
-The portable executors are Claude Code, Codex, OpenCode, Hermes and (since v3.4.0) Pi. No new third-party code is
-vendored by v3.0.
-v3.1 adds per-host system-prompt enforcement on install: a DSH home-patch plugin using
+v3.1 added per-host system-prompt enforcement on install: a DSH home-patch plugin using
 ctx.systemPrompt.section(), an OpenCode plugin using experimental.chat.system.transform, a Claude
 Code --append-system-prompt-file launcher wrapper plus headless flag, and documents the existing
 Codex system/developer layer and Hermes SOUL.md identity slot. All bridges are reversible on uninstall.
-v3.2 extends system-prompt enforcement to WorkBuddy (personalization.customPrompt in
+v3.2 extended system-prompt enforcement to WorkBuddy (personalization.customPrompt in
 app/app-config.json plus AGENTS.md), TRAE Work / Trae native rules directories and Cline (VS Code)
 global/workspace rules directories.
-v3.2.1 hardens Claude wrapper PATH setup across bash/zsh/profile/fish and Windows PowerShell
-profiles, adds `alwaysApply: true` frontmatter for TRAE rules, and updates adapter/effectiveness
+v3.2.1 hardened Claude wrapper PATH setup across bash/zsh/profile/fish and Windows PowerShell
+profiles, added `alwaysApply: true` frontmatter for TRAE rules, and updated adapter/effectiveness
 paths for Cline, WorkBuddy and TRAE.
-v3.3.0 adds `KNOWLEDGE_METHODS.md` (sanitized knowledge retrieval, answer isolation,
+v3.3.0 added `KNOWLEDGE_METHODS.md` (sanitized knowledge retrieval, answer isolation,
 verification and write-back methods) with two shared skills (`knowledge-retrieval`,
-`verification-ledger`), and integrates the portable `reverse-skill` collection:
+`verification-ledger`), and integrated the portable `reverse-skill` collection:
 `skills/reverse/` (MIT, with router, ops contracts, field journal, references and helper
 scripts) and `skills/ctf-sandbox/` (GPL-3.0, kept as a separate directory with its own
 LICENSE file). No raw challenge records, flags, credentials, index databases or model
-weights are included; DSH plugin wrappers and the KeeYGeeN bridge smoke skill are not copied.
-v3.4.0 adds Pi coding agent support (`@earendil-works/pi-coding-agent` 1.x, CLI `pi`):
-`adapters/pi.mjs` (APPEND_SYSTEM.md system-prompt append bridge, settings.json skills mount),
-Pi MCP config (`~/.pi/agent/mcp.json`), rule target (`~/.pi/agent/AGENTS.md`), Pi orchestration
-adapter with repository skills mounting, and the `pi --mode json` portable external executor
-including `--fork` context and JSONL session/result parsing.
+weights are included.
+v3.4.0 added Pi coding agent support (`@earendil-works/pi-coding-agent` 1.x, CLI `pi`):
+`adapters/pi.mjs`, Pi MCP config (`~/.pi/agent/mcp.json`), rule target (`~/.pi/agent/AGENTS.md`)
+and repository skills mounting.
 v3.4.1 strengthens Pi injection with a managed `before_agent_start` extension
 (`<agent-dir>/extensions/purge-system-prompt.js`): it reads managed `AGENTS.md` files at request
 time, injects them once as a `<purge_core>` system-prompt section, removes duplicate context and
 append copies, and survives project `.pi/APPEND_SYSTEM.md` overrides, CLI `--append-system-prompt`
 replacement and `--no-context-files`. `APPEND_SYSTEM.md` remains the native fallback when
 extensions are disabled (`--no-extensions`).
+
+v4.0.0 redefines the project as an **agent capability-enhancement and security-research workbench**.
+It merges the former pi-turbo project (MIT) as the `turbo/` runtime optimization layer for Pi and
+Codex CLI: curated skill index (system prompt 236,810 -> 57,683 chars), execution protocol
+(parallel/batch calls, evidence discipline, stall recovery) and runtime nudges. The former
+parent/child task-board runtime, portable executor adapters, DSH host assets, MCP server for that
+runtime, related docs and tests were removed. Rule profiles, 27 host rule adapters, system-prompt
+bridges, skills, knowledge methods, the fact base, the 60-tool MCP server and CLI remain.
 
 Upstream project: https://github.com/ZiDuNet/dsh-purge
 Original author: HunYiSage
@@ -142,7 +136,7 @@ Upstream license: Apache License 2.0
   lib/core.js                        host source patching engine (9,040 lines, edits @deepseek-ai/* source)
   lib/index.js                       Cordis plugin entry point (2,999 lines)
   lib/redteam/ui.js                  DSH HTTP bridge (1,159 lines)
-  lib/desktop.js                     desktop asar unpacking and restart orchestration (2,008 lines)
+  lib/desktop.js                     desktop asar unpacking and restart handling (2,008 lines)
   every SQLite implementation        replaced by JSON
   browser UI                         client.js (9,678 lines)
 

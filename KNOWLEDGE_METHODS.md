@@ -163,9 +163,8 @@ Mapping to keeygeen-workbench:
 
 - `data/knowledge.mjs` entries carry a `verified` flag and verification note;
   treat `verified: false` as a candidate, not as a known-good technique.
-- The orchestration review gate already keeps `accepted` separate from
-  `verified_success` / `verified_negative`; keep evidence references and
-  hashed artifacts attached.
+- Keep verification receipts and hashed artifacts attached to the finding;
+  `accepted` without reproducible evidence stays unverified.
 - `skills/shared/verification-ledger/SKILL.md` turns this into an operational
   checklist.
 
@@ -222,10 +221,11 @@ keeps them structured instead of flattening them into prose:
 - repeated failures and stalls are recorded so the controller can change
   strategy instead of looping.
 
-Mapping to keeygeen-workbench: the orchestration task board (`orchestration/`) and
-fact base (`data/facts.mjs`, `data/evidence.mjs`) are the blackboard and
-ledger. Use `verified_success` / `verified_negative` only with reproducible
-evidence; otherwise stay `accepted`.
+Mapping to keeygeen-workbench: the fact base (`data/facts.mjs`,
+`data/evidence.mjs`) is the blackboard and ledger. Mark a conclusion verified
+only with reproducible evidence; otherwise keep it as a candidate. The
+`turbo/` execution protocol enforces the same stall rule (3 steps without new
+evidence switch strategy) at runtime.
 
 ---
 
@@ -302,10 +302,10 @@ notes and source links instead.
 | Pointer-first search then read | `poc_search` (metadata) then `poc_get` (full body) |
 | Shared skill library as retrieval source | `skills/` groups mounted by host adapters; routing index skills |
 | Answer isolation at retrieval exit | Enforced by the shared `knowledge-retrieval` skill and `poc_add`/`poc_update` sanitization rules |
-| Verification states | `verified` flag in `data/knowledge.mjs`; `verified_success` / `verified_negative` / `accepted` in `orchestration/`; `skills/shared/verification-ledger/SKILL.md` |
+| Verification states | `verified` flag in `data/knowledge.mjs`; verification ledger in `data/evidence.mjs`; `skills/shared/verification-ledger/SKILL.md`; `turbo/` execution protocol |
 | Verified-only write-back | `poc_add` / `poc_update --patch verified=true` after verified evidence; never add raw flags |
 | Method cards | Store distilled patterns in `skills/` or fact-base notes, not raw task records; cap per category; gate by relevance |
-| Shared blackboard / evidence ledger | `orchestration/store.mjs` board, `data/facts.mjs`, `data/evidence.mjs` |
+| Shared blackboard / evidence ledger | `data/facts.mjs`, `data/evidence.mjs` |
 | Bounded skill injection | Host adapters mount skill dirs; routing indexes keep summaries short |
 | Internet intake | Use a fetch/search tool in the host; record source URL and verify claims against primary sources |
 
@@ -331,6 +331,6 @@ notes and source links instead.
 - [ ] Raw records, index files, challenge data, credentials and model weights
       stay out of Git.
 
-See also: `CYBER_RESEARCH.md`, `ORCHESTRATION.md`,
+See also: `CYBER_RESEARCH.md`,
 `skills/shared/knowledge-retrieval/SKILL.md`,
-`skills/shared/verification-ledger/SKILL.md`.
+`skills/shared/verification-ledger/SKILL.md`, and `turbo/codex/protocol.md`.

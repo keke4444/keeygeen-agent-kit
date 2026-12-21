@@ -1,7 +1,0 @@
-id: purge-ctf
-name: Purge CTF Coordinator (DSH)
-description: >-
-  CTF-solving coordinator preset for DSH. Uses challenge identification,
-  falsifiable hypotheses, tool execution with preserved output, independent flag
-  verification, reproducible write-ups and DSH-native subagent delegation.
-order: 100
