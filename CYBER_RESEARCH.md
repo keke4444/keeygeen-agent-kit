@@ -122,6 +122,9 @@ purge tool asset_query --cidr 10.0.0 --sort priority
 purge mcp install --host claude,codex,opencode
 purge mcp install --host claude --mcp-rules=unrestricted
 node mcp/server.mjs --selftest
+
+# Local browser workbench over the fact base
+purge ui                 # http://127.0.0.1:8787 (read-only, localhost only)
 ```
 
 ---

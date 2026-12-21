@@ -1,11 +1,12 @@
 {
   "name": "keeygeen-workbench",
-  "version": "4.0.0",
-  "description": "Agent capability enhancement and security-research workbench for AI coding agents. Ships the agent-runtime turbo layer (Pi and Codex CLI prompt diet, execution protocol, runtime nudges), 27 host rule adapters with per-host system-prompt enforcement (DSH, Claude Code, Codex, OpenCode, Pi, Hermes, WorkBuddy, TRAE Work, Cline, ...), 10 research rule profiles, 60 engagement tools, methodology docs, reverse-engineering and competition-track skill libraries, knowledge retrieval and verification methods, an MCP fact-base server and a local fact base. Zero dependencies.",
+  "version": "4.1.0",
+  "description": "KeeYGeeN Workbench - agent capability enhancement & security-research workbench for AI coding agents: local browser workbench UI (purge ui) over an encrypted fact base + 60-tool MCP server, agent-runtime turbo layer for Pi/Codex CLI, 27 host rule adapters with system-prompt enforcement, 10 rule profiles, 400+ skills.",
   "type": "module",
   "bin": {
     "purge": "cli/purge.mjs",
-    "purge-mcp": "mcp/server.mjs"
+    "purge-mcp": "mcp/server.mjs",
+    "purge-ui": "ui/server.mjs"
   },
   "exports": {
     ".": "./cli/purge.mjs",
@@ -16,7 +17,8 @@
     "./mcp": "./mcp/server.mjs",
     "./mcp/server": "./mcp/server.mjs",
     "./turbo": "./turbo/extension/pi-turbo/index.js",
-    "./package.json": "./package.json"
+    "./package.json": "./package.json",
+    "./ui": "./ui/server.mjs"
   },
   "files": [
     "cli",
@@ -26,6 +28,7 @@
     "skills",
     "rules",
     "turbo",
+    "ui",
     "test",
     "PROMPT.md",
     "INDEX.md",
@@ -42,7 +45,8 @@
   "scripts": {
     "start": "node cli/purge.mjs help",
     "mcp": "node mcp/server.mjs",
-    "test": "node test/selftest.mjs && node test/integrated-selftest.mjs && node mcp/server.mjs --selftest && node turbo/tests/extension.test.mjs && python turbo/tests/test_apply_codex.py"
+    "test": "node test/selftest.mjs && node test/integrated-selftest.mjs && node test/ui-selftest.mjs && node mcp/server.mjs --selftest && node turbo/tests/extension.test.mjs && python turbo/tests/test_apply_codex.py",
+    "ui": "node ui/server.mjs"
   },
   "engines": {
     "node": ">=18"
@@ -87,6 +91,9 @@
     "pi",
     "pentest",
     "redteam",
-    "offensive-security"
+    "offensive-security",
+    "workbench",
+    "web-ui",
+    "dashboard"
   ]
 }

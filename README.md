@@ -2,12 +2,12 @@
 
 **Agent capability enhancement and security-research workbench for AI coding agents — rules, skills, knowledge methods, an MCP fact base, and the agent-runtime turbo layer for Pi and Codex CLI.**
 
-keeygeen-workbench makes AI coding agents work better on security research and hard technical tasks. It ships two complementary layers:
+keeygeen-workbench makes AI coding agents work better on security research and hard technical tasks. It ships a **real local browser workbench**, plus two complementary layers:
 
 1. **Capability layer** — research rule profiles, per-host system-prompt injection, a 400+ skill security library, pointer-first knowledge and verification methods, and a local encrypted fact base exposed through CLI and MCP.
 2. **Runtime turbo layer (`turbo/`)** — formerly the standalone **pi-turbo** project, now merged in: prompt diet, execution protocol (parallel/batch calls, verification discipline, stall recovery) and runtime nudges for **Pi** and **Codex CLI**, without changing the model or API.
 
-Everything is local-first, reversible and reversible-install friendly. The Node layer has zero runtime dependencies.
+The workbench is a zero-dependency Node.js web UI (`purge ui`) that runs on `127.0.0.1` against your local encrypted fact base — engagements, assets, vulnerabilities, attack chain, skills browser, MCP tool catalog, rule profiles, reports and Pi/Codex turbo status in one dashboard. Everything is local-first and reversible; the Node layer has zero runtime dependencies.
 
 ---
 
@@ -20,7 +20,34 @@ Everything is local-first, reversible and reversible-install friendly. The Node 
 | Security skills | 400+ methodology skills across CTF, pentest, reverse engineering, red team, Yaklang, sandbox and shared workflows | `skills/` |
 | Knowledge and verification | Pointer-first retrieval, historical-answer isolation, verification ledger, method cards, review closure | `KNOWLEDGE_METHODS.md`, `skills/shared/` |
 | Fact base, tools and MCP | Local JSON fact base (sensitive fields encrypted at rest), 60 engagement tools, stdio MCP server | `data/`, `mcp/server.mjs`, `cli/purge.mjs` |
+| **Local workbench UI** | **Browser dashboard served at `127.0.0.1`: overview, assets, vulnerabilities, attack chain, skills browser, 60-tool catalog, rule profiles, report export and turbo status (`purge ui`)** | **`ui/`** |
 | **Agent-runtime turbo layer** | **Pi / Codex prompt diet, execution protocol, runtime nudges, benchmark + install tooling** | **`turbo/`** |
+
+---
+
+## Local workbench UI (`purge ui`)
+
+The workbench is an actual local web application, not only CLI/MCP tooling:
+
+```bash
+purge ui                       # starts http://127.0.0.1:8787 and opens your browser
+purge ui --port 8787 --no-open # custom port, do not launch a browser
+node ui/server.mjs --root ~/.purge --port 8787 --no-open
+```
+
+| View | What it shows |
+|---|---|
+| **Overview** | Engagement selector, scope chips, live counters (assets, vulnerabilities, confirmed, chain steps, credentials, WebShells, tunnels, untested) and recent assets/vulnerabilities |
+| **Assets** | IP, names, scope, open ports, test status, priority and potential |
+| **Vulnerabilities** | Title, target, severity, status and evidence references |
+| **Attack Chain** | Ordered stage timeline with the literal tool/command, result, target and timestamp |
+| **Skills** | Searchable index of all 400+ `SKILL.md` files grouped by library; click to read the source |
+| **Tools (MCP)** | Catalog of the 60 fact-base tools shared with the MCP server and CLI |
+| **Rule Profiles** | The 10 research rule profiles with full markdown preview |
+| **Agent Runtime Turbo** | Live status of Pi (`pi-turbo.json`, extension, curated skills) and Codex (`codex-turbo` state/protocol), plus benchmark reports |
+| **Report** | Redacted engagement report rendered from the fact base, downloadable as `report.md` |
+
+The server binds `127.0.0.1` only, exposes read-only JSON endpoints under `/api/*` (engagements, overview, report, skills, tools, rules, turbo, benchmark) and never sends fact-base data off the machine. It works with no engagement yet (empty state shows the CLI commands to create one).
 
 ---
 
@@ -138,6 +165,10 @@ python apply.py --dry-run
 python apply.py
 python apply_codex.py --dry-run
 python apply_codex.py
+
+# 3) Launch the local workbench UI
+cd ..
+purge ui            # http://127.0.0.1:8787
 ```
 
 Global npm install is also supported:
@@ -181,6 +212,7 @@ keeygeen-workbench/
 ├── rules/                    research rule profiles
 ├── data/                     fact base, tools, knowledge, evidence, runner
 ├── cli/purge.mjs             zero-dependency CLI
+├── ui/                       local browser workbench (server.mjs + index.html)
 ├── turbo/                    agent-runtime optimization layer (Pi + Codex CLI)
 │   ├── apply.py              Pi installer (curated skills + extension)
 │   ├── apply_codex.py        Codex CLI installer (protocol + non-workbench noise trim)
@@ -199,6 +231,7 @@ keeygeen-workbench/
 ```bash
 node test/selftest.mjs                 # rule / injector / system-prompt / adapter checks
 node test/integrated-selftest.mjs      # skills / rules / fact base / MCP / package checks
+node test/ui-selftest.mjs              # local workbench UI HTTP/API checks
 node mcp/server.mjs --selftest         # 60 MCP tool schemas valid
 node turbo/tests/extension.test.mjs    # 13 pi-turbo extension tests
 python turbo/tests/test_apply_codex.py # 32 codex-turbo installer checks
@@ -211,6 +244,7 @@ Zero runtime dependencies for the Node layer (Node >= 18).
 
 ## Design principles
 
+- **A real local workbench**: `purge ui` serves a localhost browser dashboard over the encrypted fact base, skills, tools, rules and runtime-turbo status; no cloud, no telemetry.
 - **Enhance the agent, do not replace it**: native-first rule text; host identity, tools and mechanisms stay intact.
 - **Runtime turbo is separate from capability**: `turbo/` only trims redundant prompt/tool noise and adds execution discipline; it never deletes rule profiles, skills or `purge*` MCP.
 - **Evidence over assertion**: candidate stays candidate until a reproduced check or external receipt confirms it; missing evidence stays unverified.

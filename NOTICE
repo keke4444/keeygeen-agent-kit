@@ -43,6 +43,12 @@ parent/child task-board runtime, portable executor adapters, DSH host assets, MC
 runtime, related docs and tests were removed. Rule profiles, 27 host rule adapters, system-prompt
 bridges, skills, knowledge methods, the fact base, the 60-tool MCP server and CLI remain.
 
+v4.1.0 adds a real local browser workbench (`ui/server.mjs` + `ui/index.html`,
+zero dependencies, binds 127.0.0.1): dashboard over engagements, assets,
+vulnerabilities, attack chain, 400+ skills browser, 60-tool catalog, rule
+profiles, redacted report export and Pi/Codex runtime-turbo status, started
+with `purge ui`. The CLI gains `purge ui [--port N] [--no-open]`.
+
 Upstream project: https://github.com/ZiDuNet/dsh-purge
 Original author: HunYiSage
 Upstream license: Apache License 2.0

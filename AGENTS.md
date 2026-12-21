@@ -15,6 +15,7 @@ Overview: [README.md](README.md) · Researcher handbook: [CYBER_RESEARCH.md](CYB
 | Security methodology skills | CTF, pentest, reverse-engineering, red-team, sandbox and shared skills | `skills/` |
 | Knowledge and verification methods | Pointer-first retrieval, answer isolation, verification ledger, method cards, review closure | `KNOWLEDGE_METHODS.md`, `skills/shared/` |
 | Fact base, tools and MCP | Local JSON fact base, 60 engagement tools, MCP server | `data/`, `mcp/server.mjs`, `cli/purge.mjs` |
+| Local workbench UI | Localhost browser dashboard (`purge ui`) over the encrypted fact base: overview, assets, vulnerabilities, attack chain, skills, tools, rules, turbo status, report | `ui/` |
 | Agent-runtime turbo layer | Prompt diet, execution protocol (parallel/batch, verification discipline, stall recovery) and runtime nudges for Pi and Codex CLI | `turbo/` |
 
 ## 2. Quick install
@@ -28,6 +29,13 @@ node install.mjs --check          # read-only preview of rule changes
 node install.mjs                  # inject default research rule profile + run rule self-test
 purge install --host all --preset unrestricted
 purge mcp install --host all
+```
+
+Local workbench UI:
+
+```bash
+purge ui                       # http://127.0.0.1:8787
+purge ui --no-open --port 8787
 ```
 
 Agent-runtime turbo layer (Python 3.8+; keeps the rule/skill/MCP layer intact):
@@ -90,6 +98,7 @@ keeygeen-workbench/
 │   ├── hosts.mjs, inject.mjs, codex.mjs, opencode.mjs, pi.mjs,
 │   ├── system-prompt.mjs, mcp-config.mjs, native-first.mjs, effective.mjs, trae.mjs
 ├── mcp/server.mjs
+├── ui/                    # local browser workbench (server.mjs + index.html)
 ├── rules/
 ├── data/
 ├── skills/
@@ -110,6 +119,7 @@ keeygeen-workbench/
 node test/selftest.mjs                 # rule/adapters checks
 node test/integrated-selftest.mjs      # skills, rules, fact base, MCP, package checks
 node mcp/server.mjs --selftest         # MCP schemas valid
+node test/ui-selftest.mjs              # local workbench UI checks
 node turbo/tests/extension.test.mjs    # pi-turbo extension tests
 python turbo/tests/test_apply_codex.py # codex-turbo installer checks
 ```

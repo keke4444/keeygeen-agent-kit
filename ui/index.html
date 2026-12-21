@@ -1,0 +1,280 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>KeeYGeeN Workbench</title>
+<style>
+  :root {
+    --bg: #0b1020; --panel: #121a2f; --panel2: #18223c; --line: #253354;
+    --text: #e6edf7; --muted: #93a4c3; --accent: #4f8cff; --accent2: #22c55e;
+    --warn: #f59e0b; --danger: #ef4444; --mono: ui-monospace, SFMono-Regular, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  header { display: flex; align-items: center; gap: 16px; padding: 12px 20px; background: #0f1629; border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 10; }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 17px; white-space: nowrap; }
+  .logo { width: 26px; height: 26px; border-radius: 7px; background: linear-gradient(135deg, #4f8cff, #22c55e); display: grid; place-items: center; color: #08101f; font-weight: 900; font-size: 13px; }
+  .brand small { color: var(--muted); font-weight: 500; font-size: 12px; }
+  header .spacer { flex: 1; }
+  select, input, button { background: var(--panel2); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px; font: inherit; }
+  button { cursor: pointer; }
+  button:hover { border-color: var(--accent); }
+  .layout { display: flex; min-height: calc(100vh - 51px); }
+  nav { width: 190px; flex: none; padding: 14px 10px; border-right: 1px solid var(--line); background: #0d1426; }
+  nav button { display: block; width: 100%; text-align: left; background: transparent; border: 1px solid transparent; margin-bottom: 4px; color: var(--muted); }
+  nav button:hover { color: var(--text); background: var(--panel2); }
+  nav button.active { color: #fff; background: var(--panel2); border-color: var(--accent); }
+  main { flex: 1; min-width: 0; padding: 18px 22px 40px; }
+  h2 { margin: 0 0 12px; font-size: 18px; }
+  h3 { margin: 16px 0 8px; font-size: 14px; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
+  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; margin-bottom: 16px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; }
+  .card .num { font-size: 24px; font-weight: 700; }
+  .card .lbl { color: var(--muted); font-size: 12px; }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px; margin-bottom: 14px; overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th { text-align: left; color: var(--muted); font-weight: 600; padding: 7px 8px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  td { padding: 7px 8px; border-bottom: 1px solid #1b2742; vertical-align: top; word-break: break-word; }
+  tr:last-child td { border-bottom: 0; }
+  .muted { color: var(--muted); }
+  .mono { font-family: var(--mono); }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chip { font-size: 12px; padding: 2px 8px; border-radius: 999px; background: var(--panel2); border: 1px solid var(--line); }
+  .ok { color: var(--accent2); } .bad { color: var(--danger); } .warn { color: var(--warn); }
+  .split { display: grid; grid-template-columns: minmax(280px, 420px) 1fr; gap: 14px; align-items: start; }
+  @media (max-width: 900px) { .split { grid-template-columns: 1fr; } nav { width: 140px; } }
+  .list { max-height: 66vh; overflow: auto; }
+  .item { padding: 9px 10px; border: 1px solid transparent; border-bottom: 1px solid #1b2742; cursor: pointer; border-radius: 6px; }
+  .item:hover { background: var(--panel2); }
+  .item.sel { background: #1b2b4f; border-color: var(--accent); }
+  .item .t { font-weight: 600; }
+  .item .d { color: var(--muted); font-size: 12px; }
+  pre.doc { white-space: pre-wrap; word-break: break-word; font-family: var(--mono); font-size: 12.5px; line-height: 1.6; margin: 0; max-height: 72vh; overflow: auto; background: #0c1325; border: 1px solid var(--line); border-radius: 8px; padding: 12px; }
+  .toolbar { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; align-items: center; }
+  .empty { padding: 26px; text-align: center; color: var(--muted); }
+  .pill { font-size: 11px; padding: 2px 7px; border-radius: 999px; background: #202d4c; color: var(--muted); }
+  .kv { display: grid; grid-template-columns: 150px 1fr; gap: 6px 12px; font-size: 13px; }
+  .kv .k { color: var(--muted); }
+  a { color: var(--accent); }
+  footer { color: var(--muted); font-size: 12px; margin-top: 24px; }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand"><span class="logo">K</span><span>KeeYGeeN Workbench <small id="ver"></small></span></div>
+  <span class="muted mono" id="root"></span>
+  <span class="spacer"></span>
+  <label class="muted">Engagement</label>
+  <select id="engSel" title="Active engagement"></select>
+  <button id="refreshBtn">Refresh</button>
+</header>
+<div class="layout">
+  <nav id="nav">
+    <button data-tab="overview" class="active">Overview</button>
+    <button data-tab="assets">Assets</button>
+    <button data-tab="vulns">Vulnerabilities</button>
+    <button data-tab="chain">Attack Chain</button>
+    <button data-tab="skills">Skills</button>
+    <button data-tab="tools">Tools (MCP)</button>
+    <button data-tab="rules">Rule Profiles</button>
+    <button data-tab="turbo">Agent Runtime Turbo</button>
+    <button data-tab="report">Report</button>
+  </nav>
+  <main id="main"><div class="empty">Loading…</div></main>
+</div>
+<footer style="padding: 0 22px 20px 212px;">Local-only UI · binds 127.0.0.1 · data stays on this machine</footer>
+<script>
+const $ = (s) => document.querySelector(s);
+const state = { tab: 'overview', engagement: '', overview: null, skills: null, skill: null, tools: null, rules: null, rule: null, turbo: null, benchmark: null, report: null };
+const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
+async function api(path) {
+  const r = await fetch(path);
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || ('HTTP ' + r.status));
+  return j;
+}
+function engQuery() { return state.engagement ? '?engagement=' + encodeURIComponent(state.engagement) : ''; }
+
+async function boot() {
+  try {
+    const meta = await api('/api/meta');
+    $('#ver').textContent = 'v' + meta.version;
+    $('#root').textContent = meta.data_root + ' · ' + meta.counts.skills + ' skills · ' + meta.counts.tools + ' tools';
+    await loadEngagements();
+    await loadOverview();
+  } catch (e) { $('#main').innerHTML = '<div class="panel bad">' + esc(e.message) + '</div>'; }
+}
+async function loadEngagements() {
+  const d = await api('/api/engagements');
+  const sel = $('#engSel');
+  if (!d.list.length) { sel.innerHTML = '<option value="">(no engagement)</option>'; state.engagement = ''; return; }
+  const active = d.active || d.list[0].id;
+  sel.innerHTML = d.list.map((e) => `<option value="${esc(e.id)}" ${e.id === state.engagement ? 'selected' : ''}>${esc(e.name)} (${e.id === active ? 'active' : e.id})</option>`).join('');
+  if (!state.engagement) state.engagement = d.list.some((e) => e.id === active) ? active : d.list[0].id;
+  sel.value = state.engagement;
+}
+async function loadOverview() {
+  state.overview = await api('/api/overview' + engQuery());
+  state.report = null;
+  render();
+}
+async function switchTab(tab) {
+  state.tab = tab;
+  document.querySelectorAll('#nav button').forEach((b) => b.classList.toggle('active', b.dataset.tab === tab));
+  if (tab === 'skills' && !state.skills) { state.skills = await api('/api/skills'); }
+  if (tab === 'tools' && !state.tools) { state.tools = await api('/api/tools'); }
+  if (tab === 'rules' && !state.rules) { state.rules = await api('/api/rules'); }
+  if (tab === 'turbo' && !state.turbo) { state.turbo = await api('/api/turbo'); }
+  if (tab === 'report' && !state.report) {
+    try { state.report = await api('/api/report' + engQuery()); } catch (e) { state.report = { markdown: 'Report unavailable: ' + e.message }; }
+  }
+  render();
+}
+
+function statCards(o) {
+  const s = o.stats || {};
+  const meta = state.turbo ? {} : {};
+  const cards = [
+    ['Assets', s.assets ?? 0], ['Vulnerabilities', s.vulns ?? 0], ['Confirmed', s.vulns_confirmed ?? 0],
+    ['Attack Steps', s.chain_steps ?? 0], ['Credentials', s.credentials ?? 0], ['WebShells', s.webshells ?? 0],
+    ['Tunnels', s.tunnels ?? 0], ['Untested', s.assets_untested ?? 0],
+  ];
+  return `<div class="cards">${cards.map(([l, n]) => `<div class="card"><div class="num">${esc(n)}</div><div class="lbl">${esc(l)}</div></div>`).join('')}</div>`;
+}
+function renderOverview() {
+  const o = state.overview;
+  if (!o || o.empty) {
+    $('#main').innerHTML = `<h2>Overview</h2><div class="panel"><div class="empty">No engagements yet. Create one with the CLI:<br><br><span class="mono">purge open "Research Lab" --scope 10.0.0.0/24</span><br><span class="mono">purge asset add --ip 10.0.0.5 --provenance active --port 80,443</span><br><span class="mono">purge vuln add --title "Finding" --target http://10.0.0.5 --severity high</span><br><br>Then press Refresh.</div></div>`;
+    return;
+  }
+  const scope = (o.engagement.scope || []).map((x) => `<span class="chip">${esc(x)}</span>`).join('') || '<span class="muted">not declared</span>';
+  $('#main').innerHTML = `<h2>${esc(o.engagement.name)} <span class="pill mono">${esc(o.id)}</span></h2>
+    <div class="panel"><div class="toolbar"><span class="muted">Scope</span><div class="chips">${scope}</div></div>${statCards(o)}</div>
+    <div class="panel"><h3>Recent assets</h3>${assetsTable((o.assets || []).slice(0, 8))}</div>
+    <div class="panel"><h3>Vulnerabilities</h3>${vulnsTable((o.vulns || []).slice(0, 8))}</div>`;
+}
+function assetsTable(items) {
+  if (!items.length) return '<div class="empty">No assets recorded.</div>';
+  return `<table><thead><tr><th>IP</th><th>Names</th><th>Scope</th><th>Ports</th><th>Status</th><th>Priority</th><th>Potential</th></tr></thead><tbody>${items.map((a) => `<tr><td class="mono">${esc(a.ip)}</td><td>${esc((a.names || []).join(', '))}</td><td>${esc(a.scope)}</td><td class="mono">${esc((a.ports || []).join(', '))}</td><td>${esc(a.test_status)}</td><td>${esc(a.priority || '')}</td><td>${esc(a.potential || '')}</td></tr>`).join('')}</tbody></table>`;
+}
+function vulnsTable(items) {
+  if (!items.length) return '<div class="empty">No vulnerabilities recorded.</div>';
+  return `<table><thead><tr><th>Title</th><th>Target</th><th>Severity</th><th>Status</th><th>Evidence</th></tr></thead><tbody>${items.map((v) => `<tr><td>${esc(v.title)}</td><td class="mono">${esc(v.target || '')}</td><td>${esc(v.severity || '')}</td><td>${esc(v.status || '')}</td><td>${esc((v.evidence_ref || v.evidence || '') + '').slice(0, 160)}</td></tr>`).join('')}</tbody></table>`;
+}
+function renderAssets() {
+  const o = state.overview;
+  $('#main').innerHTML = `<h2>Assets ${o && !o.empty ? `<span class="muted">(${o.assets_total})</span>` : ''}</h2><div class="panel">${o && !o.empty ? assetsTable(o.assets || []) : '<div class="empty">No engagement.</div>'}</div>`;
+}
+function renderVulns() {
+  const o = state.overview;
+  $('#main').innerHTML = `<h2>Vulnerabilities</h2><div class="panel">${o && !o.empty ? vulnsTable(o.vulns || []) : '<div class="empty">No engagement.</div>'}</div>`;
+}
+function renderChain() {
+  const o = state.overview;
+  const items = (o && o.chain) || [];
+  $('#main').innerHTML = `<h2>Attack Chain <span class="muted">(${items.length} steps)</span></h2><div class="panel">${items.length ? `<table><thead><tr><th>#</th><th>Stage</th><th>Tool / Command</th><th>Result</th><th>Target</th><th>Recorded</th></tr></thead><tbody>${items.map((s) => `<tr><td>${esc(s.seq)}</td><td>${esc(s.stage_code)}</td><td class="mono">${esc(s.tool)}</td><td>${esc(s.result || s.detail || '')}</td><td class="mono">${esc(s.target || '')}</td><td class="muted">${esc(s.recorded_at || '')}</td></tr>`).join('')}</tbody></table>` : '<div class="empty">No attack-chain steps recorded.</div>'}</div>`;
+}
+function renderSkills() {
+  const d = state.skills || { items: [], groups: [] };
+  const groups = ['', ...(d.groups || [])].map((g) => `<option value="${esc(g)}">${esc(g || 'All groups')}</option>`).join('');
+  $('#main').innerHTML = `<h2>Skills <span class="muted">(${d.total} / ${d.all})</span></h2>
+    <div class="toolbar"><input id="skillQ" placeholder="Search skills…" style="min-width:260px" value="${esc(state.skillQ || '')}"><select id="skillG">${groups}</select></div>
+    <div class="split"><div class="panel list" id="skillList"></div><div class="panel"><pre class="doc" id="skillDoc">${state.skill ? esc(state.skill.text) : '<span class="muted">Select a skill to read its SKILL.md</span>'}</pre></div></div>`;
+  const q = $('#skillQ'), g = $('#skillG');
+  q.value = state.skillQ || ''; g.value = state.skillG || '';
+  const draw = () => {
+    const qq = q.value.trim().toLowerCase(), gg = g.value;
+    const items = (d.items || []).filter((s) => (!gg || s.group === gg) && (!qq || (s.name + ' ' + s.description + ' ' + s.group).toLowerCase().includes(qq)));
+    $('#skillList').innerHTML = items.slice(0, 300).map((s) => `<div class="item ${state.skill && state.skill.path === s.path ? 'sel' : ''}" data-path="${esc(s.path)}"><div class="t">${esc(s.name)} <span class="pill">${esc(s.group)}</span></div><div class="d">${esc(s.description)}</div></div>`).join('') || '<div class="empty">No matches.</div>';
+    $('#skillList').querySelectorAll('.item').forEach((el) => el.onclick = async () => {
+      state.skill = await api('/api/skill?path=' + encodeURIComponent(el.dataset.path));
+      draw();
+      $('#skillDoc').textContent = state.skill.text;
+    });
+  };
+  q.oninput = () => { state.skillQ = q.value; draw(); };
+  g.onchange = () => { state.skillG = g.value; draw(); };
+  draw();
+}
+function renderTools() {
+  const d = state.tools || { items: [], domains: [] };
+  $('#main').innerHTML = `<h2>Tools <span class="muted">(${d.total} / ${d.all})</span></h2>
+    <div class="toolbar"><input id="toolQ" placeholder="Search 60 fact-base / MCP tools…" style="min-width:300px" value="${esc(state.toolQ || '')}"></div>
+    <div class="panel" id="toolList"></div>`;
+  const q = $('#toolQ'); q.value = state.toolQ || '';
+  const draw = () => {
+    const qq = q.value.trim().toLowerCase();
+    const items = (d.items || []).filter((t) => !qq || (t.name + ' ' + t.title + ' ' + t.description + ' ' + t.domain).toLowerCase().includes(qq));
+    $('#toolList').innerHTML = `<table><thead><tr><th>Domain</th><th>Name</th><th>Title</th><th>Description</th><th>Required params</th></tr></thead><tbody>${items.map((t) => `<tr><td><span class="pill">${esc(t.domain)}</span></td><td class="mono">${esc(t.name)}</td><td>${esc(t.title)}</td><td class="muted">${esc(t.description)}</td><td class="mono">${esc(Object.entries(t.params || {}).filter(([, p]) => p.required).map(([k]) => k).join(', '))}</td></tr>`).join('')}</tbody></table>`;
+  };
+  q.oninput = () => { state.toolQ = q.value; draw(); };
+  draw();
+}
+function renderRules() {
+  const d = state.rules || { items: [] };
+  $('#main').innerHTML = `<h2>Rule Profiles <span class="muted">(${d.items.length})</span></h2>
+    <div class="split"><div class="panel list">${d.items.map((r) => `<div class="item ${state.rule && state.rule.name === r.name ? 'sel' : ''}" data-name="${esc(r.name)}"><div class="t">${esc(r.title)}</div><div class="d mono">rules/${esc(r.file)} · ${esc(r.size)} chars</div></div>`).join('')}</div>
+    <div class="panel"><pre class="doc" id="ruleDoc">${state.rule ? esc(state.rule.text) : '<span class="muted">Select a rule profile to inspect its markdown.</span>'}</pre></div></div>`;
+  document.querySelectorAll('#main .item[data-name]').forEach((el) => el.onclick = async () => {
+    state.rule = await api('/api/rule?name=' + encodeURIComponent(el.dataset.name));
+    renderRules(); $('#ruleDoc').textContent = state.rule.text;
+  });
+}
+function renderTurbo() {
+  const t = state.turbo || { pi: {}, codex: {}, benchmarks: [] };
+  const yn = (v) => v ? '<span class="ok">installed</span>' : '<span class="muted">not installed</span>';
+  const pi = t.pi || {}, cx = t.codex || {};
+  $('#main').innerHTML = `<h2>Agent Runtime Turbo</h2>
+    <div class="cards">
+      <div class="card"><div class="num">${pi.extension ? '✓' : '—'}</div><div class="lbl">Pi extension</div></div>
+      <div class="card"><div class="num">${esc(pi.curated_skills || 0)}</div><div class="lbl">Pi curated skills</div></div>
+      <div class="card"><div class="num">${cx.protocol_enabled ? '✓' : '—'}</div><div class="lbl">Codex protocol</div></div>
+      <div class="card"><div class="num">${esc((t.benchmarks || []).length)}</div><div class="lbl">Benchmark reports</div></div>
+    </div>
+    <div class="panel"><h3>Pi (pi-turbo)</h3><div class="kv">
+      <div class="k">Extension</div><div>${yn(pi.extension)}</div>
+      <div class="k">Rule bridge</div><div>${yn(pi.rule_bridge)}</div>
+      <div class="k">pi-turbo.json</div><div>${yn(pi.config)} ${pi.configData ? `<span class="mono muted">budget=${esc(pi.configData.budget)} stallGuard=${esc(pi.configData.stallGuard)}</span>` : ''}</div>
+      <div class="k">Curated skills</div><div>${esc(pi.curated_skills || 0)}</div>
+    </div></div>
+    <div class="panel"><h3>Codex CLI (codex-turbo)</h3><div class="kv">
+      <div class="k">State</div><div>${yn(cx.state)}</div>
+      <div class="k">Protocol enabled</div><div>${yn(cx.protocol_enabled)}</div>
+      <div class="k">Instructions copy</div><div>${yn(cx.instructions_copy)}</div>
+    </div></div>
+    <div class="split"><div class="panel list">${(t.benchmarks || []).map((b) => `<div class="item ${state.benchmark && state.benchmark.name === b ? 'sel' : ''}" data-b="${esc(b)}"><div class="t mono">${esc(b)}</div></div>`).join('') || '<div class="empty">No benchmark reports.</div>'}</div>
+    <div class="panel"><pre class="doc" id="benchDoc">${state.benchmark ? esc(state.benchmark.text) : '<span class="muted">Select a benchmark report.</span>'}</pre></div></div>`;
+  document.querySelectorAll('#main .item[data-b]').forEach((el) => el.onclick = async () => {
+    state.benchmark = await api('/api/benchmark?name=' + encodeURIComponent(el.dataset.b));
+    renderTurbo(); $('#benchDoc').textContent = state.benchmark.text;
+  });
+}
+function renderReport() {
+  const r = state.report;
+  const md = (r && r.markdown) || '';
+  $('#main').innerHTML = `<h2>Report</h2><div class="toolbar"><button id="dlBtn">Download report.md</button></div><div class="panel"><pre class="doc" id="reportDoc">${esc(md || 'No report yet.')}</pre></div>`;
+  const b = $('#dlBtn');
+  if (b) b.onclick = () => {
+    const blob = new Blob([md], { type: 'text/markdown' });
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = ((state.overview && state.overview.id) || 'report') + '-report.md'; a.click(); URL.revokeObjectURL(a.href);
+  };
+}
+function render() {
+  if (state.tab === 'overview') renderOverview();
+  else if (state.tab === 'assets') renderAssets();
+  else if (state.tab === 'vulns') renderVulns();
+  else if (state.tab === 'chain') renderChain();
+  else if (state.tab === 'skills') renderSkills();
+  else if (state.tab === 'tools') renderTools();
+  else if (state.tab === 'rules') renderRules();
+  else if (state.tab === 'turbo') renderTurbo();
+  else if (state.tab === 'report') renderReport();
+}
+document.querySelectorAll('#nav button').forEach((b) => b.onclick = () => switchTab(b.dataset.tab).catch((e) => { $('#main').innerHTML = `<div class="panel bad">${esc(e.message)}</div>`; }));
+$('#engSel').onchange = async (e) => { state.engagement = e.target.value; await loadOverview(); };
+$('#refreshBtn').onclick = async () => { state.skills = null; state.tools = null; state.rules = null; state.turbo = null; state.benchmark = null; state.skill = null; state.rule = null; await switchTab(state.tab); };
+boot();
+</script>
+</body>
+</html>

@@ -715,6 +715,16 @@ async function cmdMcp() {
   if (sub === 'install' || sub === 'uninstall') log('\nTakes effect after restarting the corresponding agent.');
 }
 
+
+async function cmdUi() {
+  const { startWorkbench } = await import('../ui/server.mjs');
+  await startWorkbench({
+    root: dataRoot(),
+    port: Number(argv.port) || 8787,
+    noOpen: argv['no-open'] === true,
+  });
+}
+
 // ─────────────────────────────────────────────── help
 function cmdHelp() {
   log(`purge v${VERSION} — cyber capability enhancement and pentest workbench for security researchers
@@ -772,6 +782,11 @@ Engagement fact base and research workflow (JSON on disk, no SQLite)
   stats      statistics
   report     output the report   --out report.md
 
+Local workbench UI
+  ui         start the local browser workbench (default http://127.0.0.1:8787)
+             --port <n>   listen port (default 8787)
+             --no-open    do not launch the system browser
+
 Global options
   --root <dir>   data root directory (default ~/.purge; alias --data-root)
   --engagement   target engagement (omitted = active engagement)
@@ -793,7 +808,7 @@ const COMMANDS = {
   },
   open: cmdOpen, use: cmdUse, ls: cmdLs, list: cmdLs,
   asset: cmdAsset, vuln: cmdVuln, chain: cmdChain,
-  report: cmdReport, stats: cmdStats, mcp: cmdMcp,
+  report: cmdReport, stats: cmdStats, mcp: cmdMcp, ui: cmdUi,
   tool: cmdTool, roles: cmdRoles,
   kb: () => { const r = new ToolRunner({ dataRoot: dataRoot() }); log(JSON.stringify(r.kb.stats(), null, 2)); },
   where: () => log(suggestTarget(path.resolve(argv.dir || process.cwd()))),

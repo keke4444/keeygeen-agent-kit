@@ -16,6 +16,7 @@
 | `NOTICE` | Attribution and license notes |
 | `adapters/` | Rule-file adapters and host-specific system-prompt bridges |
 | `mcp/server.mjs` | 60-tool engagement fact-base MCP server over stdio |
+| `ui/` | Local browser workbench: `ui/server.mjs` (zero-dependency HTTP server + read-only `/api/*` endpoints) and `ui/index.html` (dashboard: overview, assets, vulnerabilities, chain, skills, tools, rules, turbo, report); started with `purge ui` |
 | `skills/` | Methodology libraries: hack-skills, redteam, yak-skills, ctf, pentest, dsh-redteam, reverse, ctf-sandbox, shared, purge*, roles |
 | `rules/` | 10 rule files feeding 10 research profiles |
 | `data/` | Local JSON fact base, knowledge base, evidence ledger, 60 shared tool definitions and runner |
@@ -74,6 +75,7 @@
 | `data/knowledge.mjs`, `data/evidence.mjs` | Knowledge base and evidence ledger |
 | `test/selftest.mjs` | Rule, injector, system-prompt bridge and adapter checks |
 | `test/integrated-selftest.mjs` | CLI, MCP, fact-base and package checks |
+| `test/ui-selftest.mjs` | Local workbench UI HTTP/API checks |
 
 ## Design decisions
 
@@ -136,6 +138,7 @@ Third-party license boundary: `skills/reverse/` is MIT (upstream `zhaoxuya520/re
 | Change curated Pi skill list | `CORE_SKILLS` in `turbo/apply.py` |
 | Add or change a tool | `data/tools.mjs` (shared by CLI and MCP) |
 | Add an MCP target | `MCP_TARGETS` in `adapters/mcp-config.mjs` |
+| Change the workbench UI | `ui/index.html`, `ui/server.mjs` |
 | Update the researcher handbook | `CYBER_RESEARCH.md` |
 | Update knowledge/verification methods | `KNOWLEDGE_METHODS.md`, `skills/shared/` |
 | Add reverse-engineering or competition-track skills | `skills/reverse/`, `skills/ctf-sandbox/` (keep the GPL-3.0 `LICENSE` with the latter) |
@@ -145,6 +148,7 @@ Third-party license boundary: `skills/reverse/` is MIT (upstream `zhaoxuya520/re
 ```bash
 node test/selftest.mjs                 # rule/injector/system-prompt/bridge checks
 node test/integrated-selftest.mjs      # CLI/MCP/fact-base/package checks
+node test/ui-selftest.mjs              # local workbench UI checks
 node mcp/server.mjs --selftest         # 60 schemas valid
 node turbo/tests/extension.test.mjs    # 13 pi-turbo extension tests
 python turbo/tests/test_apply_codex.py # 32 codex-turbo installer checks
