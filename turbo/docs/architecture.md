@@ -41,7 +41,7 @@ Install order: install the capability layer first (`node install.mjs`, `purge in
 |---|---|
 | Pi (turbo) vs Hermes, 6 tracks (web/crypto/misc/reverse/pwn/coding), 25 min | Pi **9/9, 230.3s**; Hermes 8/9, 534.6s |
 | Pi (turbo) vs Codex baseline, 4 tracks (data/crypto/misc/coding 20 hidden tests) | both 27/27; Pi **35.7s / 6 parallel calls**; Codex 183.9s / 13 serial commands |
-| Codex + turbo (workbench-compatible default) | **27/27, 151.4s (−17.7%)**, 11 commands; prompt 18,126 tokens |
+| Codex + turbo (workbench-compatible default) | **27/27, 151.4s (−17.7%)**, 11 commands; first-call prompt 22,452 tokens with the 60-tool MCP attached |
 | Hard CTF PK, 45 min, different directions | Pi crypto **3/3, 78.9s, 676 pts**; Codex reverse 3/3, 1287.4s, 703 pts |
 | Pi system prompt | **236,810 → 57,683 chars (~59.2k → 14.4k tokens, −75.6%)** |
 

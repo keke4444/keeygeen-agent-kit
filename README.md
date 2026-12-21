@@ -50,7 +50,7 @@ The former [pi-turbo](https://github.com/keke4444/pi-turbo) project is merged he
 |---|---|---|
 | Pi vs Hermes, 6 tracks (web/crypto/misc/reverse/pwn/coding), 25 min | **9/9, 230.3s** | Hermes 8/9, 534.6s |
 | Pi vs Codex baseline, fresh 4 tracks (data/crypto/misc/coding 20 hidden tests) | **27/27, 35.7s**, 6 calls (parallel) | 27/27, 183.9s, 13 serial commands |
-| Codex + turbo (workbench-compatible config) | — | **27/27, 151.4s (−17.7%)**, prompt 18,126 tokens (−0.5k after trimming noise, +protocol) |
+| Codex + turbo (workbench-compatible config) | — | **27/27, 151.4s (−17.7%)**, 11 commands; first-call prompt 22,452 tokens with the 60-tool fact-base MCP attached (18,126 before repointing the MCP server) |
 | Hard CTF PK, 45 min, different directions | crypto **3/3, 78.9s, 676 pts** | reverse 3/3, 1287.4s, 703 pts |
 | Pi prompt size | **236,810 → 57,683 chars (−75.6%)** | codex-turbo (aggressive mode reference): first-call prompt 17,557 → 12,636 tokens; default keeps workbench core |
 

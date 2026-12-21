@@ -23,7 +23,7 @@ On the fresh 4-track benchmark, baseline Codex and Pi both scored 27/27, but Cod
 | Commands / tool calls | 13 serial | **11 serial** | 5 bash in one parallel turn |
 | Output tokens | 12,462 | 18,409 (reasoning 5,827) | 3,789 |
 | Prompt tokens | 315,819 (cached 88.1%) | 396,932 (cached 85.3%) | 18,750 + cacheRead 92,928 |
-| Minimal "Reply OK" first-call input | 17,557–17,622 | **18,126** (+~1k protocol, offset by noise trim) | 15,846 |
+| Minimal "Reply OK" first-call input | 17,557–17,622 | **22,452** (with the 60-tool fact-base MCP attached; 18,126 before the MCP server was repointed to `mcp/server.mjs`) | 15,846 |
 
 Notes:
 - Keeping the capability layer's `purge*` MCP tool schemas and rule blocks costs prompt tokens; the runtime protocol still cuts command rounds and wall-clock time.

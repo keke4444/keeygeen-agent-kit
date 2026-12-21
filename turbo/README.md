@@ -34,7 +34,7 @@ python apply.py --uninstall     # restore
 
 - Appends `codex/protocol.md` to a copy of the existing `purge-instructions.md` (`codex-turbo-instructions.md`) and repoints `model_instructions_file`; the original file and `AGENTS.md` are untouched.
 - Removes only non-workbench noise: `node_repl`, `cua_repl`, `[plugins.*]`, `[marketplaces.*]`; **keeps MCP servers whose name starts with `purge`** (use `--keep-mcp` to keep all).
-- Measured on the 4-track benchmark (same opencode-go API): 27/27, **183.9s → 151.4s (−17.7%)**, commands 13 → 11; first-call prompt 18,126 tokens (protocol +~1k, noise trimmed).
+- Measured on the 4-track benchmark (same opencode-go API): 27/27, **183.9s → 151.4s (−17.7%)**, commands 13 → 11; first-call prompt 22,452 tokens with the 60-tool fact-base MCP attached (18,126 before the MCP server was repointed to the repo's `mcp/server.mjs`; protocol +~1k, noise trimmed).
 
 ```bash
 python apply_codex.py --dry-run # preview
