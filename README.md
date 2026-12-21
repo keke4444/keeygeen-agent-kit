@@ -13,7 +13,7 @@ It gives AI agents stronger rules, a large security methodology library, knowled
 | Layer | What it does | Where |
 |---|---|---|
 | Research rule profiles | 10 configurable rule profiles (`unrestricted`, `unrestricted-native`, `redteam`, `scoped`, `full`, `lite`, `terse`, `writer`, …) | `rules/`, `adapters/inject.mjs` |
-| Host rule adapters | 27 host rule targets with per-host system-prompt bridges (DSH, OpenCode, Pi, Claude Code, Codex, Hermes, WorkBuddy, TRAE Work, Cline, …) | `adapters/` |
+| Host rule adapters | 28 host rule targets, including native OMP Agent rules and per-host system-prompt bridges | `adapters/` |
 | Security skills | 400+ methodology skills across CTF, pentest, reverse engineering, red team, Yaklang, sandbox and shared workflows | `skills/` |
 | Knowledge and verification | Pointer-first retrieval, historical-answer isolation, verification ledger, method cards, review closure | `docs/KNOWLEDGE_METHODS.md`, `skills/shared/` |
 | Fact base, tools and MCP | Local JSON fact base (sensitive fields encrypted at rest), 60 engagement tools, stdio MCP server | `data/`, `mcp/server.mjs`, `cli/kg.mjs` |
@@ -57,6 +57,7 @@ kg install --host all --preset unrestricted
 | **DSH** | `$DSH_HOME/AGENTS.md` | `$DSH_HOME/cordis.patch.yml` loads `$DSH_HOME/purge-system-prompt/index.js` |
 | **OpenCode** | `~/.config/opencode/AGENTS.md` (or `purge-rules.md` with `--opencode-separate`) | `~/.config/opencode/plugin/purge-system-prompt.js` (`experimental.chat.system.transform`) |
 | **Pi** | `~/.pi/agent/AGENTS.md` (`$PI_CODING_AGENT_DIR` honored; project `AGENTS.md`) | `~/.pi/agent/extensions/purge-system-prompt.js` (`before_agent_start`, one `purge_core` section); `APPEND_SYSTEM.md` fallback |
+| **OMP Agent (oh-my-pi)** | `~/.omp/agent/RULES.md` (agent-dir overrides honored); project `.omp/RULES.md` | Native always-apply rule; no bridge needed |
 | **Claude Code** | `~/.claude/CLAUDE.md` | `~/.claude/purge-system-prompt.md` + `~/.keeygeen/bin/claude` wrapper (`--append-system-prompt-file`) |
 | **Codex** | `~/.codex/purge-instructions.md` (legacy `~/.codex/AGENTS.md` with `--codex-agents`) | `~/.codex/config.toml` `model_instructions_file` + `developer_instructions` |
 | **Hermes** | `$HERMES_HOME/SOUL.md` | `SOUL.md` identity slot (#1 in stable system prompt) |

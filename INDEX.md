@@ -41,7 +41,7 @@
 
 | File | Role |
 |---|---|
-| `adapters/hosts.mjs` | Registry of 27 host rule targets |
+| `adapters/hosts.mjs` | Registry of 28 host rule targets, including OMP Agent native rules |
 | `adapters/inject.mjs` | Profile assembly, injection engine and messages builder |
 | `adapters/codex.mjs` | Codex system-layer channel (`model_instructions_file` + `developer_instructions`) |
 | `adapters/system-prompt.mjs` | System-prompt bridges: DSH home-patch plugin, OpenCode `system.transform` plugin, Claude Code `--append-system-prompt-file` wrapper + shell/PowerShell PATH profiles, WorkBuddy `personalization.customPrompt` JSON slot |

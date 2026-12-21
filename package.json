@@ -1,7 +1,7 @@
 {
   "name": "keeygeen-agent-kit",
   "version": "4.3.0",
-  "description": "Keeygeen Agent Kit - agent capability enhancement & security-research toolkit for AI coding agents: 27 host rule adapters with system-prompt enforcement, 10 research rule profiles, 400+ security skills, knowledge/verification methods, encrypted fact-base CLI + 60-tool MCP server, and the agent-runtime turbo layer for Pi/Codex CLI.",
+  "description": "Keeygeen Agent Kit - agent capability enhancement & security-research toolkit for AI coding agents: 28 host rule adapters including OMP Agent, 10 research rule profiles, 400+ security skills, knowledge/verification methods, encrypted fact-base CLI + 60-tool MCP server, and the agent-runtime turbo layer for Pi/Codex CLI.",
   "type": "module",
   "bin": {
     "kg": "cli/kg.mjs",

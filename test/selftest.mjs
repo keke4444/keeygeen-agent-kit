@@ -110,7 +110,7 @@ console.log('\n=== 4. Adapters ===');
 await t('≥10 host adapters', () => {
   const ids = listAdapters().map((a) => a.id);
   assert(ids.length >= 10);
-  for (const need of ['dsh', 'claude', 'codex', 'cursor', 'gemini', 'qwen', 'opencode', 'pi', 'hermes', 'trae', 'copilot', 'windsurf', 'kiro', 'junie', 'amp', 'goose', 'zed', 'crush', 'droid', 'roo', 'kilo']) {
+  for (const need of ['dsh', 'claude', 'codex', 'cursor', 'gemini', 'qwen', 'opencode', 'pi', 'omp', 'hermes', 'trae', 'copilot', 'windsurf', 'kiro', 'junie', 'amp', 'goose', 'zed', 'crush', 'droid', 'roo', 'kilo']) {
     assert(ids.includes(need), `adapter ${need} missing`);
   }
 });
@@ -137,6 +137,17 @@ await t('Every adapter has a user-level target and a project-level target', () =
 await t('OpenCode is a rules adapter', () => {
   assert(ADAPTERS.opencode, 'opencode adapter missing');
   assert(typeof ADAPTERS.opencode.userFile() === 'string', 'opencode userFile missing');
+});
+await t('OMP injects native always-apply RULES.md at user and project scope', () => {
+  assert(ADAPTERS.omp.userFile().replace(/\\/g, '/').endsWith('/.omp/agent/RULES.md'));
+  eq(ADAPTERS.omp.projectFile('/tmp/proj').replace(/\\/g, '/'), '/tmp/proj/.omp/RULES.md');
+  const project = path.join(TMP, 'omp-project');
+  const file = ADAPTERS.omp.projectFile(project);
+  const written = writeRuleFile(file, 'OMP managed rule test', { backup: false });
+  eq(written.action, 'created');
+  const text = fs.readFileSync(file, 'utf8');
+  assert(text.includes(MARKERS.begin) && text.includes('OMP managed rule test') && text.includes(MARKERS.end));
+  eq(checkEffectiveness({ cwd: project, scope: 'project', host: 'omp', file }).effective, true);
 });
 await t('OpenCode separate rule file sits next to opencode.json', () => {
   const sep = separateRuleFile().replace(/\\/g, '/');

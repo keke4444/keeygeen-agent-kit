@@ -50,6 +50,13 @@ function piAgentDir() {
   if (process.env.PI_CODING_AGENT_DIR) return path.resolve(String(process.env.PI_CODING_AGENT_DIR).replace(/\\/g, '/')).replace(/\\/g, '/');
   return `${home()}/.pi/agent`;
 }
+/** OMP Agent's active native agent directory */
+function ompAgentDir() {
+  for (const env of ['OMP_AGENT_DIR', 'PI_CONFIG_DIR', 'PI_CODING_AGENT_DIR']) {
+    if (process.env[env]) return path.resolve(String(process.env[env]).replace(/\\/g, '/')).replace(/\\/g, '/');
+  }
+  return `${home()}/.omp/agent`;
+}
 /** Trae product data folder: .trae-cn for the CN build, .trae for the international one */
 function traeHome() {
   const h = home();
@@ -67,6 +74,7 @@ export function detectAgents() {
     { id: 'qwen', label: 'Qwen Code', dirs: [`${h}/.qwen`] },
     { id: 'gemini', label: 'Gemini CLI', dirs: [`${h}/.gemini`] },
     { id: 'pi', label: 'Pi', dirs: [piAgentDir()] },
+    { id: 'omp', label: 'OMP Agent (oh-my-pi)', dirs: [ompAgentDir()] },
     { id: 'pane', label: 'Pane', dirs: [`${h}/.pane`] },
   ];
   const out = [];
@@ -102,6 +110,13 @@ export function checkEffectiveness({ cwd, scope, host, file }) {
         effective: false,
         reason: `The file is in ${path.dirname(file)}, which is not under the current working directory ${cwd}`,
         hint: 'A project-level injection only affects "sessions started in that directory". Re-run install --scope project in the target directory.',
+      };
+    }
+    if (host === 'omp') {
+      return {
+        effective: true,
+        reason: 'OMP native .omp/RULES.md is loaded as an always-apply rule and takes precedence over generic AGENTS.md discovery',
+        hint: `Start OMP from ${cwd} or a child directory for the project rule to take effect`,
       };
     }
     // Is the rule root found by walking up this file?
@@ -165,6 +180,7 @@ export function checkEffectiveness({ cwd, scope, host, file }) {
     zcode: `${h}/.zcode/AGENTS.md`,
     opencode: `${xdgConfigHome()}/opencode/AGENTS.md`,
     pi: `${piAgentDir()}/AGENTS.md`,
+    omp: `${ompAgentDir()}/RULES.md`,
     hermes: `${hermesHome()}/SOUL.md`,
     trae: `${traeHome()}/user_rules/purge.md`,
     copilot: `${h}/.copilot/copilot-instructions.md`,

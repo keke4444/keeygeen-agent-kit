@@ -23,6 +23,12 @@ function piAgentDir() {
   if (process.env.PI_CODING_AGENT_DIR) return path.resolve(String(process.env.PI_CODING_AGENT_DIR).replace(/\\/g, '/'));
   return path.resolve(`${home()}/.pi/agent`);
 }
+function ompAgentDir() {
+  for (const env of ['OMP_AGENT_DIR', 'PI_CONFIG_DIR', 'PI_CODING_AGENT_DIR']) {
+    if (process.env[env]) return path.resolve(String(process.env[env]).replace(/\\/g, '/'));
+  }
+  return path.resolve(`${home()}/.omp/agent`);
+}
 /**
  * Trae product data folder. The CN build uses ~/.trae-cn, the international one ~/.trae.
  * Pick whichever exists so a single adapter covers both builds.
@@ -222,6 +228,17 @@ export const ADAPTERS = {
     projectFile: (dir) => `${dir}/AGENTS.md`,
     limit: null,
     note: 'User level $PI_CODING_AGENT_DIR/AGENTS.md (~/.pi/agent/AGENTS.md); project AGENTS.md; system prompt append ~/.pi/agent/APPEND_SYSTEM.md (project .pi/APPEND_SYSTEM.md); MCP ~/.pi/agent/mcp.json; skills ~/.pi/agent/skills, ~/.agents/skills, .pi/skills or settings.json "skills"',
+  },
+
+  // ── OMP Agent (oh-my-pi) ──
+  // OMP's native provider loads RULES.md as an always-apply rule.
+  omp: {
+    label: 'OMP Agent (oh-my-pi)',
+    kind: 'rules',
+    userFile: () => `${ompAgentDir()}/RULES.md`,
+    projectFile: (dir) => `${dir}/.omp/RULES.md`,
+    limit: null,
+    note: 'Native always-apply rules: user ~/.omp/agent/RULES.md (OMP_AGENT_DIR / PI_CONFIG_DIR / PI_CODING_AGENT_DIR honored); project .omp/RULES.md',
   },
 
   // ── Hermes Agent (Nous Research) ──
